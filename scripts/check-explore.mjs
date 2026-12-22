@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const port = 37182;
 const base = 'http://127.0.0.1:' + port;
+const accounts = process.env.NEXT_PUBLIC_ENABLE_ACCOUNTS === 'true';
 const server = spawn(
   process.execPath,
   [require.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', String(port)],
@@ -27,7 +28,8 @@ try {
   page.setDefaultTimeout(4500);
   await page.route('**/*', (r) =>
     r.request().url().startsWith(base) ||
-    (process.env.BREWMAP_MAP_QA && /^https:\/\/(www|tile)\.openstreetmap\.org\//.test(r.request().url()))
+    (process.env.BREWMAP_MAP_QA &&
+      /^https:\/\/((www|tile)\.openstreetmap|tiles\.openfreemap)\.org\//.test(r.request().url()))
       ? r.continue()
       : r.fulfill({ status: 204 }),
   );
@@ -74,19 +76,48 @@ try {
   await page.goto(base);
   await ready();
   assert.equal(await page.locator('.dist-dot-layer circle').count(), actual.length);
-  await click('#city-row [data-key=서울]');
+  assert.equal(await page.locator('.dist-land').count(), 17);
+  await click('.dist-cluster:has-text("서울") .city-label');
+  assert.equal(await page.locator('.dist-land').count(), 25);
+  assert.equal(
+    await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
+    'none',
+  );
+  assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
+  assert.equal(await page.locator('.street-layer svg').count(), 0);
+  await page.screenshot({ animations: 'disabled', path: '.next/seoul-city.png' });
   assert.equal(
     await page.locator('.dist-dot-layer circle').count(),
     actual.filter((c) => c.city === 'seoul').length,
   );
   await page.locator('#area-row button').filter({ hasText: '서촌' }).click();
+  assert.equal(await page.locator('#dist-map-wrap').getAttribute('data-level'), 'street');
+  if (process.env.BREWMAP_MAP_QA) {
+    await page.waitForSelector('.street-loaded .street-building', { timeout: 20000 });
+    await page.waitForSelector('.street-loaded .street-road');
+    assert.equal(await page.locator('#tile-status').isVisible(), false);
+  } else await page.waitForSelector('#tile-status');
   await page.fill('#search', '인텔리젠시아');
   assert.match(await page.locator('#list').innerText(), /인텔리젠시아 커피 서촌/);
   await click('#search-clear');
   if (process.env.BREWMAP_MAP_QA) await page.waitForLoadState('networkidle', { timeout: 20000 });
   await page.screenshot({ animations: 'disabled', path: '.next/seoul.png' });
+  await click('#map-back');
+  assert.equal(await page.locator('.street-layer svg').count(), 0);
+  assert.equal(await page.locator('#tile-status').isVisible(), false);
+  await click('#map-back');
   await click('#city-row [data-key=부산]');
+  assert.equal(await page.locator('.dist-land').count(), 16);
+  assert.equal(
+    await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
+    'none',
+  );
+  assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
   await page.screenshot({ animations: 'disabled', path: '.next/mobile.png' });
+  await page.locator('#area-row button').filter({ hasText: '전포' }).click();
+  if (process.env.BREWMAP_MAP_QA)
+    await page.waitForSelector('.street-loaded .street-main', { timeout: 20000 });
+  await click('#map-back');
   await click('#map-expand-btn');
   await click('#map-zoom-in');
   await click('#map-expand-btn');
@@ -161,9 +192,7 @@ try {
   await page.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
   await page.goto(base);
   await ready();
-  if (process.env.BREWMAP_MAP_QA) {
-    await page.waitForSelector('#dist-svg image');
-  }
+  assert.equal(await page.locator('#dist-svg image,.street-layer svg').count(), 0);
   if (process.env.BREWMAP_MAP_QA) await page.waitForLoadState('networkidle', { timeout: 20000 });
   if (process.env.BREWMAP_MAP_QA) assert.equal(await page.locator('#tile-status').isVisible(), false);
   await page.screenshot({ animations: 'disabled', path: '.next/combined.png' });
@@ -208,28 +237,57 @@ try {
       JSON.stringify({ accessToken: 'test', expiresAt: Date.now() + 60000 }),
     ),
   );
-  await page.goto(base + '/?tab=saved');
-  await ready();
-  assert.match(await page.locator('#list').innerText(), /account/);
-  await click('#list .row');
-  await page.fill('#d-memo', 'updated');
-  await click('#d-memo-save');
-  await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
-  assert.equal(note.val, 'updated');
-  await click('#report-this');
-  await page.fill('[data-report-detail]', 'changed');
-  await click('[data-report-form] button');
-  await page.waitForSelector('[data-report-status]:text("접수되었습니다")');
-  assert.equal(report.cafe_id, 'test-0');
-  await click('.account-menu summary');
-  await click('[data-logout-action]');
-  await page.waitForSelector('#shell:not([inert])');
-  assert.match(await page.locator('#scope').textContent(), /이 기기/);
-  assert.doesNotMatch(await page.locator('#list').innerText(), /account|updated/);
-  assert.equal((await fetch(base + '/api/admin/reports')).status, 401);
-  assert.deepEqual(errors, []);
+  if (!accounts) {
+    // 계정을 켰던 기기에 세션이 남아 있어도 비로그인으로 동작해야 한다.
+    const calls = [];
+    page.on('request', (r) => {
+      if (/auth\/v1|rest\/v1|saved-cafes/.test(r.url())) calls.push(r.url());
+    });
+    await page.goto(base + '/#access_token=x&refresh_token=y');
+    await ready();
+    assert.doesNotMatch(page.url(), /access_token/);
+    assert.equal(await page.locator('.account-menu').isVisible(), false);
+    await click('#list .row');
+    assert.equal(await page.locator('#report-this').isVisible(), false);
+    assert.doesNotMatch(await page.locator('#record-scope').innerText(), /로그인/);
+    await page.fill('#d-memo', 'local');
+    await click('#d-memo-save');
+    await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
+    await click('#d-close');
+    await page.fill('#search', '없는커피XYZ');
+    await page.waitForSelector('#empty');
+    assert.equal(await page.locator('#empty-report-wrap').isVisible(), false);
+    await page.goto(base + '/login');
+    await ready();
+    assert.equal(new URL(page.url()).pathname, '/');
+    assert.deepEqual(calls, []);
+    assert.equal((await fetch(base + '/api/admin/reports')).status, 401);
+    assert.deepEqual(errors, []);
+  } else {
+    await page.goto(base + '/?tab=saved');
+    await ready();
+    assert.match(await page.locator('#list').innerText(), /account/);
+    await click('#list .row');
+    await page.fill('#d-memo', 'updated');
+    await click('#d-memo-save');
+    await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
+    assert.equal(note.val, 'updated');
+    await click('#report-this');
+    await page.fill('[data-report-detail]', 'changed');
+    await click('[data-report-form] button');
+    await page.waitForSelector('[data-report-status]:text("접수되었습니다")');
+    assert.equal(report.cafe_id, 'test-0');
+    await click('.account-menu summary');
+    await click('[data-logout-action]');
+    await page.waitForSelector('#shell:not([inert])');
+    assert.match(await page.locator('#scope').textContent(), /이 기기/);
+    assert.doesNotMatch(await page.locator('#list').innerText(), /account|updated/);
+    assert.equal((await fetch(base + '/api/admin/reports')).status, 401);
+    assert.deepEqual(errors, []);
+  }
   console.log(
-    'PASS mobile, desktop, local records, multi-city, dynamic areas, URL, map links and mocked account/report actions',
+    'PASS mobile, desktop, local records, multi-city, dynamic areas, URL and map links; accounts ' +
+      (accounts ? 'enabled' : 'disabled'),
   );
 } finally {
   await browser?.close();

@@ -1,6 +1,8 @@
 import '../../src/styles.css';
 import '../../src/retro-desktop.css';
+import { redirect } from 'next/navigation';
 import BrewMapRuntime from '../components/BrewMapRuntime';
+import { accountsEnabled } from '../../src/features.js';
 
 export const metadata = {
   title: '로그인',
@@ -40,6 +42,7 @@ const loginShell = String.raw`<main class="app-shell login-app-shell">
 </main>`;
 
 export default function LoginPage() {
+  if (!accountsEnabled) redirect('/');
   return (
     <>
       <div dangerouslySetInnerHTML={{ __html: loginShell }} />

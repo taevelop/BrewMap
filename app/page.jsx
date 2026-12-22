@@ -1,5 +1,8 @@
 import BrewMapRuntime from './components/BrewMapRuntime';
 import '../src/explore.css';
+import { accountsEnabled } from '../src/features.js';
+
+const accountOnly = accountsEnabled ? '' : ' hidden';
 
 const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
 <div class="shell" id="shell" inert>
@@ -9,7 +12,7 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <h1 class="app-title"><svg class="glyph" aria-hidden="true"><use href="#glyph-coffee"></use></svg>브루맵<span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></h1>
 <div style="display:flex;align-items:center;gap:8px">
 <p class="count-line" id="count-line" aria-live="polite">불러오는 중</p>
-<details class="account-menu">
+<details class="account-menu"${accountOnly}>
 <summary>계정</summary>
 <div class="account-panel">
 <span id="scope"></span>
@@ -77,6 +80,9 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 </svg>
 </button>
 </div>
+<button type="button" class="map-btn" id="map-back" hidden>← 전국</button>
+<span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="district-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></span> · 경계 단순화</span>
+<span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
 <span class="map-zoom-badge" id="map-zoom-badge" hidden>1.0x</span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">
 <button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
@@ -106,9 +112,9 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 </div>
 </div>
 <div class="dist-side">
-<p id="tile-status" hidden role="status">배경 지도를 불러오지 못해 카페 위치만 표시합니다.</p>
+<p id="tile-status" hidden role="status">일부 도로 정보를 불러오지 못했어요. 카페 위치는 확인할 수 있어요.</p>
 <p class="dist-lead" id="dist-lead"></p>
-<p class="dist-cap">숫자를 눌러 확대하거나 카페를 확인하세요.</p>
+<p class="dist-cap" id="map-caption"></p>
 <p class="dist-match" id="dist-match"></p>
 </div>
 </div>
@@ -183,7 +189,7 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <button class="btn-soft" id="d-memo-save" type="button">메모 저장</button>
 <span class="memo-status" id="d-memo-status" role="status"></span>
 </div>
-<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px">
+<div${accountOnly} style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px">
 <span style="font-size:12px;color:var(--quiet)">주소나 메뉴가 달라졌나요?</span>
 <button id="report-this">정보 수정 요청</button>
 </div>

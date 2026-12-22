@@ -1505,6 +1505,9 @@ button:disabled {
 .map-zoom-badge {
   bottom: 22px;
 }
+.map-ctrl {
+  bottom: 28px;
+}
 body:has(.is-expanded) {
   overflow: hidden;
 }
@@ -1684,4 +1687,87 @@ body:has(.is-expanded) {
   .title-line {
     gap: 4px;
   }
+}
+
+#map-back {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: auto;
+  padding: 0 12px;
+  border-radius: 18px;
+  background: var(--card, white);
+  font-size: 13px;
+}
+#map-back[hidden],
+#map-credit[hidden],
+#geo-credit[hidden] {
+  display: none;
+}
+#geo-credit a,
+#map-credit a {
+  color: inherit;
+}
+.dist-cluster .city-label {
+  pointer-events: auto;
+}
+[data-level='street'] .dist-label-layer,
+[data-level='street'] .dist-river-layer,
+[data-level='street'] .dist-map-layer {
+  display: none;
+}
+[data-level='street'] {
+  background: #f5f2eb;
+}
+.street-green {
+  fill: #d5e5d7;
+}
+.street-building {
+  fill: #e3dbce;
+}
+.street-water {
+  fill: #c1dfef;
+}
+.street-road,
+.street-main {
+  fill: none;
+  stroke: white;
+  stroke-width: 22;
+  stroke-linejoin: round;
+}
+.street-main {
+  stroke: #e4c292;
+  stroke-width: 42;
+}
+@media (prefers-color-scheme: dark) {
+  [data-level='street'] {
+    background: #252c32;
+  }
+  .street-green {
+    fill: #293f37;
+  }
+  .street-building {
+    fill: #413d39;
+  }
+  .street-water {
+    fill: #183148;
+  }
+  .street-road {
+    stroke: #48525b;
+  }
+  .street-main {
+    stroke: #846742;
+  }
+}
+
+.dist-surroundings {
+  fill: #d3d6d9;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-surroundings {
+    fill: #30353b;
+  }
+}
+[data-level='street'] .dist-surroundings {
+  display: none;
 }

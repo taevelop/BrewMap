@@ -16,10 +16,13 @@
     "test:records": "node scripts/check-records.mjs",
     "test:explore": "node scripts/check-explore.mjs",
     "lint": "node scripts/validate.mjs",
-    "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs"
+    "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs",
+    "supabase:confirmed:sql": "node scripts/generate-confirmed-cafe-upsert.mjs"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.5",
     "next": "^16.2.9",
+    "pbf": "^4.0.2",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },

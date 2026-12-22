@@ -1,3 +1,4 @@
+import { accountsEnabled } from './features.js';
 import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
 
@@ -258,6 +259,7 @@ const loginSection = document.querySelector('[data-login-section]');
 const authWorkspace = document.querySelector('[data-auth-workspace]');
 const filterRow = document.querySelector('[data-filter-row]');
 const areaRail = document.querySelector('[data-area-rail]');
+const districtCafeList = document.querySelector('[data-district-cafe-list]');
 const retroDesktopRoot = document.querySelector('[data-retro-desktop]');
 const mapSurface = document.querySelector('[data-map-surface]');
 const mapBaseLayer = document.querySelector('[data-map-base-layer]');
@@ -1386,6 +1388,69 @@ function updateTopLayerOffset() {
   if (height > 0) document.documentElement.style.setProperty('--top-layer-height', `${height}px`);
 }
 
+function compareCafeNames(a, b) {
+  return a.name.localeCompare(b.name, ['ko', 'en'], { numeric: true, sensitivity: 'base' });
+}
+
+function compareAreaLabels(a, b) {
+  return a.localeCompare(b, 'ko', { numeric: true, sensitivity: 'base' });
+}
+
+function busanCafesByArea() {
+  return activeCafes().reduce((groups, cafe) => {
+    if (cafe.city !== '부산' || !cafe.area) return groups;
+    const group = groups.get(cafe.area) || [];
+    group.push(cafe);
+    groups.set(cafe.area, group);
+    return groups;
+  }, new Map());
+}
+
+function renderDistrictCafeList() {
+  if (!districtCafeList) return;
+
+  if (cafeLoadState === 'loading') {
+    districtCafeList.innerHTML = '<p class="district-cafe-status">지역구별 카페를 불러오는 중입니다.</p>';
+    return;
+  }
+
+  if (cafeLoadState === 'error') {
+    districtCafeList.innerHTML = '<p class="district-cafe-status">지역구별 카페를 불러오지 못했습니다.</p>';
+    return;
+  }
+
+  const groups = busanCafesByArea();
+  const areas = [...groups.keys()].sort(compareAreaLabels);
+  if (!areas.length) {
+    districtCafeList.innerHTML = '<p class="district-cafe-status">DB에 저장된 부산 카페가 아직 없습니다.</p>';
+    return;
+  }
+
+  districtCafeList.replaceChildren(...areas.map((area) => {
+    const cafesInArea = [...groups.get(area)].sort(compareCafeNames);
+    const card = document.createElement('article');
+    card.className = 'district-cafe-card';
+    card.innerHTML = `
+      <div class="district-cafe-heading">
+        <h3>${escapeHtml(area)}</h3>
+        <span>${cafesInArea.length}개</span>
+      </div>
+      <ol>${cafesInArea.map((cafe) => `
+        <li>
+          <button type="button" data-district-cafe-id="${escapeHtml(cafe.id)}">${escapeHtml(cafe.name)}</button>
+        </li>
+      `).join('')}</ol>
+    `;
+    card.querySelectorAll('[data-district-cafe-id]').forEach((button) => {
+      button.addEventListener('click', () => {
+        applyLocationPreset(area);
+        selectCafe(button.dataset.districtCafeId, { scrollList: true, keepMapViewport: true, openDetail: true });
+      });
+    });
+    return card;
+  }));
+}
+
 function preferredAreaOrder(label) {
   const preferred = ['전포', '광안리', '해운대', '영도', '동래', '교대', '부산대', '남산', '중구', '연제', '금정', '남구', '동구', '북구', '사하', '강서', '기장', '사상'];
   const index = preferred.indexOf(label);
@@ -1431,6 +1496,7 @@ function applyLocationPreset(value) {
   writeSearchStateToUrl();
   renderCafeResults();
   renderAreaRail();
+  renderDistrictCafeList();
 }
 
 function renderFilters() {
@@ -1461,6 +1527,13 @@ function filteredCafes() {
 
 async function toggleSaved(cafeId) {
   const cafe = cafeById(cafeId);
+
+  if (!accountsEnabled) {
+    if (!savedCafeIds.delete(cafeId)) savedCafeIds.add(cafeId);
+    persistSavedCafeIds();
+    refreshSavedSurfaces({ keepMapViewport: true, detailCafeId: cafeId });
+    return;
+  }
 
   if (!authenticatedSessionReady()) {
     queueAuthAction(
@@ -1813,6 +1886,7 @@ function renderCafeResults(options = {}) {
     resultCount.textContent = '불러오는 중';
     cafeGrid.replaceChildren(renderLoadingState());
     renderMapPins([]);
+    renderDistrictCafeList();
     return;
   }
 
@@ -1820,6 +1894,7 @@ function renderCafeResults(options = {}) {
     resultCount.textContent = '불러오기 실패';
     cafeGrid.replaceChildren(renderErrorState());
     renderMapPins([]);
+    renderDistrictCafeList();
     return;
   }
 
@@ -1830,6 +1905,7 @@ function renderCafeResults(options = {}) {
   cafeGrid.replaceChildren(...(items.length ? [...visibleItems.map(renderCafe), renderResultPager(items)] : [renderEmptyState()]));
   renderMapPins(items, { keepViewport: Boolean(options.keepMapViewport) });
   renderAreaRail();
+  renderDistrictCafeList();
 }
 
 function renderSavedList() {
@@ -1960,7 +2036,7 @@ function renderReportOptions() {
 }
 
 function startReport(cafeId = '') {
-  if (!hasReportSurface) return;
+  if (!accountsEnabled || !hasReportSurface) return;
 
   const cafe = cafeById(cafeId);
   if (!authenticatedSessionReady()) {
@@ -3494,7 +3570,11 @@ async function startBrewMap() {
   await loadCafes();
   void loadPublicHomeContent();
   savedCafeIds = readSavedCafeIds();
-  const authBootstrap = bootstrapAuthSession();
+  if (!accountsEnabled && /access_token|error/.test(window.location.hash))
+    window.history.replaceState({}, '', window.location.pathname + window.location.search);
+  const authBootstrap = accountsEnabled
+    ? bootstrapAuthSession()
+    : { session: null, fromCallback: false, error: '' };
   if (authBootstrap.session) {
     setAuthState(authBootstrap.fromCallback ? 'syncing' : 'checking', authBootstrap.fromCallback
       ? '로그인을 확인했습니다. 계정 저장 목록과 동기화하고 있습니다.'

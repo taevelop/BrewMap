@@ -1,10 +1,11 @@
 import { getMapProvider } from './map-services.js';
 
 // Use Web Mercator for combined and open-ended city/area views.
-export function createTileMap(svg, cafes) {
+export function createTileMap(svg, cafes, bounds) {
   const provider = getMapProvider();
   const world = (lng, lat) => provider.project(lat, lng, 0);
   const points = cafes.map((c) => world(c.lng, c.lat));
+  if (bounds) points.push(world(bounds[0], bounds[2]), world(bounds[1], bounds[3]));
   const xs = points.map((p) => p.x),
     ys = points.map((p) => p.y);
   const left = Math.min(...xs),
@@ -17,78 +18,86 @@ export function createTileMap(svg, cafes) {
   const ns = 'http://www.w3.org/2000/svg';
   const layer = document.createElementNS(ns, 'g');
   layer.setAttribute('pointer-events', 'none');
-  const credit = document.createElement('a');
-  credit.className = 'credit';
-  credit.href = provider.attribution.url;
-  credit.textContent = provider.attribution.label;
-  credit.target = '_blank';
-  credit.rel = 'noopener';
+  layer.setAttribute('class', 'street-layer');
   const tiles = new Map();
   const status = document.getElementById('tile-status');
-  const failures = new Set();
-  function updateStatus() {
-    status.hidden = failures.size === 0;
+  function discardUnused(used) {
+    for (const [key, tile] of tiles) {
+      if (used.has(key)) continue;
+      tile.controller.abort();
+      tile.node.remove();
+      tiles.delete(key);
+    }
+    status.hidden = ![...tiles.values()].some((t) => t.failed);
+  }
+  function addTile(key, zoom, x, y, span) {
+    const node = document.createElementNS(ns, 'svg');
+    const controller = new AbortController();
+    const tile = { node, controller };
+    tiles.set(key, tile);
+    const size = span / scale;
+    for (const [attr, value] of Object.entries({
+      x: (x * span - x0) / scale,
+      y: (y * span - y0) / scale,
+      width: size,
+      height: size,
+      viewBox: '0 0 4096 4096',
+      overflow: 'hidden',
+    }))
+      node.setAttribute(attr, value);
+    layer.append(node);
+    import('./street-map.js')
+      .then(({ drawStreetTile }) => drawStreetTile(node, zoom, x, y, controller.signal))
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        tile.failed = true;
+        status.hidden = false;
+      });
   }
   return {
-    maxZoom: Math.min(512, 2 ** 19 * scale),
+    maxZoom: Math.max(1, 2 ** 18 * scale),
+    locationZoom: 2 ** 15 * scale,
     project(lng, lat) {
       const p = world(lng, lat);
       return [(p.x - x0) / scale, (p.y - y0) / scale];
     },
     attach() {
-      svg.prepend(layer);
-      svg.after(credit);
+      svg.insertBefore(layer, svg.querySelector('.dist-dot-layer'));
     },
     remove() {
-      credit.remove();
+      discardUnused(new Set());
       layer.remove();
-      failures.clear();
-      updateStatus();
     },
-    draw(cam) {
-      const zoom = Math.min(19, Math.max(1, Math.round(Math.log2(cam.z / scale))));
-      const span = 256 / 2 ** zoom;
+    draw(cam, areaSelected) {
+      const level = Math.log2(cam.z / scale);
       const used = new Set();
+      if (cam.z <= 1 || (level < 12 && !areaSelected)) {
+        discardUnused(used);
+        return false;
+      }
+      const zoom = Math.min(14, Math.round(level));
+      const span = 256 / 2 ** zoom;
+      // Include the extra area exposed by SVG's xMidYMid meet at wide or tall aspect ratios.
+      const ratio = svg.clientWidth / (svg.clientHeight || 1) || 4 / 3;
+      const dx = Math.max(0, cam.h * ratio - cam.w) / 2;
+      const dy = Math.max(0, cam.w / ratio - cam.h) / 2;
       for (
-        let x = Math.floor((x0 + cam.x * scale) / span);
-        x < Math.ceil((x0 + (cam.x + cam.w) * scale) / span);
+        let x = Math.floor((x0 + (cam.x - dx) * scale) / span);
+        x < Math.ceil((x0 + (cam.x + cam.w + dx) * scale) / span);
         x++
       ) {
         for (
-          let y = Math.floor((y0 + cam.y * scale) / span);
-          y < Math.ceil((y0 + (cam.y + cam.h) * scale) / span);
+          let y = Math.floor((y0 + (cam.y - dy) * scale) / span);
+          y < Math.ceil((y0 + (cam.y + cam.h + dy) * scale) / span);
           y++
         ) {
           const key = [zoom, x, y].join('/');
           used.add(key);
-          if (tiles.has(key)) continue;
-          const image = document.createElementNS(ns, 'image');
-          image.addEventListener('error', () => {
-            if (tiles.get(key) !== image || !layer.isConnected) return;
-            image.remove();
-            failures.add(key);
-            updateStatus();
-          });
-          const size = span / scale;
-          for (const [attr, v] of Object.entries({
-            x: (x * span - x0) / scale,
-            y: (y * span - y0) / scale,
-            width: size,
-            height: size,
-            href: provider.createTileElement({ zoom, x, y }).src,
-          }))
-            image.setAttribute(attr, v);
-          tiles.set(key, image);
-          layer.append(image);
+          if (!tiles.has(key)) addTile(key, zoom, x, y, span);
         }
       }
-      for (const [key, node] of tiles)
-        if (!used.has(key)) {
-          node.remove();
-          tiles.delete(key);
-          failures.delete(key);
-          updateStatus();
-        }
+      discardUnused(used);
+      return true;
     },
   };
 }
