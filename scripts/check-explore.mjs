@@ -397,7 +397,7 @@ try {
     console.log('PASS old saved list restore');
   }
   {
-    // 화면 수정 1차. 항목마다 새 저장소에서 함께 돌리고, 실패한 항목을 모두 보여 준다.
+    // 화면 수정 1차. 항목마다 새 저장소에서 돌리고, 실패한 항목을 모두 보여 준다.
     const settle = (tab) => tab.waitForTimeout(150);
     const focused = (tab) =>
       tab.evaluate(() => {
@@ -620,15 +620,150 @@ try {
         await tab.waitForSelector('#empty:not([hidden])');
         assert.equal(await chip.getAttribute('aria-pressed'), 'true');
       },
+      async 'large map keeps focus and controls'(tab) {
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
+        await tab.click('#map-expand-btn');
+        await tab.locator('.dist-cluster').filter({ hasText: /^1$/ }).first().click();
+        await settle(tab);
+        const covered = await tab.evaluate(() =>
+          ['map-expand-btn', 'map-zoom-reset', 'map-locate-btn', 'map-zoom-in', 'map-zoom-out'].filter((id) => {
+            const e = document.getElementById(id);
+            const box = e.getBoundingClientRect();
+            return !e.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          }),
+        );
+        assert.deepEqual(covered, []);
+        for (let i = 0; i < 20; i++) {
+          await tab.keyboard.press('Tab');
+          const outside = await tab.evaluate(() => {
+            const e = document.activeElement;
+            return e === document.body || e.closest('.dist-body') ? '' : e.outerHTML.slice(0, 80);
+          });
+          assert.equal(outside, '', 'focus stays in the large map');
+        }
+        await tab.keyboard.press('Escape');
+        await settle(tab);
+        assert.equal(await tab.locator('[inert]').count(), 0);
+      },
+      async 'touch targets are 44px'(tab) {
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
+        await tab.locator('.dist-cluster').filter({ hasText: /^1$/ }).first().dispatchEvent('click');
+        const small = await tab.evaluate(() =>
+          [...document.querySelectorAll('#quick-chips button, #map button')]
+            .filter((e) => e.getClientRects().length)
+            .map((e) => [e.id || e.textContent, e.offsetWidth, e.offsetHeight])
+            .filter(([, w, h]) => w < 44 || h < 44),
+        );
+        assert.deepEqual(small, []);
+        const boxes = await tab.evaluate(() =>
+          ['map-expand-btn', 'map-zoom-reset', 'map-locate-btn', 'map-zoom-in', 'map-zoom-out', 'map-back', 'map-zoom-badge', 'map-credit'].map(
+            (id) => {
+              const b = document.getElementById(id).getBoundingClientRect();
+              return { id, l: b.left, r: b.right, t: b.top, b: b.bottom };
+            },
+          ),
+        );
+        for (const [i, a] of boxes.entries())
+          for (const b of boxes.slice(i + 1))
+            assert(
+              a.l >= b.r - 1 || b.l >= a.r - 1 || a.t >= b.b - 1 || b.t >= a.b - 1,
+              a.id + ' overlaps ' + b.id,
+            );
+        await tab.click('#map-back');
+        const [credit, zoom] = await Promise.all(['#geo-credit', '#map-zoom-out'].map((s) => tab.locator(s).boundingBox()));
+        assert(zoom.y + zoom.height <= credit.y + 1, 'credit does not cover the zoom button');
+      },
+      async 'map numbers work with the keyboard'(tab) {
+        await tab.goto(base);
+        const spot = () => tab.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.id);
+        await tab.locator('.dist-cluster[aria-label^="서울 카페"]').press('Enter');
+        assert.match(await spot(), /^카페 \d+곳, 확대$/);
+        for (let i = 0; i < 8 && !(await tab.locator('#dist-preview').isVisible()); i++) {
+          const one = tab.locator('.dist-cluster[tabindex="0"][aria-label$="미리보기"]');
+          if (await one.count()) await one.first().focus();
+          await tab.keyboard.press('Enter');
+        }
+        assert.equal(await spot(), 'dp-open');
+        await tab.keyboard.press('Enter');
+        assert.equal(await focused(tab), 'd-name');
+      },
+      async 'map numbers have enough contrast'(tab) {
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        for (const colorScheme of ['light', 'dark']) {
+          await tab.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+          const low = await tab.evaluate(() => {
+            const light = (color) => {
+              const [r, g, b] = color
+                .match(/[\d.]+/g)
+                .map((v) => v / 255)
+                .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+              return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            };
+            const cluster = document.querySelector('.dist-cluster');
+            const bg = cluster.querySelector('.dist-cluster-bg');
+            bg.style.transition = 'none';
+            return ['', ' has-visit', ' has-saved']
+              .map((state) => {
+                bg.setAttribute('class', 'dist-cluster-bg' + state);
+                const [a, b] = [bg, cluster.querySelector('.dist-cluster-text')]
+                  .map((e) => light(getComputedStyle(e).fill))
+                  .sort((x, y) => y - x);
+                return [state, (a + 0.05) / (b + 0.05)];
+              })
+              .filter(([, ratio]) => ratio < 4.5);
+          });
+          assert.deepEqual(low, [], colorScheme);
+        }
+      },
+      async 'total failure shows only retry'(tab) {
+        await tab.route(/\/(api\/cafes|data\/.*)$/, (r) => r.fulfill({ status: 503, json: {} }));
+        await tab.goto(base);
+        const retry = tab.locator('#load-state a');
+        await retry.waitFor();
+        assert((await retry.boundingBox()).height >= 44);
+        for (const s of ['#map', '.filters', '.tabs', '#count-line', '.search-line', '#quick-chips'])
+          assert.equal(await tab.locator(s).isVisible(), false, s);
+        await tab.unroute(/\/(api\/cafes|data\/.*)$/);
+        await retry.click();
+        await rows(tab).first().waitFor();
+        assert.equal(await tab.locator('#map').isVisible(), true);
+      },
+      async 'small fixes'(tab) {
+        await tab.goto(base + '/?city=' + encodeURIComponent('부산') + '&tab=saved');
+        await tab.waitForSelector('#empty:not([hidden])');
+        assert.match(await tab.locator('#empty').innerText(), /아직 저장한 카페가 없어요[^]*전체 카페 둘러보기/);
+        await tab.click('#city-row [data-key=서울]');
+        assert.match(await tab.locator('#map-caption').innerText(), /^위 지역 버튼이나 숫자를/);
+        await tab.click('[data-tab=all]');
+        await rows(tab).first().click();
+        assert.equal(await tab.locator('.detail-head').evaluate((e) => getComputedStyle(e).borderTopLeftRadius), '0px');
+        const color = () => tab.locator('#record-status').evaluate((e) => getComputedStyle(e).color);
+        await tab.click('#d-save');
+        await settle(tab);
+        const ok = await color();
+        await tab.evaluate(() => {
+          Storage.prototype.setItem = () => {
+            throw new Error('full');
+          };
+        });
+        await tab.click('#d-save');
+        await settle(tab);
+        assert.match(await tab.locator('#record-status').innerText(), /저장하지 못했습니다/);
+        assert.notEqual(await color(), ok);
+      },
     };
-    const touch = ['back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
+    const touch = ['large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
-    await Promise.all(
-      Object.entries(checks).map(async ([name, check]) => {
+    // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
+    const queue = Object.entries(checks);
+    const work = async () => {
+      for (let next; (next = queue.shift()); ) {
+        const [name, check] = next;
         const context = await browser.newContext({
           serviceWorkers: 'block',
           ...(touch.includes(name)
-            ? { viewport: { width: 375, height: 780 }, hasTouch: true, isMobile: true }
+            ? { viewport: { width: name === 'touch targets are 44px' ? 320 : 375, height: 780 }, hasTouch: true, isMobile: true }
             : { viewport: { width: 1280, height: 860 } }),
         });
         await context.route('**/*', (r) => {
@@ -647,8 +782,9 @@ try {
           console.error('FAIL', name, error.message);
         }
         await context.close();
-      }),
-    );
+      }
+    };
+    await Promise.all([work(), work(), work(), work()]);
     assert.deepEqual(failed, []);
     assert.deepEqual(errors, []);
   }
