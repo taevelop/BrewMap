@@ -125,7 +125,7 @@ const adminShell = String.raw`<main class="app-shell admin-shell">
           <label>제목/Headline<input data-admin-content-block-headline /></label>
           <label>본문<textarea data-admin-content-block-body rows="4"></textarea></label>
           <div class="form-pair"><label>CTA 라벨<input data-admin-content-block-cta-label /></label><label>CTA 링크<input data-admin-content-block-cta-href placeholder="#cafes" /></label></div>
-          <label>이미지 URL<input data-admin-content-block-image-url placeholder="/assets/curation/jeonpo-local-espresso.png" /></label>
+          <label>이미지 URL<input data-admin-content-block-image-url placeholder="/assets/curation/jeonpo-local-espresso.webp" /></label>
           <div class="form-pair"><label>연결 지역<input data-admin-content-block-linked-area placeholder="전포" /></label><label>연결 필터<input data-admin-content-block-linked-filter placeholder="filter_coffee" /></label></div>
           <div class="form-actions"><button type="submit">블록 저장</button><button type="button" data-admin-content-block-new>새 블록</button></div>
         </form>
