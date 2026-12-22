@@ -1,6 +1,7 @@
 import { accountsEnabled } from './features.js';
 import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
+import { restoreSaved } from './records.js';
 
 const capabilityCatalog = [
   { key: 'filter_coffee', label: '필터커피', group: '커피 종류', isMvpFilter: true },
@@ -3569,6 +3570,11 @@ async function startBrewMap() {
   registerServiceWorker();
   await loadCafes();
   void loadPublicHomeContent();
+  try {
+    restoreSaved(localStorage);
+  } catch {
+    // 기록을 읽거나 쓸 수 없으면 그대로 두고 다음에 열 때 다시 시도한다.
+  }
   savedCafeIds = readSavedCafeIds();
   if (!accountsEnabled && /access_token|error/.test(window.location.hash))
     window.history.replaceState({}, '', window.location.pathname + window.location.search);
