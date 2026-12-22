@@ -319,6 +319,7 @@ a:focus-visible {
   padding: 0 2px 0 0;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  min-height: 44px;
 }
 .chip-row::-webkit-scrollbar {
   display: none;
@@ -1565,8 +1566,35 @@ body:has(.is-expanded) {
 #record-status {
   color: var(--green);
 }
+/* 버튼이 채워지기 전에도 32px 을 차지한다(44 - 12). 누르는 영역이 44px 인 버튼도 들어간다. */
 #quick-chips {
   width: 100%;
+  min-height: 44px;
+  margin-block: -6px;
+}
+/* 카페를 불러오는 동안(#shell[inert]) 목록이 뜬 뒤와 같은 자리를 잡아 화면이 밀리지 않게 한다. */
+#shell[inert] #load-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#shell[inert] .dist-side p:empty::before {
+  visibility: hidden;
+}
+#shell[inert] #dist-lead:empty::before {
+  content: '부산 000곳 · 서울 000곳';
+}
+#shell[inert] #map-caption:empty::before {
+  content: '도시 이름이나 숫자를 눌러 카페를 둘러보세요.';
+}
+#shell[inert] #dist-match:empty::before {
+  content: '000곳';
+}
+#shell[inert] #result-count:empty {
+  display: none;
 }
 #d-map-links {
   display: grid;
