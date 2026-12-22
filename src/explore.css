@@ -409,7 +409,7 @@ a:focus-visible {
   background: #15803d;
 }
 .lg-saved {
-  background: #c26d1f;
+  background: #a85a14;
 }
 .lg-all {
   background: #6b4423;
@@ -477,11 +477,11 @@ a:focus-visible {
 }
 .dist-map-wrap.is-expanded .map-ctrl {
   right: calc(12px + env(safe-area-inset-right));
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(24px + var(--preview, 0px) + env(safe-area-inset-bottom));
 }
 .dist-map-wrap.is-expanded .map-zoom-badge {
   left: calc(12px + env(safe-area-inset-left));
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(24px + var(--preview, 0px) + env(safe-area-inset-bottom));
 }
 .map-ctrl-top {
   position: absolute;
@@ -490,8 +490,8 @@ a:focus-visible {
   z-index: 2;
 }
 .map-icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 10px;
   background: rgb(255 255 255 / 0.84);
@@ -561,8 +561,8 @@ a:focus-visible {
   }
 }
 .map-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -594,8 +594,12 @@ a:focus-visible {
   font-size: 11px;
   font-weight: 600;
   width: auto;
-  padding: 0 10px;
-  height: 28px;
+  padding: 0 12px;
+  height: 44px;
+  position: absolute;
+  right: 50px;
+  bottom: 0;
+  white-space: nowrap;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.84);
   -webkit-backdrop-filter: blur(10px);
@@ -831,7 +835,7 @@ a:focus-visible {
   cursor: pointer;
 }
 .dot-saved {
-  fill: #c26d1f;
+  fill: #a85a14;
   stroke: #ffffff;
   stroke-width: 0.8;
   opacity: 1;
@@ -893,7 +897,7 @@ a:focus-visible {
   fill: #15803d;
 }
 .dist-cluster-bg.has-saved {
-  fill: #c26d1f;
+  fill: #a85a14;
 }
 .dist-cluster-text {
   font-family: inherit;
@@ -919,6 +923,9 @@ a:focus-visible {
   .dist-cluster-bg {
     fill: #a47551;
     stroke: #1e222a;
+  }
+  .dist-cluster-text {
+    fill: #0a0a0a;
   }
   .dist-cluster-bg.has-visit {
     fill: #22c55e;
@@ -1138,7 +1145,6 @@ a:focus-visible {
   gap: 12px;
   padding: 16px 0 10px;
   background: var(--card);
-  border-radius: 20px 20px 0 0;
 }
 .detail-title-wrap {
   min-width: 0;
@@ -1399,7 +1405,6 @@ a:focus-visible {
   }
   .detail-head {
     padding-top: 18px;
-    border-radius: 20px 20px 0 0;
   }
   .dist-svg {
     height: 270px;
@@ -1500,11 +1505,9 @@ button:disabled {
   font-size: 10px;
   padding: 2px;
 }
-.map-zoom-badge {
-  bottom: 22px;
-}
+.map-zoom-badge,
 .map-ctrl {
-  bottom: 28px;
+  bottom: 36px;
 }
 body:has(.is-expanded) {
   overflow: hidden;
@@ -1526,8 +1529,14 @@ body:has(.is-expanded) {
   }
 }
 
+/* 보이는 높이 32px 은 그대로 두고 누르는 영역만 44px 로 넓힌다. */
+#quick-chips {
+  margin-block: -6px;
+}
 #quick-chips button {
-  height: 32px;
+  height: 44px;
+  border-block: 6px solid transparent;
+  background-clip: padding-box;
   padding: 0 10px;
   font-size: 12px;
 }
@@ -1778,4 +1787,75 @@ body:has(.is-expanded) {
   background: var(--key);
   color: var(--on-key);
   font-size: 13px;
+}
+
+.map-zoom-pill .map-btn:focus-visible {
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.dist-preview-close {
+  width: 44px;
+  height: 44px;
+  margin: -11px -12px -11px 0;
+}
+.dist-preview-btn {
+  height: 44px;
+  margin-block: -6px;
+  border-block: 6px solid transparent;
+  background-clip: padding-box;
+}
+.dist-cluster,
+.dist-dot-layer circle {
+  outline: none;
+}
+.dist-cluster-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+.dist-cluster-ring {
+  fill: none;
+  stroke: transparent;
+  pointer-events: none;
+}
+.dist-cluster:focus-visible .dist-cluster-ring {
+  stroke: var(--key);
+}
+.dist-dot-layer circle:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+#record-status.is-error,
+#d-memo-status.is-error {
+  color: var(--red);
+}
+/* 가로로 든 휴대폰은 높이가 낮아 버튼을 올릴 수 없다. 미리보기 너비를 줄여 버튼 자리를 비운다. */
+@media (max-height: 480px) {
+  .dist-map-wrap.is-expanded .map-ctrl,
+  .dist-map-wrap.is-expanded .map-zoom-badge {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  .dist-map-wrap.is-expanded + .dist-preview {
+    right: calc(130px + env(safe-area-inset-right));
+  }
+}
+/* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
+#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .tabs, .filters, #map, #cafes) {
+  display: none !important;
+}
+#load-state:has(a) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 15px;
+}
+#load-state a {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  font-weight: 600;
 }
