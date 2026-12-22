@@ -1861,7 +1861,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   bindMapInteractions();
   chooseCity(city);
   new ResizeObserver(applyMapCam).observe(distSvg);
-  const area = params.get('area');
+  // 이름이 바뀐 지역은 예전 주소로 들어와도 새 지역을 연다.
+  const renamed = { 도산: '서울/청담', 삼각지: '서울/남영·서울역' };
+  let area = params.get('area');
+  const current = renamed[area?.replace(/^서울\//, '')];
+  if (cafes.some((c) => c.area === current)) area = current;
   if (areaChips.has(area)) setArea(area);
   else if (area) view.q = (view.q + ' ' + area).trim();
   searchInput.value = view.q;
