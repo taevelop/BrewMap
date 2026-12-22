@@ -620,6 +620,29 @@ try {
         await tab.waitForSelector('#empty:not([hidden])');
         assert.equal(await chip.getAttribute('aria-pressed'), 'true');
       },
+      async 'renamed areas open from old links'(tab) {
+        for (const [before, after] of [
+          ['도산', '청담'],
+          ['삼각지', '남영·서울역'],
+        ])
+          for (const query of [{ city: '서울', area: '서울/' + before }, { area: '서울/' + before }, { area: before }]) {
+            await tab.goto(base + '/?' + new URLSearchParams(query));
+            const chip = tab.locator(`#area-row [data-key="서울/${after}"]`);
+            await chip.waitFor();
+            assert.equal(await chip.getAttribute('aria-pressed'), 'true');
+            assert.equal(param(tab, 'area'), '서울/' + after);
+            assert.equal(param(tab, 'q'), null);
+            assert.equal(await tab.inputValue('#search'), '');
+            const count = actual.filter((c) => c.city === 'seoul' && c.area === after).length;
+            assert(count > 0);
+            assert.equal(Number((await chip.innerText()).match(/\d+$/)[0]), count);
+            assert.equal(await rows(tab).count(), count);
+          }
+        await tab.goto(base + '/?q=' + encodeURIComponent('도산'));
+        await tab.waitForSelector('#list .row');
+        assert.equal(await tab.inputValue('#search'), '도산');
+        assert.equal(param(tab, 'area'), null);
+      },
       async 'large map keeps focus and controls'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
         await tab.click('#map-expand-btn');
