@@ -1546,11 +1546,10 @@ body:has(.is-expanded) {
 #d-map-links a {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  height: 62px;
+  justify-content: center;
+  height: 46px;
   font-size: 13px;
 }
-#d-map-links small,
 #record-scope {
   font-size: 12px;
   color: var(--quiet);
@@ -1578,9 +1577,6 @@ body:has(.is-expanded) {
   #d-map-links a {
     font-size: 12px;
     min-width: 76px;
-  }
-  #d-map-links small {
-    font-size: 11px;
   }
 }
 

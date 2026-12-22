@@ -1,4 +1,4 @@
-import { cafeMapLinks, placeUrl } from '../src/place-links.js';
+import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -55,7 +55,11 @@ try {
         if (placeUrl(key, href)) {
           assert.equal(href, cafe.links[key]);
           direct++;
-        } else assert(decodeURIComponent(href).includes(cafe.address + ' ' + cafe.name));
+        } else {
+          const query = cafeSearchQuery(cafe);
+          assert(decodeURIComponent(href).endsWith(query));
+          assert.match(query, /^(부산|서울) \S+[구군] \S/);
+        }
       }
     }
     console.log('PASS map destinations', direct, 'direct', actual.length * 3 - direct, 'search');
@@ -79,6 +83,7 @@ try {
   assert.equal(await page.locator('.dist-land').count(), 17);
   await click('.dist-cluster:has-text("서울") .city-label');
   assert.equal(await page.locator('.dist-land').count(), 25);
+  assert.equal(await page.locator('.dist-land:not(.tier-2, .tier-3)').count(), 0);
   assert.equal(
     await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
     'none',
@@ -126,12 +131,11 @@ try {
   const links = page.locator('#d-map-links a');
   assert.equal(await links.count(), 3);
   assert.match(await links.first().getAttribute('href'), /place\/1452367571/);
-  assert.match(await links.first().innerText(), /매장 보기/);
+  assert.deepEqual(await links.allInnerTexts(), ['네이버 지도', '카카오맵', 'Google 지도']);
   assert.match(
     decodeURIComponent(await links.last().getAttribute('href')),
-    /부산 중구 중앙대로 47.*에어리커피/,
+    /부산 중구 에어리커피$/,
   );
-  assert.match(await links.last().innerText(), /주소·상호 검색/);
   if (process.env.BREWMAP_MAP_QA) {
     await page.waitForFunction(
       () => {
@@ -206,8 +210,7 @@ try {
   await ready();
   assert.equal(await page.locator('#list .row').count(), 1);
   await click('#list .row');
-  assert.match(decodeURIComponent(await links.first().getAttribute('href')), /합정 합정커피/);
-  assert.match(await links.first().innerText(), /주소·상호 검색/);
+  assert.match(decodeURIComponent(await links.first().getAttribute('href')), /search\/합정커피$/);
   await click('#d-close');
   await click('#reset-btn');
   assert.equal(await page.locator('#list .row').count(), 7);

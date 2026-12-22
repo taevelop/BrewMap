@@ -1,4 +1,4 @@
-import { cafeMapLinks, placeUrl } from '../src/place-links.js';
+import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { readFile } from 'node:fs/promises';
 
 const seedPath = 'data/seed-cafes.csv';
@@ -153,8 +153,8 @@ if (!missingHeaders.length && !duplicateHeaders.length && !unknownHeaders.length
       const direct = placeUrl(provider, url);
       addCount(linkCounts, provider + (direct ? ' place' : ' search'));
       if (direct && direct !== links[provider]) errors.push(rowNumber + ': direct place URL changed.');
-      if (!direct && !url.includes(encodeURIComponent(record.address + ' ' + record.name))) {
-        errors.push(rowNumber + ': map search must include the address and cafe name.');
+      if (!direct && !url.includes(encodeURIComponent(cafeSearchQuery(record)))) {
+        errors.push(rowNumber + ': map search must include the district and cafe name.');
       }
       if (destinations.has(url)) warnings.push(rowNumber + ': shared map destination with ' + destinations.get(url));
       destinations.set(url, record.id);

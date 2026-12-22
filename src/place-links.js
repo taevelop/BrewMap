@@ -1,4 +1,4 @@
-// Search URLs are rebuilt from the current address so outdated search strings cannot linger.
+// Search URLs are rebuilt from the current record so outdated search strings cannot linger.
 export function placeUrl(provider, raw) {
   try {
     const url = new URL(raw);
@@ -35,8 +35,15 @@ export function placeUrl(provider, raw) {
   return null;
 }
 
+// 전체 주소로 검색하면 지도 서비스가 매장 대신 주소 화면을 연다. 같은 상호를 구분할 시·구만 붙인다.
+export function cafeSearchQuery({ address = '', name = '' }) {
+  const [, city = '', district = ''] = address.match(/^(부산|서울)\S*\s+(\S+[구군])(?=\s|$)/) || [];
+  const shop = name.replace(/\s*\([^)]*\)/g, '').trim() || name;
+  return [city, district, shop].filter(Boolean).join(' ');
+}
+
 export function cafeMapLinks({ address, name, links }) {
-  const query = encodeURIComponent([address, name].filter(Boolean).join(' ').trim());
+  const query = encodeURIComponent(cafeSearchQuery({ address, name }));
   return {
     naver: placeUrl('naver', links?.naver) || 'https://map.naver.com/p/search/' + query,
     kakao: placeUrl('kakao', links?.kakao) || 'https://map.kakao.com/link/search/' + query,
