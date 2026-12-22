@@ -1458,8 +1458,7 @@ a:focus-visible {
 }
 #load-state,
 #sync-status,
-#record-status,
-[data-home-notice] {
+#record-status {
   font-size: 13px;
   color: var(--quiet);
 }
