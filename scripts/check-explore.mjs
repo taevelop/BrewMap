@@ -27,7 +27,8 @@ try {
   page.setDefaultTimeout(4500);
   await page.route('**/*', (r) =>
     r.request().url().startsWith(base) ||
-    (process.env.BREWMAP_MAP_QA && /^https:\/\/(www|tile)\.openstreetmap\.org\//.test(r.request().url()))
+    (process.env.BREWMAP_MAP_QA &&
+      /^https:\/\/((www|tile)\.openstreetmap|tiles\.openfreemap)\.org\//.test(r.request().url()))
       ? r.continue()
       : r.fulfill({ status: 204 }),
   );
@@ -74,19 +75,38 @@ try {
   await page.goto(base);
   await ready();
   assert.equal(await page.locator('.dist-dot-layer circle').count(), actual.length);
-  await click('#city-row [data-key=서울]');
+  assert.equal(await page.locator('.dist-land').count(), 17);
+  await click('.dist-cluster:has-text("서울") .city-label');
+  assert.equal(await page.locator('.dist-land').count(), 25);
+  assert.equal(await page.locator('.street-layer svg').count(), 0);
+  await page.screenshot({ animations: 'disabled', path: '.next/seoul-city.png' });
   assert.equal(
     await page.locator('.dist-dot-layer circle').count(),
     actual.filter((c) => c.city === 'seoul').length,
   );
   await page.locator('#area-row button').filter({ hasText: '서촌' }).click();
+  assert.equal(await page.locator('#dist-map-wrap').getAttribute('data-level'), 'street');
+  if (process.env.BREWMAP_MAP_QA) {
+    await page.waitForSelector('.street-loaded .street-building', { timeout: 20000 });
+    await page.waitForSelector('.street-loaded .street-road');
+    assert.equal(await page.locator('#tile-status').isVisible(), false);
+  } else await page.waitForSelector('#tile-status');
   await page.fill('#search', '인텔리젠시아');
   assert.match(await page.locator('#list').innerText(), /인텔리젠시아 커피 서촌/);
   await click('#search-clear');
   if (process.env.BREWMAP_MAP_QA) await page.waitForLoadState('networkidle', { timeout: 20000 });
   await page.screenshot({ animations: 'disabled', path: '.next/seoul.png' });
+  await click('#map-back');
+  assert.equal(await page.locator('.street-layer svg').count(), 0);
+  assert.equal(await page.locator('#tile-status').isVisible(), false);
+  await click('#map-back');
   await click('#city-row [data-key=부산]');
+  assert.equal(await page.locator('.dist-land').count(), 16);
   await page.screenshot({ animations: 'disabled', path: '.next/mobile.png' });
+  await page.locator('#area-row button').filter({ hasText: '전포' }).click();
+  if (process.env.BREWMAP_MAP_QA)
+    await page.waitForSelector('.street-loaded .street-main', { timeout: 20000 });
+  await click('#map-back');
   await click('#map-expand-btn');
   await click('#map-zoom-in');
   await click('#map-expand-btn');
@@ -161,9 +181,7 @@ try {
   await page.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
   await page.goto(base);
   await ready();
-  if (process.env.BREWMAP_MAP_QA) {
-    await page.waitForSelector('#dist-svg image');
-  }
+  assert.equal(await page.locator('#dist-svg image,.street-layer svg').count(), 0);
   if (process.env.BREWMAP_MAP_QA) await page.waitForLoadState('networkidle', { timeout: 20000 });
   if (process.env.BREWMAP_MAP_QA) assert.equal(await page.locator('#tile-status').isVisible(), false);
   await page.screenshot({ animations: 'disabled', path: '.next/combined.png' });
