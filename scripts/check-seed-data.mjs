@@ -204,6 +204,36 @@ if (averageCoffeeCapabilities < 3) warnings.push(`MVP target gap: average coffee
 if (missingAreas.length) warnings.push(`MVP area gap: no rows for ${missingAreas.join(', ')}.`);
 if (missingMvpFilters.length) warnings.push(`MVP filter coverage gap: no rows for ${missingMvpFilters.join(', ')}.`);
 
+// 지도 검색어 규칙. 바꾸기로 한 곳만 바뀌고 나머지는 「시·구 상호」 그대로여야 한다.
+const changedSearches = {
+  'bukchon-012-youngee': '서울 종로구 영원이 카페',
+  'haeundae-tide-coffee-roasters': '부산 해운대구 타이드 카페',
+  'hyochang-cocoon': '서울 용산구 코쿤 카페',
+  'hyochang-tony': '서울 용산구 토니 카페',
+  'insa-geocheo': '서울 종로구 거처 카페',
+  'seochon-beolsae': '서울 종로구 벌새 카페',
+  'seochon-poongryu': '서울 종로구 풍류 카페',
+  'seochon-reception': '서울 종로구 리셉션 카페',
+  'yeongdo-visitbusan-920': '부산 영도구 에테르 카페',
+  'yongsan-marine-coffee-harrington': '서울 용산구 마린커피 서빙고로',
+  'yongsan-pap': '서울 용산구 PAP 카페',
+  'yongsan-pont-coffee-yongsan': '서울 용산구 폰트커피',
+  'yongsan-samgakji-coffee': '서울 용산구 한강대로40가길 삼각지',
+  'yongsan-son-cafe': '서울 용산구 카페손',
+  'yongsan-vaso': '서울 용산구 바소 카페',
+};
+const publicCafes = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
+for (const cafe of publicCafes) {
+  const [, city, district] = cafe.address.match(/^(부산|서울)\S*\s+(\S+[구군])\s/) || [];
+  const plain = `${city} ${district} ${cafe.name.replace(/\s*\([^)]*\)/g, '').trim()}`;
+  const expected = changedSearches[cafe.id] || plain;
+  const actual = cafeSearchQuery(cafe);
+  if (actual !== expected) errors.push(`${cafe.id}: map search is "${actual}", expected "${expected}".`);
+}
+for (const id of Object.keys(changedSearches)) {
+  if (!publicCafes.some((cafe) => cafe.id === id)) errors.push(`${id}: map search rule has no cafe.`);
+}
+
 console.log('BrewMap seed data check');
 console.log(`Rows: ${rowCount}`);
 console.log(`Areas: ${formatCountMap(areaCounts)}`);

@@ -1487,12 +1487,6 @@ button:disabled {
 #more {
   margin: auto;
 }
-#d-map-links {
-  flex-wrap: wrap;
-}
-#d-map-links a {
-  min-width: 85px;
-}
 #dist-map-wrap .credit {
   position: absolute;
   bottom: 0;
@@ -1570,19 +1564,14 @@ body:has(.is-expanded) {
 #quick-chips {
   width: 100%;
 }
-@media (max-width: 360px) {
-  #d-map-links {
-    gap: 4px;
-  }
-  #d-map-links a {
-    font-size: 12px;
-    min-width: 76px;
-  }
-}
-
 #d-map-links {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 480px) and (max-width: 899.98px) {
+  #d-map-links {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 #tile-status {
   color: var(--quiet);

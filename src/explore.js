@@ -1371,8 +1371,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       const link = dMapLinks.querySelectorAll('a')[i];
       link.href = c.links[key];
       const provider = ['네이버 지도', '카카오맵', 'Google 지도'][i];
-      link.textContent = provider;
-      link.setAttribute('aria-label', provider + '에서 ' + c.name + ' 보기 (새 창)');
+      link.textContent = provider + '에서 찾기';
+      link.setAttribute('aria-label', provider + '에서 찾기: ' + c.name + ' (새 창)');
     }
     $('record-scope').textContent = records.account
       ? '저장한 카페와 방문 기록, 메모가 계정에 동기화됩니다.'

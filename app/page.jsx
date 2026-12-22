@@ -158,7 +158,7 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
 <span role="status" hidden>위치 미리보기를 불러오지 못했습니다. 아래 외부 지도에서 확인하세요.</span>
 </div>
-<h3 class="block-label">외부 지도에서 열기</h3>
+<h3 class="block-label">외부 지도에서 찾기</h3>
 <div class="map-links" id="d-map-links">
 
 <a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
