@@ -1,5 +1,7 @@
 # BrewMap Search Layout Final Plan
 
+> **기록용 문서.** 2.0 이전 첫 화면 계획이다. 현재 첫 화면은 `app/page.jsx`와 `src/explore.js`에 있으며 레트로 화면은 `/retro`로 옮겼다.
+
 ## 결정
 
 BrewMap의 첫 화면을 히어로 중심 랜딩 화면에서 검색 결과 중심 화면으로 전환한다.

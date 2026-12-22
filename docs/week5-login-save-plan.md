@@ -1,5 +1,7 @@
 # Week 5 Login And Saved Cafes Plan
 
+> **기록용 문서.** 2026년 6~7월 로그인·저장 구현과 검수 기록이다. 계정 기능은 현재 보류 중이고 `/login`은 첫 화면으로 이동한다. 현재 조건은 `docs/brewmap-2-release.md`에 있다.
+
 작성일: 2026-06-29
 
 진행 상태의 단일 소스는 `docs/work-board.md`다. 이 문서는 Week 5 구현 계획, API/상태 설계, 날짜별 QA 기록을 담는다.
@@ -43,7 +45,7 @@ Week 5의 목표는 로그인 사용자가 저장한 카페를 여러 기기에�
 
 ## 현재 진행도
 
-작업별 최신 상태는 `docs/work-board.md`의 "다음 목표: 로그인/저장" 표에서만 관리한다. 세부 QA 근거는 아래 날짜별 QA 결과 절을 참조한다.
+작업별 최신 상태는 `docs/work-board.md`에서만 관리한다. 세부 QA 근거는 아래 날짜별 QA 결과 절을 참조한다.
 
 ## API 설계
 
@@ -137,7 +139,7 @@ Week 5의 목표는 로그인 사용자가 저장한 카페를 여러 기기에�
 | 비로그인 저장 새로고침 | Pass: production headless Chrome에서 `brewmap.savedCafes.v1` 저장 후 새로고침 시 저장 카운트 1개, 저장 목록 `에어리커피` 유지 |
 | 세션 실패 fallback | Pass: production에서 invalid access token과 invalid refresh token 모두 `expired` 상태로 전환하고 localStorage 저장 목록 유지 |
 | 남은 실계정 QA | 실계정 저장 목록 동기화는 확인 완료. 남은 항목은 새로고침 세션 유지, 인증 저장/해제 서버 반영, 로그아웃 후 임시 저장 fallback 확인 |
-| 실계정 저장 목록 동기화 | Pass: `tykim224@icloud.com` 로그인 후 계정 저장 목록 4개가 표시되고 저장 목록 동기화 확인 |
+| 실계정 저장 목록 동기화 | Pass: 운영자 계정 로그인 후 계정 저장 목록 4개가 표시되고 저장 목록 동기화 확인 |
 | 로그인 링크 UI 문구 | Deployed: PR #53 / production `66c0b34fc784bb684c73ff3d0ad212de630ac1e1` 기준 READY. `link_sent` 상태의 로그인 링크 발송 문구가 상단 안내와 하단 상태 영역에 중복 표시되어 하단 상태를 비우도록 수정 |
 | 인증 저장/해제 서버 반영 | Pass: `에어리커피` 저장 후 DB 저장 목록이 4개에서 5개로 증가했고, 해제 후 4개로 복귀 확인 |
 | 로그아웃 fallback | Pass: 로그아웃 후 저장 패널이 `4개` / `이 기기 저장`으로 전환되고 기존 저장 목록 유지. DB 계정 저장 목록도 4개 유지 확인 |
@@ -170,8 +172,8 @@ Week 5의 목표는 로그인 사용자가 저장한 카페를 여러 기기에�
 | 항목 | 상태 | 다음 조치 |
 | --- | --- | --- |
 | 도메인/DNS | Done | `brewmapkr.com` -> `www.brewmapkr.com` redirect와 `www` HTTPS 200 확인 완료 |
-| 실메일 링크/콜백 | Done | `tykim224@icloud.com` magic link 로그인과 계정 저장 목록 동기화 확인 완료 |
-| 저장 목록 동기화 | Done | `tykim224@icloud.com` 로그인 후 계정 저장 목록 4개 표시 확인 완료 |
+| 실메일 링크/콜백 | Done | 운영자 계정 magic link 로그인과 계정 저장 목록 동기화 확인 완료 |
+| 저장 목록 동기화 | Done | 운영자 계정 로그인 후 계정 저장 목록 4개 표시 확인 완료 |
 | 로그인 링크 UI 문구 | Deployed | production `66c0b34fc784bb684c73ff3d0ad212de630ac1e1` 배포 완료. 다음 로그인 링크 요청 화면에서 문구 1회 표시 최종 확인 |
 | 새로고침 세션 유지 | Done (자동 QA) | 2026-07-07 headless Chrome에서 valid refresh token 복구와 invalid refresh token 만료 전환 확인. 실메일 production 새로고침은 운영자 확인 항목 |
 | 인증 저장/해제 서버 반영 | Done | `에어리커피` 저장 시 DB 5개, 해제 시 DB 4개 복귀 확인 완료 |

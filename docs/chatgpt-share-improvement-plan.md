@@ -1,5 +1,7 @@
 # BrewMap 공유 리뷰 개선 계획
 
+> **기록용 문서.** 2026-06-25 정적 사이트 시점의 개선 계획이다. 이후 Next.js로 옮기고 2.0에서 공개 화면을 다시 만들었다.
+
 작성일: 2026-06-25  
 대상 링크: https://chatgpt.com/share/6a3c8372-c5d8-83ee-81ff-0ebe048d4c10  
 작업 브랜치: `codex/chatgpt-improvements-20260625`

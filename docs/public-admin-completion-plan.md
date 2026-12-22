@@ -1,5 +1,7 @@
 # Public/Admin 분리 완료 계획
 
+> **기록용 문서.** 공개 화면과 관리자 화면을 나눈 2026-06-25 계획이다. 분리는 끝났고 관리자 인증은 `scripts/serve.mjs`가 아니라 `proxy.js`에서 한다.
+
 작성일: 2026-06-25
 대상 브랜치: `codex/chatgpt-improvements-20260625`
 
