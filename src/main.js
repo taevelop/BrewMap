@@ -134,9 +134,9 @@ const verificationSources = ['owner_verified', 'admin_verified', 'user_report', 
 const csvRequiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'longitude', 'capabilities', 'confidence', 'verification_source'];
 const csvOptionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const curationAssets = {
-  jeonpo: '/assets/curation/jeonpo-local-espresso.png',
-  haeundae: '/assets/curation/haeundae-seaside-cafe.png',
-  detail: '/assets/curation/handdrip-detail-tools.png',
+  jeonpo: '/assets/curation/jeonpo-local-espresso.webp',
+  haeundae: '/assets/curation/haeundae-seaside-cafe.webp',
+  detail: '/assets/curation/handdrip-detail-tools.webp',
 };
 const areaCuration = {
   전포: {
@@ -234,7 +234,7 @@ const defaultAdminContentPages = [
         content: {
           title: '부산 - 전포',
           body: '골목 에스프레소',
-          imageUrl: '/assets/curation/jeonpo-local-espresso.png',
+          imageUrl: '/assets/curation/jeonpo-local-espresso.webp',
           linkedArea: '전포',
           linkedFilter: 'espresso_machine',
         },
@@ -2419,7 +2419,7 @@ function saveCafeFromAdmin(event) {
 
   renderApp();
   selectCafeForEdit(cafe.id);
-  setAdminCafeStatus(`${cafe.name} 저장 완료`);
+  setAdminCafeStatus(`${cafe.name}: 이 화면에만 반영했습니다. 새로고침하면 사라집니다.`);
 }
 
 function deleteSelectedCafe() {
@@ -2433,7 +2433,7 @@ function deleteSelectedCafe() {
   const index = cafes.findIndex((cafe) => cafe.id === selectedAdminCafeId);
   if (index < 0) return;
   const targetCafe = cafes[index];
-  if (!window.confirm(`${targetCafe.name}을 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)) return;
+  if (!window.confirm(`${targetCafe.name} 카페를 이 화면의 목록에서 뺄까요? 운영 DB에서는 삭제되지 않으며 새로고침하면 다시 나타납니다.`)) return;
   const [removed] = cafes.splice(index, 1);
   savedCafeIds.delete(removed.id);
   persistSavedCafeIds();
@@ -2502,7 +2502,7 @@ function saveTagFromAdmin(event) {
   });
   renderApp();
   selectTagForEdit(key);
-  setAdminTagStatus(`${label} 저장 완료`);
+  setAdminTagStatus(`${label}: 이 화면에만 반영했습니다. 새로고침하면 사라집니다.`);
 }
 
 function parseCsvRows(text) {
@@ -2902,7 +2902,7 @@ function importCsvRows() {
 
   addAdminLog('csv_import', 'cafes', 'csv', `CSV 반영 신규 ${created}개, 수정 ${updated}개`);
   renderApp();
-  csvSummary.textContent = `CSV 반영 완료: 신규 ${created}개, 수정 ${updated}개`;
+  csvSummary.textContent = `이 화면에만 반영했습니다(신규 ${created}개, 수정 ${updated}개). 새로고침하면 사라집니다.`;
   csvImport.disabled = true;
 }
 
@@ -3513,12 +3513,16 @@ async function accountRest(path, body) {
   if (!body) return response.json();
 }
 
-async function startExplore(root) {
+function loadExploreModules() {
+  const modules = Promise.all([import('./explore.js'), import('./records.js')]);
+  // 카페 목록을 기다리는 동안 실패해도 오류가 남지 않게 한다. 실패 안내는 startExplore 에서 기다릴 때 처리한다.
+  modules.catch(() => {});
+  return modules;
+}
+
+async function startExplore(root, modules) {
   const state = document.getElementById('load-state');
-  const [{ mountExplore }, { createRecords }] = await Promise.all([
-    import('./explore.js'),
-    import('./records.js'),
-  ]);
+  const [{ mountExplore }, { createRecords }] = await modules;
   if (cafeLoadState === 'error') throw new Error('Cafe load failed');
   state.hidden = !cafeLoadErrorMessage;
   state.textContent = cafeLoadErrorMessage ? '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.' : '';
@@ -3568,6 +3572,8 @@ async function startBrewMap() {
   const startedOnStandaloneLoginPage = isStandaloneLoginPage();
   syncSearchStateFromUrl();
   registerServiceWorker();
+  const exploreRoot = document.querySelector('#shell');
+  const exploreModules = exploreRoot && loadExploreModules();
   await loadCafes();
   void loadPublicHomeContent();
   try {
@@ -3612,8 +3618,7 @@ async function startBrewMap() {
   resetCafeForm();
   resetTagForm();
   renderApp();
-  const exploreRoot = document.querySelector('#shell');
-  if (exploreRoot) await startExplore(exploreRoot);
+  if (exploreRoot) await startExplore(exploreRoot, exploreModules);
   await consumePendingAuthAction();
   await verifyAdminSession();
   await loadRemoteReports();

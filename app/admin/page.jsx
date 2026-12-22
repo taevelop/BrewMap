@@ -38,7 +38,7 @@ const adminShell = String.raw`<main class="app-shell admin-shell">
   </section>
 
   <section class="admin-workspace" id="admin-cafes" aria-label="브루맵 운영 도구">
-    <div class="section-heading"><p class="eyebrow">운영 콘솔</p><h2>카페 · 태그 · 제보 · CSV 관리</h2></div>
+    <div class="section-heading"><p class="eyebrow">운영 콘솔</p><h2>카페 · 태그 · 제보 · CSV 관리</h2><p>카페, 태그, CSV 변경은 이 화면에만 반영됩니다. 운영 DB에는 저장되지 않으며 새로고침하면 사라집니다.</p></div>
     <div class="admin-grid">
       <article class="admin-tool admin-cafe-tool">
         <div class="tool-heading"><p class="eyebrow">카페 관리</p><h3>기본 정보 편집</h3></div>
@@ -125,7 +125,7 @@ const adminShell = String.raw`<main class="app-shell admin-shell">
           <label>제목/Headline<input data-admin-content-block-headline /></label>
           <label>본문<textarea data-admin-content-block-body rows="4"></textarea></label>
           <div class="form-pair"><label>CTA 라벨<input data-admin-content-block-cta-label /></label><label>CTA 링크<input data-admin-content-block-cta-href placeholder="#cafes" /></label></div>
-          <label>이미지 URL<input data-admin-content-block-image-url placeholder="/assets/curation/jeonpo-local-espresso.png" /></label>
+          <label>이미지 URL<input data-admin-content-block-image-url placeholder="/assets/curation/jeonpo-local-espresso.webp" /></label>
           <div class="form-pair"><label>연결 지역<input data-admin-content-block-linked-area placeholder="전포" /></label><label>연결 필터<input data-admin-content-block-linked-filter placeholder="filter_coffee" /></label></div>
           <div class="form-actions"><button type="submit">블록 저장</button><button type="button" data-admin-content-block-new>새 블록</button></div>
         </form>
