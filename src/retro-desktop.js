@@ -1,4 +1,5 @@
 import { getMapProvider } from './map-services.js';
+import { cafeMapLinks } from './place-links.js';
 
 const retroMapProvider = getMapProvider();
 const retroMapZoomRange = retroMapProvider.zoomRange;
@@ -103,10 +104,6 @@ function defaultWindowState(definition) {
 
 function primaryTags(cafe, labelFor) {
   return (cafe?.capabilities || []).slice(0, 3).map(labelFor).join(' · ') || '커피 태그 확인 중';
-}
-
-function safeMapLink(cafe) {
-  return cafe?.links?.naver || cafe?.links?.kakao || cafe?.links?.google || '#map';
 }
 
 function cafePosition(cafe, cafes) {
@@ -647,7 +644,7 @@ export function createRetroDesktop({
       <div class="retro-action-row">
         <button type="button" data-retro-open-map="${escapeHtml(cafe.id)}">지도에서 보기</button>
         <button type="button" class="${isSaved ? 'is-saved' : ''}" aria-pressed="${isSaved}" data-retro-save="${escapeHtml(cafe.id)}">${isSaved ? '저장됨' : '장부에 저장'}</button>
-        <a href="${escapeHtml(safeMapLink(cafe))}" target="_blank" rel="noreferrer">외부 지도</a>
+        <a href="${escapeHtml(cafeMapLinks(cafe).naver)}" target="_blank" rel="noreferrer">외부 지도</a>
       </div>
     `;
   }
@@ -683,7 +680,7 @@ export function createRetroDesktop({
             <dl class="retro-data-grid">
               <div><dt>커피</dt><dd>${escapeHtml(primaryTags(selected, tagLabel))}</dd></div>
               <div><dt>확인 근거</dt><dd>${escapeHtml(verificationSourceLabel(selected.source))}</dd></div>
-              <div><dt>주변 카페</dt><dd>${nearbyItems.length ? nearbyItems.map((cafe) => cafe.name).join(' · ') : '같은 권역 주변 카페 준비 중'}</dd></div>
+              <div><dt>주변 카페</dt><dd>${nearbyItems.length ? nearbyItems.map((cafe) => escapeHtml(cafe.name)).join(' · ') : '같은 권역 주변 카페 준비 중'}</dd></div>
             </dl>
             <div class="retro-action-row">
               <button type="button" data-open-program="cafe-index" data-retro-select-cafe="${escapeHtml(selected.id)}">인덱스 열기</button>

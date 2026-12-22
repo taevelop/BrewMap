@@ -397,7 +397,7 @@ try {
     console.log('PASS old saved list restore');
   }
   {
-    // 화면 수정 1차. 항목마다 새 저장소에서 함께 돌리고, 실패한 항목을 모두 보여 준다.
+    // 화면 수정 1차. 항목마다 새 저장소에서 돌리고, 실패한 항목을 모두 보여 준다.
     const settle = (tab) => tab.waitForTimeout(150);
     const focused = (tab) =>
       tab.evaluate(() => {
@@ -755,8 +755,11 @@ try {
     };
     const touch = ['large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
-    await Promise.all(
-      Object.entries(checks).map(async ([name, check]) => {
+    // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
+    const queue = Object.entries(checks);
+    const work = async () => {
+      for (let next; (next = queue.shift()); ) {
+        const [name, check] = next;
         const context = await browser.newContext({
           serviceWorkers: 'block',
           ...(touch.includes(name)
@@ -779,8 +782,9 @@ try {
           console.error('FAIL', name, error.message);
         }
         await context.close();
-      }),
-    );
+      }
+    };
+    await Promise.all([work(), work(), work(), work()]);
     assert.deepEqual(failed, []);
     assert.deepEqual(errors, []);
   }

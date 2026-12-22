@@ -109,6 +109,15 @@ try {
     assert(readHead(preview.text).canonical[0].startsWith(siteUrl));
   }
   console.log('PASS preview host noindex');
+
+  for (const path of ['/', '/retro', '/admin', '/api/content', '/manifest.webmanifest']) {
+    const { headers } = await get(path);
+    assert.equal(headers['content-security-policy'], "frame-ancestors 'none'", path);
+    assert.equal(headers['x-frame-options'], 'DENY', path);
+    assert.equal(headers['x-content-type-options'], 'nosniff', path);
+    assert.equal(headers['referrer-policy'], 'strict-origin-when-cross-origin', path);
+  }
+  console.log('PASS response headers');
 } finally {
   server.kill();
 }
