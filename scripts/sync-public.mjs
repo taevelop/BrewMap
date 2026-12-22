@@ -15,6 +15,7 @@ const fileCopies = [
   ['android-chrome-512x512.png', 'android-chrome-512x512.png'],
   ['manifest.webmanifest', 'manifest.webmanifest'],
   ['service-worker.js', 'service-worker.js'],
+  ['data/public-cafes.json', 'data/public-cafes.json'],
   ['data/seed-cafes.csv', 'data/seed-cafes.csv'],
   ['assets/brewmap-brand-icon.svg', 'assets/brewmap-brand-icon.svg'],
   ['assets/brewmap-cafe-marker.svg', 'assets/brewmap-cafe-marker.svg'],
