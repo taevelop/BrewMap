@@ -2419,7 +2419,7 @@ function saveCafeFromAdmin(event) {
 
   renderApp();
   selectCafeForEdit(cafe.id);
-  setAdminCafeStatus(`${cafe.name} 저장 완료`);
+  setAdminCafeStatus(`${cafe.name}: 이 화면에만 반영했습니다. 새로고침하면 사라집니다.`);
 }
 
 function deleteSelectedCafe() {
@@ -2433,7 +2433,7 @@ function deleteSelectedCafe() {
   const index = cafes.findIndex((cafe) => cafe.id === selectedAdminCafeId);
   if (index < 0) return;
   const targetCafe = cafes[index];
-  if (!window.confirm(`${targetCafe.name}을 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)) return;
+  if (!window.confirm(`${targetCafe.name} 카페를 이 화면의 목록에서 뺄까요? 운영 DB에서는 삭제되지 않으며 새로고침하면 다시 나타납니다.`)) return;
   const [removed] = cafes.splice(index, 1);
   savedCafeIds.delete(removed.id);
   persistSavedCafeIds();
@@ -2502,7 +2502,7 @@ function saveTagFromAdmin(event) {
   });
   renderApp();
   selectTagForEdit(key);
-  setAdminTagStatus(`${label} 저장 완료`);
+  setAdminTagStatus(`${label}: 이 화면에만 반영했습니다. 새로고침하면 사라집니다.`);
 }
 
 function parseCsvRows(text) {
@@ -2902,7 +2902,7 @@ function importCsvRows() {
 
   addAdminLog('csv_import', 'cafes', 'csv', `CSV 반영 신규 ${created}개, 수정 ${updated}개`);
   renderApp();
-  csvSummary.textContent = `CSV 반영 완료: 신규 ${created}개, 수정 ${updated}개`;
+  csvSummary.textContent = `이 화면에만 반영했습니다(신규 ${created}개, 수정 ${updated}개). 새로고침하면 사라집니다.`;
   csvImport.disabled = true;
 }
 
