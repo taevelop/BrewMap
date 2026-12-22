@@ -1,14 +1,14 @@
 ﻿{
-  "name": "BrewMap - 부산 커피맵",
+  "name": "BrewMap - 커피 지도",
   "short_name": "BrewMap",
-  "description": "마시고 싶은 커피가 있는 부산 카페를 지도와 커피 필터로 찾는 BrewMap MVP",
+  "description": "마시고 싶은 커피가 있는 부산과 서울의 카페를 지도와 커피 필터로 찾는 BrewMap",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#2D1B12",
-  "theme_color": "#2D1B12",
+  "background_color": "#F6F7F9",
+  "theme_color": "#F6F7F9",
   "categories": ["food", "lifestyle", "travel"],
   "icons": [
     {

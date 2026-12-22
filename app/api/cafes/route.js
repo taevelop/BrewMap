@@ -12,6 +12,16 @@ function supabaseConfig() {
 }
 
 async function readSupabase(path) {
+  const rows = [];
+  while (true) {
+    const batch = await readPage(path + '&limit=500&offset=' + rows.length);
+    if (!Array.isArray(batch)) throw new Error('Invalid cafe data');
+    rows.push(...batch);
+    if (batch.length < 500) return rows;
+  }
+}
+
+async function readPage(path) {
   const { url, key } = supabaseConfig();
   const response = await fetch(`${url}/rest/v1/${path}`, {
     headers: {
@@ -74,8 +84,8 @@ function mapCafe(row, capabilitiesByCafe) {
 export async function GET() {
   try {
     const [cafeRows, capabilityRows] = await Promise.all([
-      readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status&status=eq.active&order=area.asc,name.asc'),
-      readSupabase('cafe_capabilities?select=cafe_id,capability_id,confidence,verification_source,verified_at'),
+      readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status&status=eq.active&order=city.asc,area.asc,name.asc,id.asc'),
+      readSupabase('cafe_capabilities?select=cafe_id,capability_id,confidence,verification_source,verified_at&order=cafe_id.asc,capability_id.asc'),
     ]);
 
     const capabilitiesByCafe = groupCapabilities(capabilityRows);
@@ -88,7 +98,7 @@ export async function GET() {
   } catch (error) {
     console.error(`BrewMap cafe API failed. ${error.message}`);
     return Response.json(
-      { error: 'cafe_load_failed', message: error.message },
+      { error: 'cafe_load_failed', message: 'Cafe data unavailable' },
       { status: 503, headers: { 'cache-control': 'no-store' } },
     );
   }

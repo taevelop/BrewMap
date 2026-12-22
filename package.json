@@ -13,6 +13,8 @@
     "clean": "node scripts/clean.mjs",
     "data:check": "node scripts/check-seed-data.mjs",
     "data:gaps": "node scripts/data-gap-report.mjs",
+    "test:records": "node scripts/check-records.mjs",
+    "test:explore": "node scripts/check-explore.mjs",
     "lint": "node scripts/validate.mjs",
     "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs"
   },
@@ -23,5 +25,9 @@
   },
   "overrides": {
     "postcss": "8.5.10"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "playwright": "^1.66.1"
   }
 }

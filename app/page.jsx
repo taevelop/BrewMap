@@ -1,159 +1,201 @@
 import BrewMapRuntime from './components/BrewMapRuntime';
+import '../src/explore.css';
 
-const publicShell = String.raw`<main class="app-shell">
-  <div class="top-layer">
-    <nav class="top-nav" aria-label="BrewMap 주요 메뉴">
-      <a class="brand" href="#home" aria-label="브루맵 홈으로 이동"><img class="brand-mark" src="/assets/brewmap-brand-icon.svg" alt="" width="38" height="38" /><span>브루맵</span></a>
-      <div class="nav-actions">
-        <a href="#home">발견</a><a href="#cafes">결과</a><a href="#map">지도</a><a href="/login" data-login-nav>로그인</a><a href="#saved" data-auth-nav hidden>저장</a><a href="#report" data-auth-nav hidden>제보</a>
-      </div>
-    </nav>
-  </div>
+const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
+<div class="shell" id="shell" inert>
+<div class="main-col">
+<header class="top">
+<div class="title-line">
+<h1 class="app-title"><svg class="glyph" aria-hidden="true"><use href="#glyph-coffee"></use></svg>브루맵<span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></h1>
+<div style="display:flex;align-items:center;gap:8px">
+<p class="count-line" id="count-line" aria-live="polite">불러오는 중</p>
+<details class="account-menu">
+<summary>계정</summary>
+<div class="account-panel">
+<span id="scope"></span>
+<a href="/login" data-login-nav>로그인</a>
+<button data-logout-action hidden>로그아웃</button>
+<button data-new-report>정보 제보</button>
+<button id="merge" hidden>이 기기의 기록 가져오기</button>
+<p id="sync-status" role="status"></p></div>
+</details>
+</div>
+</div>
+<p style="margin:2px 0 10px;font-size:13px;color:var(--quiet);letter-spacing:-0.01em">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
+<aside data-home-notice hidden><strong data-home-notice-title></strong><p data-home-notice-body></p></aside>
+<p id="load-state" role="status">카페를 불러오는 중입니다.</p>
+<div class="search-line">
+<div class="search-field" id="search-field">
+<svg class="glyph search-glyph" aria-hidden="true"><use href="#glyph-search"></use></svg>
+<input id="search" type="search" placeholder="카페명·지역·메뉴" aria-label="카페명, 주소, 지역, 메뉴로 검색" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+<button id="search-clear" class="search-clear" type="button" aria-label="검색어 지우기" hidden><svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg></button>
+</div>
+<button id="near-btn" class="near-btn" type="button" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#glyph-target"></use></svg><span>가까운 순</span></button>
+</div>
+<div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
+<span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
+</div>
+<p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
+</header>
+<nav class="tabs" id="tabs" aria-label="카페 보기">
+<button class="tab is-on" type="button" data-tab="all" aria-pressed="true">전체</button>
+<button class="tab" type="button" id="saved" data-tab="saved" aria-pressed="false">저장</button>
+<button class="tab" type="button" data-tab="visit" aria-pressed="false">방문</button>
+<button class="tab" type="button" data-tab="unvisited" aria-pressed="false">미방문</button>
+</nav>
+<section class="filters" aria-label="필터">
+<div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 필터"></div></div>
+<div class="filter-line">
+<span class="filter-label" aria-hidden="true">지역</span>
+<div class="chip-row" id="area-row" role="group" aria-label="지역 필터"></div>
+</div>
+<div class="filter-line">
+<span class="filter-label" aria-hidden="true">커피</span>
+<div class="chip-row" id="tag-row" role="group" aria-label="커피·조건 필터"></div>
+</div>
+<div class="reset-row" id="reset-row" hidden>
+<button id="reset-btn" class="reset-btn" type="button"><svg class="glyph" aria-hidden="true"><use href="#glyph-rotate-ccw"></use></svg><span>필터 초기화</span></button>
+</div>
+</section>
+<section class="card dist-card" id="map" aria-label="지역 분포">
+<div class="dist-head">
+<h2 class="dist-title">카페 분포</h2>
+<div class="legend" aria-hidden="true">
+<span class="legend-item"><i class="lg-dot lg-visit"></i>방문</span>
+<span class="legend-item"><i class="lg-dot lg-saved"></i>저장</span>
+<span class="legend-item"><i class="lg-dot lg-all"></i>일반</span>
+</div>
+</div>
+<div class="dist-body">
+<div class="dist-map-wrap" id="dist-map-wrap">
+<svg id="dist-svg" class="dist-svg" role="img" aria-label="카페 위치 분포 지도 (확대·축소·이동 가능)" preserveAspectRatio="xMidYMid meet"></svg>
+<div class="map-ctrl-top">
+<button class="map-icon-btn" id="map-expand-btn" type="button" aria-label="지도 크게 보기" aria-pressed="false">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline>
+<line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line>
+</svg>
+</button>
+</div>
+<span class="map-zoom-badge" id="map-zoom-badge" hidden>1.0x</span>
+<div class="map-ctrl" role="group" aria-label="지도 확대 축소">
+<button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
+<button class="map-icon-btn" id="map-locate-btn" type="button" aria-label="내 위치로 이동">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="12" cy="12" r="3"></circle>
+<path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+<circle cx="12" cy="12" r="7"></circle>
+</svg>
+</button>
+<div class="map-zoom-pill">
+<button class="map-btn" id="map-zoom-in" type="button" aria-label="지도 확대">+</button>
+<button class="map-btn" id="map-zoom-out" type="button" aria-label="지도 축소">−</button>
+</div>
+</div>
+</div>
+<div class="dist-preview" id="dist-preview" hidden aria-live="polite">
+<div class="dist-preview-head">
+<strong class="dist-preview-title" id="dp-title"></strong>
+<button class="dist-preview-close" id="dp-close" type="button" aria-label="미리보기 닫기">×</button>
+</div>
+<p class="dist-preview-meta" id="dp-meta"></p>
+<div class="dist-preview-tags" id="dp-tags"></div>
+<div class="dist-preview-foot">
+<span class="dist-preview-meta" id="dp-status"></span>
+<button class="dist-preview-btn" id="dp-open" type="button">상세 보기</button>
+</div>
+</div>
+<div class="dist-side">
+<p id="tile-status" hidden role="status">배경 지도를 불러오지 못해 카페 위치만 표시합니다.</p>
+<p class="dist-lead" id="dist-lead"></p>
+<p class="dist-cap">숫자를 눌러 확대하거나 카페를 확인하세요.</p>
+<p class="dist-match" id="dist-match"></p>
+</div>
+</div>
+</section>
+<p class="result-count" id="result-count" data-result-count aria-live="polite"></p>
+<section class="card list-card" id="cafes" aria-label="카페 목록">
+<div id="list"></div>
+</section>
+<p class="empty" id="empty" hidden></p><button class="chip" id="more" hidden>더 보기</button>
+<div id="empty-report-wrap" style="text-align:center;margin-top:10px" hidden>
+<button class="link-btn" data-new-report>새 카페 제보하기</button>
+</div>
 
-  <section class="search-shell" id="home">
-    <header class="search-header">
-      <div class="search-intro">
-        <p class="eyebrow" data-home-hero-eyebrow>Local Discover</p>
-        <h1 data-home-hero-headline>마시고 싶은 커피가 있는 로컬 지도</h1>
-        <p data-home-hero-body>당신이 찾고 싶은 커피 지도</p>
-        <div class="hero-proof" aria-label="BrewMap 핵심 기준">
-          <span><strong>별점 없음</strong> 커피 가능 여부 우선</span>
-          <span><strong>검증 표시</strong> 출처 · 최근 확인일</span>
-          <span><strong>부산 카페</strong> 지역별 검색</span>
-        </div>
-      </div>
-      <form class="search-card" role="search" data-search-form>
-        <label><span>커피</span><input aria-label="카페 또는 커피 검색" placeholder="필터커피, 디카페인, 카페명" data-search-input /></label>
-        <label><span>지역</span><input aria-label="지역 검색" placeholder="부산 전포, 해운대" data-location-input /></label>
-        <button type="submit">검색</button>
-      </form>
-    </header>
-
-    <aside class="home-notice" data-home-notice hidden>
-      <p class="eyebrow" data-home-notice-title></p>
-      <p data-home-notice-body></p>
-    </aside>
-
-    <section class="local-discover" aria-labelledby="local-discover-heading">
-      <div class="local-discover-copy">
-        <p class="eyebrow">Busan Local</p>
-        <h2 id="local-discover-heading">오늘의 부산 로컬</h2>
-      </div>
-      <div class="local-region-grid">
-        <button class="local-region-card" type="button" data-home-curation-card data-discover-preset="전포" aria-label="부산 전포 카페 보기">
-          <img data-home-curation-image src="/assets/curation/jeonpo-local-espresso.png" alt="전포 골목 에스프레소 바 분위기" loading="eager" decoding="async" />
-          <span class="local-region-label" data-home-curation-title>부산 - 전포</span>
-          <span class="local-region-note" data-home-curation-note>골목 에스프레소</span>
-        </button>
-        <button class="local-region-card" type="button" data-home-curation-card data-discover-preset="해운대" aria-label="부산 해운대 카페 보기">
-          <img data-home-curation-image src="/assets/curation/haeundae-seaside-cafe.png" alt="해운대 조용한 바다 앞 카페 분위기" loading="eager" decoding="async" />
-          <span class="local-region-label" data-home-curation-title>부산 - 해운대</span>
-          <span class="local-region-note" data-home-curation-note>바다 앞 커피</span>
-        </button>
-      </div>
-    </section>
-
-    <nav class="area-rail" aria-label="부산 권역 빠른 탐색" data-area-rail>
-      <span>부산 권역</span>
-      <button type="button" data-location-preset="부산">부산 전체</button>
-    </nav>
-
-    <div class="search-layout">
-      <aside class="filter-panel" aria-labelledby="filter-heading">
-        <div class="panel-heading">
-          <p class="eyebrow">검색 조건</p>
-          <h2 id="filter-heading">커피 조건</h2>
-        </div>
-        <div class="filter-row" aria-label="커피 필터" data-filter-row></div>
-        <div class="quality-panel" aria-label="BrewMap 데이터 기준">
-          <span><strong>기준</strong> 리뷰/별점 제외</span>
-          <span><strong>검증</strong> 출처와 최근 확인일 표시</span>
-          <span><strong>지역</strong> 부산 카페 우선</span>
-        </div>
-      </aside>
-
-      <section class="result-panel" id="cafes" aria-label="BrewMap 카페 검색 결과">
-        <div class="result-heading">
-          <div>
-            <p class="eyebrow">검색 결과</p>
-            <h2>조건에 맞는 카페</h2>
-          </div>
-          <strong data-result-count aria-live="polite">불러오는 중</strong>
-        </div>
-        <div class="cafe-grid" data-cafe-grid></div>
-      </section>
-
-      <section class="map-card" id="map" aria-label="BrewMap 카페 지도">
-        <div class="map-toolbar"><span>결과 지도</span><button type="button" data-location-action>내 위치</button></div>
-        <div class="map-surface" data-map-surface tabindex="0" role="application" aria-label="카페 지도. 드래그하거나 키보드로 이동할 수 있습니다.">
-          <div class="map-base-layer" data-map-base-layer aria-hidden="true"></div>
-          <div class="map-marker-layer" data-map-marker-layer></div>
-          <div class="map-controls" aria-label="지도 확대/축소">
-            <button type="button" data-map-zoom-in aria-label="지도 확대" title="지도 확대">+</button>
-            <button type="button" data-map-zoom-out aria-label="지도 축소" title="지도 축소">-</button>
-          </div>
-          <a class="map-attribution" href="#" target="_blank" rel="noreferrer" data-map-attribution hidden>지도 데이터</a>
-          <p class="map-status" data-map-status aria-live="polite"></p>
-        </div>
-      </section>
-    </div>
-  </section>
-
-  <section class="login-section" id="login" aria-labelledby="login-heading" data-login-section data-embedded-login hidden>
-    <div class="panel login-panel">
-      <p class="eyebrow">계정 로그인</p>
-      <h2 id="login-heading">저장과 제보를 계정으로 사용하세요</h2>
-      <p>Google, Apple 또는 이메일 링크로 로그인하면 저장한 카페와 정보 제보를 여러 기기에서 이어서 사용할 수 있습니다.</p>
-      <p class="saved-auth-state" data-saved-auth-state>로그인 상태 확인 중</p>
-      <p class="saved-login-note" data-saved-auth-note>저장한 카페를 여러 기기에서 확인하려면 Google, Apple 또는 이메일로 로그인하세요.</p>
-      <form class="saved-login-actions login-provider-actions" data-login-form>
-        <label class="saved-login-email login-email-field"><input type="email" autocomplete="email" inputmode="email" placeholder="이메일 주소" aria-label="이메일 주소" data-login-email /></label>
-        <button class="saved-login-email-button" type="submit" data-login-action>이메일로 계속하기</button>
-        <div class="login-provider-divider" role="separator" aria-hidden="true"></div>
-        <button class="saved-login-google" type="button" data-login-google><span class="provider-mark provider-mark-google" aria-hidden="true"><svg viewBox="0 0 18 18" focusable="false" role="img"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84c-.21 1.12-.84 2.07-1.79 2.71v2.26h2.9c1.7-1.57 2.69-3.88 2.69-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.84.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.96v2.33C2.44 15.98 5.48 18 9 18z"/><path fill="#FBBC05" d="M3.95 10.69c-.18-.54-.28-1.12-.28-1.69s.1-1.15.28-1.69V4.98H.96C.35 6.19 0 7.55 0 9s.35 2.81.96 4.02l2.99-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.9 11.43 0 9 0 5.48 0 2.44 2.02.96 4.98l2.99 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg></span><span>Google로 계속하기</span></button>
-        <button class="saved-login-apple" type="button" data-login-apple><span class="provider-mark provider-mark-apple" aria-hidden="true"><svg viewBox="0 0 384 512" focusable="false" role="img"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5c0 26.2 4.8 53.2 14.4 80.8 12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-89.6-61.7-91.5zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg></span><span>Apple로 계속하기</span></button>
-        <button type="button" data-logout-action hidden>로그아웃</button>
-      </form>
-      <p class="form-status" data-saved-status aria-live="polite"></p>
-    </div>
-  </section>
-
-  <section class="ops-grid" data-auth-workspace hidden>
-    <article class="panel saved-panel" id="saved">
-      <p class="eyebrow">저장한 카페</p>
-      <h2>나중에 볼 카페</h2>
-      <p>계정에 저장한 카페를 다시 확인하세요.</p>
-      <div class="saved-summary"><strong data-saved-count>0개</strong><span data-saved-scope>계정 저장</span></div>
-      <button class="saved-logout-button" type="button" data-logout-action>로그아웃</button>
-      <p class="form-status" data-saved-status aria-live="polite"></p>
-      <ul class="saved-list" data-saved-list></ul>
-    </article>
-    <article class="panel report-panel" id="report">
+<section data-auth-workspace hidden><article class="panel report-panel" id="report">
       <p class="eyebrow">정보 제보</p>
-      <h2>정보 수정 제보</h2>
-      <p>카페 정보가 다르다면 제보해 주세요. 운영 검토 후 반영합니다.</p>
+      <h2>카페 추가·수정 요청</h2>
+      <p>새 카페나 달라진 정보를 알려 주세요. 확인 후 반영합니다.</p>
       <form class="report-form" data-report-form>
         <label>카페<select data-report-cafe></select></label>
         <label>제보 유형<select data-report-type><option value="update">수정</option><option value="add">추가</option><option value="delete">삭제</option><option value="closed">폐업</option><option value="menu_change">메뉴 변경</option></select></label>
-        <label>제보 내용<textarea data-report-detail rows="4" placeholder="예: 디카페인 메뉴가 없어졌습니다." required></textarea></label>
+        <label>제보 내용<textarea data-report-detail maxlength="2000" rows="4" placeholder="예: 디카페인 메뉴가 없어졌습니다." required></textarea></label>
         <button type="submit">정보 제보하기</button>
         <p class="form-status" data-report-status aria-live="polite"></p>
       </form>
-    </article>
-  </section>
-</main>
-<dialog class="detail-dialog" data-detail-dialog>
-  <div class="detail-modal">
-    <button class="modal-close" type="button" aria-label="상세 닫기" data-detail-close>닫기</button>
-    <div data-detail-body></div>
-  </div>
-</dialog>`;
+    </article></section>
+</div>
+<aside class="detail" id="detail" hidden aria-label="카페 상세">
+<div class="detail-head">
+<div class="detail-title-wrap">
+<h2 class="detail-name" id="d-name" tabindex="-1"></h2>
+<p class="detail-sub" id="d-sub"></p>
+</div>
+<button class="icon-btn" id="d-close" type="button" aria-label="상세 닫기"><svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg></button>
+</div>
+<div class="detail-body">
+<p class="detail-address" id="d-address"></p>
+<p class="detail-facts" id="d-facts"></p>
+<div class="map-frame" id="d-map">
+<div class="detail-tiles" aria-hidden="true"></div>
+<img class="detail-marker" src="/assets/brewmap-cafe-marker-selected.svg" width="64" height="50" alt="카페 위치" />
+<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+<span role="status" hidden>위치 미리보기를 불러오지 못했습니다. 아래 외부 지도에서 확인하세요.</span>
+</div>
+<h3 class="block-label">외부 지도에서 열기</h3>
+<div class="map-links" id="d-map-links">
+
+<a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
+<a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
+<a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
+</div>
+<section class="d-block">
+<h3 class="block-label">커피 메뉴와 특징</h3>
+<div class="tag-wrap" id="d-tags"></div>
+</section>
+<button class="btn-toggle" id="d-save" type="button" aria-pressed="false">
+<svg class="glyph" aria-hidden="true"><use href="#glyph-bookmark"></use></svg><span id="d-save-label">저장</span>
+</button><p id="record-scope"></p><p id="record-status" role="status"></p>
+<section class="d-block">
+<h3 class="block-label">방문 도장</h3>
+<button class="btn-stamp" id="d-visit" type="button" aria-pressed="false">
+<svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg><span id="d-visit-label">방문 도장 찍기</span>
+</button>
+<div class="date-field">
+<label class="date-label" for="d-date">방문일</label>
+<input id="d-date" type="date" />
+</div>
+</section>
+<section class="d-block">
+<label class="block-label" for="d-memo">나만의 메모</label>
+<textarea maxlength="2000" class="memo-input" id="d-memo" rows="3" placeholder="맛, 자리, 재방문할 이유 등을 적어 두세요"></textarea>
+<div class="memo-row">
+<button class="btn-soft" id="d-memo-save" type="button">메모 저장</button>
+<span class="memo-status" id="d-memo-status" role="status"></span>
+</div>
+<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px">
+<span style="font-size:12px;color:var(--quiet)">주소나 메뉴가 달라졌나요?</span>
+<button id="report-this">정보 수정 요청</button>
+</div>
+</section>
+</div>
+</aside>
+</div>
+<div class="backdrop" id="backdrop" hidden></div>`;
 
 export default function Page() {
-  return (
-    <>
-      <div dangerouslySetInnerHTML={{ __html: publicShell }} />
-      <BrewMapRuntime />
-    </>
-  );
+  return <>
+    <main id="home" dangerouslySetInnerHTML={{ __html: publicShell }} />
+    <BrewMapRuntime />
+  </>;
 }

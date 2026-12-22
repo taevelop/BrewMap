@@ -1,3 +1,4 @@
+import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
 
 const capabilityCatalog = [
@@ -63,6 +64,7 @@ const areaLabels = {
   gwangan: '광안리',
   haeundae: '해운대',
   jung: '중구',
+  seo: '서구',
   yeongdo: '영도',
   dongnae: '동래',
   saha: '사하',
@@ -166,15 +168,6 @@ const activeMapProvider = getMapProvider();
 const defaultMapViewport = activeMapProvider.defaultViewport;
 const mapZoomRange = activeMapProvider.zoomRange;
 let mapViewport = { ...defaultMapViewport };
-
-function mapLinksFor(address, name) {
-  const query = encodeURIComponent(`${address} ${name}`);
-  return {
-    naver: `https://map.naver.com/v5/search/${query}`,
-    kakao: `https://map.kakao.com/link/search/${query}`,
-    google: `https://www.google.com/maps/search/?api=1&query=${query}`,
-  };
-}
 
 let cafes = [];
 let cafeLoadState = 'loading';
@@ -425,12 +418,6 @@ function clamp(value, min, max) {
 
 function normalize(value) {
   return String(value).toLowerCase().replace(/\s+/g, '');
-}
-
-function safeUrl(value) {
-  const url = String(value || '#').trim();
-  if (url === '#' || /^https?:\/\//i.test(url)) return url;
-  return '#';
 }
 
 function tagLabel(tag) {
@@ -709,6 +696,7 @@ function readSavedCafeIds() {
 }
 
 function persistSavedCafeIds() {
+  if (authSession) return;
   if (typeof localStorage === 'undefined') return;
 
   try {
@@ -984,7 +972,7 @@ function savedAuthStateText() {
 }
 
 function savedAuthNoteText() {
-  if (!supabaseAuthEnabled()) return '현재 기기 기준으로 임시 저장합니다.';
+  if (!supabaseAuthEnabled()) return '이 기기에만 기록됩니다.';
   if (authState === 'authenticated') return authSession?.email ? `${authSession.email} 계정에 저장됩니다.` : '로그인 계정에 저장됩니다.';
   if (authState === 'checking') return '저장된 로그인 상태를 확인하고 있습니다.';
   if (authState === 'syncing' || authState === 'pending') return '계정 저장 목록과 동기화하고 있습니다.';
@@ -994,8 +982,8 @@ function savedAuthNoteText() {
   }
   if (authState === 'offline') return '계정 동기화에 실패해 이 기기 저장을 유지합니다. 다시 동기화하려면 Google, Apple 또는 로그인 링크를 사용해 주세요.';
   if (authState === 'expired') return '로그인 세션이 만료되었습니다. 다시 로그인하면 이 기기 저장 목록을 계정에 합칠 수 있습니다.';
-  if (savedCafeIds.size) return '이 기기에 저장된 카페입니다. 로그인하면 계정 저장 목록에 합쳐집니다.';
-  return '저장한 카페를 여러 기기에서 확인하려면 Google, Apple 또는 이메일로 로그인하세요.';
+  if (savedCafeIds.size) return '이 기기에 저장된 카페입니다. 로그인 후 이 기기의 기록을 가져올 수 있습니다.';
+  return '로그인하면 저장한 카페와 방문일, 메모를 다른 기기에서도 확인할 수 있습니다.';
 }
 
 function renderAuthGatedUi() {
@@ -1090,7 +1078,6 @@ async function syncSavedCafesFromServer(options = {}) {
     }
 
     savedCafeIds = serverSavedCafeIds;
-    persistSavedCafeIds();
     setAuthState('authenticated', showSuccess || mergeLocal ? '계정 저장 목록과 동기화했습니다.' : '계정 저장 목록을 불러왔습니다.');
     refreshSavedSurfaces({ keepMapViewport: true });
     return true;
@@ -1235,13 +1222,14 @@ async function logoutSavedAccount() {
   }
 
   clearAuthSession();
+  if(document.getElementById('shell')) { window.location.replace('/'); return; }
   savedCafeIds = readSavedCafeIds();
   setAuthState('guest', '로그아웃했습니다. 저장 목록은 현재 기기 임시 저장으로 유지됩니다.');
   refreshSavedSurfaces({ keepMapViewport: true });
 }
 
 function persistAdminQueue() {
-  writeJsonStorageValue(adminQueueStorageKey, adminQueue);
+  writeJsonStorageValue(adminQueueStorageKey, adminQueue.filter(item => !item.remote));
 }
 
 function persistAdminLogs() {
@@ -1321,7 +1309,7 @@ function mapLinksMarkup(cafe) {
     ['naver', '네이버지도'],
     ['kakao', '카카오맵'],
     ['google', 'Google Maps'],
-  ].map(([key, label]) => `<a href="${escapeHtml(safeUrl(cafe.links[key]))}" target="_blank" rel="noreferrer">${label}</a>`).join('');
+  ].map(([key, label]) => `<a href="${escapeHtml(cafeMapLinks(cafe)[key])}" target="_blank" rel="noreferrer">${label}</a>`).join('');
 }
 
 function curationForCafe(cafe) {
@@ -1874,6 +1862,46 @@ function isReportReviewable(report) {
   return report.status !== '승인됨' && report.status !== '반려됨';
 }
 
+async function loadRemoteReports() {
+  if (!adminAuthorized || !adminQueueEl) return;
+  try {
+    const response = await fetch('/api/admin/reports', { cache: 'no-store' });
+    if (!response.ok) throw new Error();
+    const { rows } = await response.json();
+    const local = adminQueue.filter(item => !item.remote);
+    adminQueue.length = 0;
+    for (const row of rows) {
+      adminQueue.push({
+        remote: true, id: row.id, cafeId: row.cafe_id,
+        type: reportTypeLabels[row.report_type] || '제보',
+        cafe: cafeById(row.cafe_id)?.name || row.cafe_id || '새 카페',
+        request: String(row.payload?.detail || ''), status: '검토 대기',
+      });
+    }
+    adminQueue.push(...local);
+    renderAdminQueue();
+    renderAdminCounts();
+  } catch {
+    setAdminAuthStatus('운영 제보를 불러오지 못했습니다. 기기 내 제보만 표시합니다.', 'error');
+  }
+}
+
+async function reviewRemote(report, status, actions) {
+  if (!requireAdminAccess()) return;
+  actions.inert = true;
+  try {
+    const response = await fetch('/api/admin/reports', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: report.id, status }),
+    });
+    if (!response.ok) throw new Error();
+    await loadRemoteReports();
+  } catch {
+    actions.inert = false;
+    setAdminAuthStatus('처리하지 못했습니다. 새로고침 후 제보 상태를 확인하세요.', 'error');
+  }
+}
+
 function renderAdminQueue() {
   if (!adminQueueEl) return;
   adminQueueEl.replaceChildren(...adminQueue.map((report) => {
@@ -1897,8 +1925,14 @@ function renderAdminQueue() {
       reject.type = 'button';
       reject.textContent = '반려';
       reject.className = 'secondary-button';
-      approve.addEventListener('click', () => approveReport(report.id));
-      reject.addEventListener('click', () => rejectReport(report.id));
+      if (report.remote) {
+        approve.textContent = '승인 (검토 상태만 변경)';
+        approve.addEventListener('click', () => reviewRemote(report, 'approved', actions));
+        reject.addEventListener('click', () => reviewRemote(report, 'rejected', actions));
+      } else {
+        approve.addEventListener('click', () => approveReport(report.id));
+        reject.addEventListener('click', () => rejectReport(report.id));
+      }
       actions.append(approve, reject);
       item.append(actions);
     }
@@ -1973,13 +2007,12 @@ function restoreReportDraft(draft) {
   if (typeof draft.detail === 'string') reportDetailInput.value = draft.detail;
 }
 
-function submitReportDraft(draft) {
+async function submitReportDraft(draft) {
   if (!hasReportSurface) return false;
   restoreReportDraft(draft);
 
   const cafe = cafeById(reportCafeSelect.value);
   const typeCode = reportTypeSelect.value;
-  const type = reportTypeLabels[typeCode] || '수정';
   const detail = reportDetailInput.value.trim();
 
   if (!detail) {
@@ -1988,26 +2021,20 @@ function submitReportDraft(draft) {
     return false;
   }
 
-  const report = {
-    id: `report-${Date.now()}`,
-    typeCode,
-    type,
-    cafeId: cafe ? cafe.id : '',
-    cafe: cafe ? cafe.name : '새 카페 / 기타',
-    request: detail,
-    status: typeCode === 'add' ? '근거 필요' : '검토 대기',
-  };
-
-  adminQueue.unshift(report);
-  persistAdminQueue();
-  reportDetailInput.value = '';
-  setReportStatus(`${report.cafe} 제보가 운영 검토 대기열에 추가되었습니다.`);
-  addAdminLog('create_report', 'reports', report.id, `${report.cafe} ${report.type} 제보 접수`);
-  renderAdminQueue();
-  renderAdminCounts();
-  renderAdminLogs();
-  document.querySelector('#report')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  return true;
+  const button = reportForm.querySelector('button[type=submit]');
+  if(button.disabled)return false;
+  button.disabled=true;
+  try {
+    await accountRest('reports',{cafe_id:cafe?.id||null,report_type:typeCode,payload:{detail}});
+    reportDetailInput.value='';
+    setReportStatus('제보가 접수되었습니다. 운영 검토 후 반영합니다.');
+    return true;
+  } catch {
+    setReportStatus('접수하지 못했습니다. 로그인과 네트워크를 확인한 후 다시 시도해 주세요.');
+    return false;
+  } finally {
+    button.disabled=false;
+  }
 }
 
 function submitReport(event) {
@@ -2609,7 +2636,7 @@ async function assertExpectedResponse(response, label, expectedTypes) {
 }
 
 async function loadSupabaseCafes() {
-  const response = await fetch('/api/cafes', { cache: 'no-store' });
+  const response = await fetch('/api/cafes', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
   await assertExpectedResponse(response, 'Cafe API', ['application/json']);
 
   const payload = await response.json().catch(() => {
@@ -2660,8 +2687,17 @@ async function loadCafes() {
   try {
     await loadSupabaseCafes();
   } catch (error) {
-    console.warn(`Using CSV cafe fallback data. ${error.message}`);
-    await loadSeedCafeFallback(error);
+    try {
+      const response = await fetch('/data/public-cafes.json', { cache: 'no-store' });
+      await assertExpectedResponse(response, 'Catalog snapshot', ['application/json']);
+      const rows = await response.json();
+      if (!Array.isArray(rows) || !rows.length) throw new Error('Empty catalog snapshot');
+      cafes = rows.map(normalizeCafePayload);
+      cafeLoadState = 'success';
+      cafeLoadErrorMessage = 'Using the last public catalog snapshot.';
+    } catch {
+      await loadSeedCafeFallback(error);
+    }
   }
 }
 function contentText(value) {
@@ -3382,20 +3418,88 @@ discoverPresetActions.forEach((button) => {
   });
 });
 
+
+async function accountRest(path, body) {
+  const token = await currentAccessToken();
+  if (!token) throw new Error('Login required');
+  const response = await fetch(supabaseProjectUrl + '/rest/v1/' + path, {
+    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    headers: {
+      apikey: supabasePublishableKey,
+      authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) throw new Error('Account storage failed');
+  if (!body) return response.json();
+}
+
+async function startExplore(root) {
+  const state = document.getElementById('load-state');
+  const [{ mountExplore }, { createRecords }] = await Promise.all([
+    import('./explore.js'),
+    import('./records.js'),
+  ]);
+  if (cafeLoadState === 'error') throw new Error('Cafe load failed');
+  state.hidden = !cafeLoadErrorMessage;
+  state.textContent = cafeLoadErrorMessage ? '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.' : '';
+  const items = activeCafes()
+    .filter((c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude))
+    .map((c) => {
+      const links = cafeMapLinks(c);
+      const code = c.area;
+      const areaName =
+        c.city === '서울'
+          ? { seongsu: '성수', yeonnam: '연남', itaewon: '이태원', euljiro: '을지로' }[code] || c.area
+          : c.area;
+      return {
+        ...c,
+        links,
+        areaName,
+        area: c.city + '/' + areaName,
+        lat: c.latitude,
+        lng: c.longitude,
+        verified_at: c.verifiedAt,
+        verification_source: c.source,
+      };
+    });
+  const account = authenticatedSessionReady();
+  const records = await createRecords({
+    cafes: items,
+    account,
+    savedIds: savedCafeIds,
+    save: requestSavedCafeApi,
+    rest: accountRest,
+  });
+  if (['expired', 'offline'].includes(authState))
+    document.getElementById('sync-status').textContent =
+      '계정 연결 실패. 현재 기기 기록만 표시합니다. 다시 로그인해 주세요.';
+  mountExplore({ cafes: items, records, startReport, tagLabel });
+  root.inert = false;
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) location.reload();
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === authSessionStorageKey || event.key === null) location.reload();
+  });
+}
+
 async function startBrewMap() {
   updateTopLayerOffset();
   const startedOnStandaloneLoginPage = isStandaloneLoginPage();
   syncSearchStateFromUrl();
   registerServiceWorker();
   await loadCafes();
-  await loadPublicHomeContent();
+  void loadPublicHomeContent();
   savedCafeIds = readSavedCafeIds();
   const authBootstrap = bootstrapAuthSession();
   if (authBootstrap.session) {
     setAuthState(authBootstrap.fromCallback ? 'syncing' : 'checking', authBootstrap.fromCallback
       ? '로그인을 확인했습니다. 계정 저장 목록과 동기화하고 있습니다.'
       : '저장된 로그인 상태를 확인하고 있습니다.');
-    await syncSavedCafesFromServer({ mergeLocal: authBootstrap.fromCallback, showSuccess: authBootstrap.fromCallback });
+    await syncSavedCafesFromServer({ mergeLocal: false, showSuccess: authBootstrap.fromCallback });
   } else if (authBootstrap.error) {
     setAuthState('offline', `로그인에 실패했습니다. ${authBootstrap.error}`);
   } else {
@@ -3415,18 +3519,31 @@ async function startBrewMap() {
       verificationSourceLabel,
     });
   }
-  if (startedOnStandaloneLoginPage && authenticatedSessionReady() && readJsonStorageValue(authPendingActionStorageKey, null)?.type) {
+  if (startedOnStandaloneLoginPage && authenticatedSessionReady()) {
     window.location.replace(publicAuthTargetUrl());
     return;
   }
   resetCafeForm();
   resetTagForm();
   renderApp();
+  const exploreRoot = document.querySelector('#shell');
+  if (exploreRoot) await startExplore(exploreRoot);
   await consumePendingAuthAction();
   await verifyAdminSession();
+  await loadRemoteReports();
   await loadAdminContentPages();
 }
 
 startBrewMap().catch((error) => {
+  const state=document.getElementById('load-state');
+  if(state){
+    state.hidden=false;
+    state.textContent='화면을 불러올 수 없습니다. ';
+    const retry=document.createElement('a');
+    retry.href=location.href;
+    retry.textContent='다시 시도';
+    state.append(retry);
+    document.querySelector('#shell').inert=false;
+  }
   console.error(`BrewMap failed to start. ${error.message}`);
 });

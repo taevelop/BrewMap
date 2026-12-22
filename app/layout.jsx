@@ -1,13 +1,10 @@
-import '../src/styles.css';
-import '../src/retro-desktop.css';
-
 export const metadata = {
   metadataBase: new URL('https://brewmap.kr'),
   title: {
-    default: '브루맵 | 부산에서 원하는 커피를 찾는 지도',
+    default: '브루맵 | 부산과 서울에서 원하는 커피를 찾는 지도',
     template: '%s | 브루맵',
   },
-  description: '메뉴와 최근 확인 정보를 기준으로 부산에서 원하는 커피를 판매하는 카페를 찾아보세요.',
+  description: '메뉴와 최근 확인 정보를 기준으로 부산과 서울에서 원하는 커피를 판매하는 카페를 찾아보세요.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
@@ -23,7 +20,7 @@ export const metadata = {
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#2D1B12',
+  themeColor: '#F6F7F9',
 };
 
 export default function RootLayout({ children }) {

@@ -1,3 +1,4 @@
+import { cafeMapLinks, placeUrl } from '../src/place-links.js';
 import { readFile } from 'node:fs/promises';
 
 const seedPath = 'data/seed-cafes.csv';
@@ -5,7 +6,7 @@ const requiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'l
 const optionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const allowedColumns = new Set([...requiredColumns, ...optionalColumns]);
 const allowedCities = new Set(['busan', 'seoul']);
-const busanAreas = new Set(['jeonpo', 'gwangan', 'haeundae', 'jung', 'yeongdo', 'dongnae', 'saha', 'gangseo', 'yeonje', 'geumjeong', 'buk', 'dong', 'nam', 'gijang', 'sasang']);
+const busanAreas = new Set(['jeonpo', 'gwangan', 'haeundae', 'jung', 'seo', 'yeongdo', 'dongnae', 'saha', 'gangseo', 'yeonje', 'geumjeong', 'buk', 'dong', 'nam', 'gijang', 'sasang']);
 const coffeeCapabilities = new Set([
   'filter_coffee',
   'cold_brew',
@@ -126,6 +127,8 @@ const confidenceCounts = new Map();
 const sourceCounts = new Map();
 const capabilityCounts = new Map();
 let coffeeCapabilityTotal = 0;
+const linkCounts = new Map();
+const destinations = new Map();
 
 if (!missingHeaders.length && !duplicateHeaders.length && !unknownHeaders.length) {
   rows.slice(1).forEach((row, index) => {
@@ -143,6 +146,19 @@ if (!missingHeaders.length && !duplicateHeaders.length && !unknownHeaders.length
 
     if (record.city && !allowedCities.has(record.city)) errors.push(`${rowNumber}: city must be busan or seoul.`);
     if (record.city === 'busan' && record.area && !busanAreas.has(record.area)) errors.push(`${rowNumber}: Busan area is not supported.`);
+
+    const links = { naver: record.naver_map_url, kakao: record.kakao_map_url, google: record.google_map_url };
+    const resolved = cafeMapLinks({ ...record, links });
+    for (const [provider, url] of Object.entries(resolved)) {
+      const direct = placeUrl(provider, url);
+      addCount(linkCounts, provider + (direct ? ' place' : ' search'));
+      if (direct && direct !== links[provider]) errors.push(rowNumber + ': direct place URL changed.');
+      if (!direct && !url.includes(encodeURIComponent(record.address + ' ' + record.name))) {
+        errors.push(rowNumber + ': map search must include the address and cafe name.');
+      }
+      if (destinations.has(url)) warnings.push(rowNumber + ': shared map destination with ' + destinations.get(url));
+      destinations.set(url, record.id);
+    }
 
     const latitude = Number(record.latitude);
     const longitude = Number(record.longitude);
@@ -208,3 +224,5 @@ if (errors.length) {
 }
 
 console.log('\nSeed CSV structure is valid.');
+
+console.log('Resolved map links: ' + formatCountMap(linkCounts));
