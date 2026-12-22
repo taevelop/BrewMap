@@ -50,7 +50,10 @@ jobs:
       - name: Test the production app in Chrome
         run: npm run test:explore
 
+      - name: Check search and share metadata
+        run: npm run test:seo
+
       - name: Test the account build
         env:
           NEXT_PUBLIC_ENABLE_ACCOUNTS: 'true'
-        run: npm run build && npm run test:explore
+        run: npm run build && npm run test:explore && npm run test:seo

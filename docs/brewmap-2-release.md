@@ -48,6 +48,7 @@ data/public-cafes.json을 적용 후 공개 목록으로 갱신했다. 외부 �
 - npm run build 이후 npm run test:explore를 실행한다. Chrome을 사용하며 BREWMAP_BROWSER로 Playwright 채널을 지정할 수 있다. 로컬 서버 포트는 37182다.
 - 테스트는 공개 목록, 의도적인 API 503 응답과 기본 목록 전환, 서울 가상 자료, 계정·제보 모의 응답을 사용한다. BREWMAP_MAP_QA=1로 실행하면 OpenStreetMap 타일과 매장 마커를 검사한다. 기본 실행은 외부 지도 연결 실패 시 안내를 검사한다.
 - npm run test:records는 PGlite에서 계정별 권한, 비로그인 저장, 가져오기 충돌, 익명 접근 거부를 검사한다. npm run data:check는 별도의 초기 CSV를 검사한다.
+- 2.0 이전 기기 저장 목록(brewmap.savedCafes.v1)은 앱을 열 때 새 기록(brewmap.guest.v2)에 더한다. 이전 목록은 고치지 않고, 처리한 목록은 brewmap.savedCafesSeen.v1에 남겨 해제한 카페가 되살아나지 않게 한다. 숨긴 중복 카페 18곳의 기록은 남은 카페로 옮긴다.
 - 로그인 전 기록은 이 기기에 저장한다. 로그인 후 계정 메뉴에서 가져오기를 선택하면 비어 있는 항목을 채운다. 계정에 다른 값이 있으면 그 항목은 기기에 남는다.
 
 ## 계정 기능 비활성화

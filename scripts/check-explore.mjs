@@ -1,4 +1,5 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
+import { replacedCafes } from '../src/records.js';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -316,6 +317,82 @@ try {
     assert.doesNotMatch(await page.locator('#list').innerText(), /account|updated/);
     assert.equal((await fetch(base + '/api/admin/reports')).status, 401);
     assert.deepEqual(errors, []);
+  }
+  {
+    // 2.0 이전 저장 목록만 있는 기기. 화면마다 새 저장소에서 시작한다.
+    const [duplicate, kept] = [...replacedCafes][0];
+    const plain = actual.find((c) => c.id !== kept).id;
+    const hidden = 'closed-cafe';
+    const old = JSON.stringify([plain, duplicate, hidden]);
+    const open = async (path, session) => {
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 860 },
+        serviceWorkers: 'block',
+      });
+      const writes = [];
+      await context.route('**/*', (r) => {
+        const url = r.request().url();
+        if (/auth\/v1|rest\/v1|api\/saved-cafes/.test(url) && r.request().method() !== 'GET') writes.push(url);
+        if (url.endsWith('/api/cafes')) return r.fulfill({ json: { cafes: actual } });
+        if (url.endsWith('/api/saved-cafes')) return r.fulfill({ json: { savedCafeIds: [] } });
+        if (url.includes('/rest/v1/cafe_notes')) return r.fulfill({ json: [] });
+        return url.startsWith(base) ? r.continue() : r.fulfill({ status: 204 });
+      });
+      await context.addInitScript(
+        ([saved, auth]) => {
+          if (localStorage.getItem('test-ready')) return;
+          localStorage.setItem('test-ready', '1');
+          localStorage.setItem('brewmap.savedCafes.v1', saved);
+          if (auth) localStorage.setItem('brewmap.authSession.v1', auth);
+        },
+        [old, session ? JSON.stringify({ accessToken: 'test', expiresAt: Date.now() + 60000 }) : ''],
+      );
+      const tab = await context.newPage();
+      tab.setDefaultTimeout(4500);
+      tab.on('pageerror', (e) => errors.push(e.message));
+      await tab.goto(base + path);
+      const read = (key) => tab.evaluate((k) => localStorage.getItem(k), key);
+      const guest = async () => new Map(JSON.parse(await read('brewmap.guest.v2')));
+      return { context, tab, writes, read, guest };
+    };
+
+    const home = await open('/?tab=saved');
+    await home.tab.waitForSelector('#list .row');
+    assert.equal(await home.tab.locator('#list .row').count(), 2);
+    assert.equal(await home.tab.locator('#list [data-id="' + kept + '"]').count(), 1);
+    assert.equal(await home.read('brewmap.savedCafes.v1'), old);
+    await home.tab.locator('#list [data-id="' + plain + '"]').click();
+    await home.tab.locator('#d-save[aria-pressed=true]').click();
+    await home.tab.waitForSelector('#d-save[aria-pressed=false]');
+    await home.tab.goto(base + '/?tab=saved');
+    await home.tab.waitForSelector('#list .row');
+    assert.equal(await home.tab.locator('#list .row').count(), 1);
+    assert.equal((await home.guest()).has(plain), false);
+    await home.context.close();
+
+    // /retro 는 저장할 때 목록에 없는 카페를 이전 목록에서 지운다. 그 전에 옮겨져 있어야 한다.
+    const retro = await open('/retro');
+    const retroSave = retro.tab.locator('[data-retro-save]').first();
+    await retroSave.waitFor({ state: 'attached' });
+    if (!accounts) {
+      await retroSave.dispatchEvent('click');
+      assert.doesNotMatch(await retro.read('brewmap.savedCafes.v1'), new RegExp(hidden));
+    }
+    assert.deepEqual((await retro.guest()).get(hidden), { saved: true });
+    assert.deepEqual((await retro.guest()).get(kept), { saved: true });
+    await retro.context.close();
+
+    if (accounts) {
+      const member = await open('/?tab=saved', true);
+      await member.tab.waitForSelector('#shell:not([inert])');
+      assert.equal(await member.tab.locator('#merge').getAttribute('hidden'), null);
+      assert.equal(await member.tab.locator('#list .row').count(), 0);
+      assert.deepEqual((await member.guest()).get(plain), { saved: true });
+      assert.deepEqual(member.writes, []);
+      await member.context.close();
+    }
+    assert.deepEqual(errors, []);
+    console.log('PASS old saved list restore');
   }
   console.log(
     'PASS mobile, desktop, local records, multi-city, dynamic areas, URL and map links; accounts ' +

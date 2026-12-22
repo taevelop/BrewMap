@@ -16,6 +16,7 @@
     "test:records": "node scripts/check-records.mjs",
     "test:region": "node scripts/check-region.mjs",
     "test:explore": "node scripts/check-explore.mjs",
+    "test:seo": "node scripts/check-seo.mjs",
     "lint": "node scripts/validate.mjs",
     "region:sql": "node scripts/register-region.mjs",
     "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs",

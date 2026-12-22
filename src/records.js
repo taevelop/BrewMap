@@ -15,6 +15,68 @@ export function writeGuest(storage, id, field, value) {
   storage.setItem(guestKey, JSON.stringify([...entries]));
 }
 
+const oldSavedKey = 'brewmap.savedCafes.v1';
+const seenSavedKey = 'brewmap.savedCafesSeen.v1';
+// 숨긴 중복 카페와 남긴 카페의 ID. artifacts/busan-duplicates-2026-12-22-hide.sql 과 같아야 한다.
+export const replacedCafes = new Map([
+  ['busan-dong-permit-3270000-104-2016-00006', 'dong-brown-hands'],
+  ['busan-dongnae-permit-3300000-104-2018-00027', 'dongnae-suan-coffee-company'],
+  ['busan-geumjeong-permit-3350000-104-2015-00008', 'geumjeong-northcoffee-pnu-north-gate-2'],
+  ['busan-geumjeong-permit-3350000-104-2013-00040', 'geumjeong-momos-main'],
+  ['busan-geumjeong-permit-3350000-104-2021-00077', 'geumjeong-kakao-1640572395'],
+  ['busan-gijang-permit-3400000-101-2018-00108', 'gijang-visitbusan-1464'],
+  ['busan-gwangan-permit-3380000-104-2016-00055', 'gwangan-kakao-752977632'],
+  ['busan-gwangan-permit-3380000-104-2016-00065', 'gwangan-present-cafe'],
+  ['busan-haeundae-permit-3330000-104-2021-00099', 'haeundae-tide-coffee-roasters'],
+  ['busan-jeonpo-permit-3290000-104-2011-00022', 'jeonpo-blackup-seomyeon'],
+  ['busan-jeonpo-permit-3290000-104-2010-00051', 'jeonpo-kakao-13318273'],
+  ['busan-jung-permit-3250000-104-2023-00025', 'jung-blackup-lotte-gwangbok'],
+  ['busan-jung-permit-3250000-101-2017-00123', 'jung-caffeinated'],
+  ['busan-saha-permit-3340000-104-2020-00118', 'saha-duf-coffee'],
+  ['busan-saha-permit-3340000-104-2021-00056', 'saha-blackup-eulsukdo'],
+  ['busan-yeongdo-permit-3280000-101-2016-00068', 'yeongdo-kakao-1905406624'],
+  ['busan-yeonje-permit-3370000-104-2017-00085', 'yeonje-monoscope'],
+  ['busan-yeonje-permit-3370000-104-2011-00037', 'yeonje-coffee-geeks'],
+]);
+
+function readIds(storage, key) {
+  try {
+    const ids = JSON.parse(storage.getItem(key) || '[]');
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{1,160}$/.test(id)) : null;
+  } catch {
+    return null;
+  }
+}
+
+// 2.0 이전 저장 목록과 숨긴 중복 카페의 기록을 옮긴다. 이전 목록은 /retro 도 쓰므로 고치지 않는다.
+// 지난번에 본 목록을 남겨 두어, 옮긴 뒤 저장을 해제한 카페가 되살아나지 않게 한다.
+export function restoreSaved(storage) {
+  const entries = readGuest(storage);
+  const before = JSON.stringify([...entries]);
+  for (const [from, to] of replacedCafes) {
+    if (!entries.has(from)) continue;
+    const left = { ...entries.get(from) };
+    const kept = { ...entries.get(to) };
+    for (const field of Object.keys(left)) {
+      kept[field] ??= left[field];
+      if (kept[field] === left[field]) delete left[field];
+    }
+    entries.set(to, kept);
+    if (Object.keys(left).length) entries.set(from, left);
+    else entries.delete(from);
+  }
+  const old = readIds(storage, oldSavedKey);
+  const seen = new Set(readIds(storage, seenSavedKey));
+  for (const id of old || []) {
+    if (seen.has(id)) continue;
+    const to = replacedCafes.get(id) || id;
+    entries.set(to, { ...entries.get(to), saved: true });
+  }
+  const after = JSON.stringify([...entries]);
+  if (after !== before) storage.setItem(guestKey, after);
+  if (old && storage.getItem(oldSavedKey)) storage.setItem(seenSavedKey, JSON.stringify(old));
+}
+
 export async function createRecords({ cafes, account, savedIds, save, rest }) {
   const valid = new Set(cafes.map((c) => c.id));
   const saved = new Set(account ? savedIds : []),
