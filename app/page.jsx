@@ -45,6 +45,7 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <button class="tab" type="button" data-tab="visit" aria-pressed="false">방문</button>
 <button class="tab" type="button" data-tab="unvisited" aria-pressed="false">미방문</button>
 </nav>
+<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}#shell[inert] #reset-row{display:block!important;height:44px;visibility:hidden}</style>')</script>
 <section class="filters" aria-label="필터">
 <div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 필터"></div></div>
 <div class="filter-line">

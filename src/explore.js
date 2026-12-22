@@ -16,20 +16,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function chooseCity(next) {
     city = next;
     CAFES = cafes.filter((c) => city === 'all' || c.city === city);
+    const totals = new Map();
+    for (const c of CAFES) totals.set(c.area, (totals.get(c.area) || 0) + 1);
+    // 카페가 많은 지역부터, 수가 같으면 가나다순. 0곳인 지역은 맨 뒤에 남는다.
     AREAS = [
       ...new Map([
         ...CAFES.map((c) => [c.area, c.areaName]),
         ...(CAFES.some((c) => c.city === '부산') ? emptyAreas : []),
       ]).entries(),
-    ].sort((a, b) => a[1].localeCompare(b[1], 'ko'));
+    ].sort((a, b) => (totals.get(b[0]) || 0) - (totals.get(a[0]) || 0) || a[1].localeCompare(b[1], 'ko'));
     areaRow.replaceChildren();
     areaChips.clear();
-    for (const [key, label] of [['all', '전체'], ...AREAS]) {
-      const chip = makeChip(
-        city === 'all' && cities.length > 1 && key !== 'all' ? key.split('/')[0] + ' ' + label : label,
-        key,
-        () => setArea(key),
-      );
+    // 「전국」에서는 지역이 너무 많아 줄을 비운다. 빈 줄은 CSS 가 숨긴다.
+    const listed = city === 'all' && cities.length > 1 ? [] : [['all', '전체'], ...AREAS];
+    for (const [key, label] of listed) {
+      const chip = makeChip(label, key, () => setArea(key));
       areaRow.append(chip.btn);
       areaChips.set(key, chip);
     }
@@ -47,10 +48,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       ['드립', 'filter_coffee'],
       ['원두', 'bean_sales'],
     ];
-    const totals = new Map();
-    for (const c of CAFES) totals.set(c.area, (totals.get(c.area) || 0) + 1);
-    const ordered = AREAS.filter(([key]) => totals.has(key)).sort((a, b) => totals.get(b[0]) - totals.get(a[0]));
-    ordered.slice(0, 3).forEach(([key, label], i) => {
+    AREAS.filter(([key]) => totals.has(key)).slice(0, 3).forEach(([key, label], i) => {
       const tag = [...suggestions.slice(i), ...suggestions.slice(0, i)].find(([, code]) =>
         CAFES.some((c) => c.area === key && c.capabilities.includes(code)),
       );
@@ -313,14 +311,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     });
   }
   function setArea(code) {
-    if (city === 'all' && code !== 'all') {
-      chooseCity(code.split('/')[0]);
-    }
+    const areaCity = code.split('/')[0];
+    if (code !== 'all' && city !== areaCity) chooseCity(areaCity);
     hideMapPreview();
     view.area = code;
     fitAreaBounds(code);
     render();
     // 추천 검색이나 지도로 고른 지역 버튼이 줄 밖에 있으면 보이는 곳까지 옮긴다.
+    if (!areaChips.has(code)) return;
     const row = areaRow.getBoundingClientRect();
     const chip = areaChips.get(code).btn.getBoundingClientRect();
     if (chip.left < row.left || chip.right > row.right) areaRow.scrollLeft += chip.left - row.left - 40;
@@ -1866,7 +1864,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   let area = params.get('area');
   const current = renamed[area?.replace(/^서울\//, '')];
   if (cafes.some((c) => c.area === current)) area = current;
-  if (areaChips.has(area)) setArea(area);
+  if (cafes.some((c) => c.area === area) || emptyAreas.some(([key]) => key === area)) setArea(area);
   else if (area) view.q = (view.q + ' ' + area).trim();
   searchInput.value = view.q;
   searchClear.hidden = !view.q;

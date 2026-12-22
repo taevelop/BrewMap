@@ -1544,6 +1544,9 @@ body:has(.is-expanded) {
   padding: 0 10px;
   font-size: 12px;
 }
+.filter-line:has(> #area-row:empty) {
+  display: none;
+}
 #city-row:has(> button:nth-child(2):last-child) {
   display: none;
 }

@@ -535,6 +535,7 @@ try {
           await settle(tab);
           return focused(tab);
         };
+        assert.equal(await press('#city-row [data-key="서울"]'), '서울');
         assert.equal(await press('#area-row [data-key="서울/서촌"]'), '서울/서촌');
         assert.equal(await press('#reset-btn'), 'all');
         const quick = await tab.locator('#quick-chips button').first().getAttribute('data-area-key');
@@ -572,6 +573,67 @@ try {
         assert.match(await tab.locator('#result-count').innerText(), new RegExp(' ' + count + '곳$'));
         await tab.locator('#area-row [data-key="서울/서촌"]').click();
         assert((await rows(tab).count()) > 0);
+      },
+      async 'area row follows the city'(tab) {
+        const row = tab.locator('.filter-line:has(> #area-row)');
+        const chosen = () =>
+          tab.evaluate(() => {
+            const line = document.querySelector('#area-row').getBoundingClientRect();
+            const chip = document.querySelector('#area-row .is-on').getBoundingClientRect();
+            return {
+              city: document.querySelector('#city-row .is-on').dataset.key,
+              area: document.querySelector('#area-row .is-on').dataset.key,
+              visible: chip.left >= line.left && chip.right <= line.right,
+              q: document.querySelector('#search').value,
+            };
+          });
+        const open = async (query) => {
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+        };
+        await open({});
+        assert.equal(await row.isVisible(), false);
+        await tab.click('#map-zoom-in');
+        await tab.click('#map-zoom-reset');
+        for (const name of ['서울', '부산']) {
+          await tab.click('#city-row [data-key=' + name + ']');
+          assert.equal(await row.isVisible(), true);
+          const shown = await tab.locator('#area-row button').evaluateAll((all) =>
+            all.slice(1).map((b) => [b.querySelector('.chip-label').textContent, Number(b.querySelector('.chip-count').textContent)]),
+          );
+          const sorted = [...shown].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+          assert.deepEqual(shown, sorted);
+          if (name === '부산') assert.deepEqual(shown.at(-1), ['서구', 0]);
+        }
+        await tab.click('#city-row [data-key=all]');
+        assert.equal(await row.isVisible(), false);
+        for (const query of [
+          { area: '서울/이촌' },
+          { city: '서울', area: '서울/이촌' },
+          { city: '부산', area: '서울/이촌' },
+        ]) {
+          await open(query);
+          assert.deepEqual(await chosen(), { city: '서울', area: '서울/이촌', visible: true, q: '' });
+        }
+        await open({ area: '부산/서구' });
+        assert.deepEqual(await chosen(), { city: '부산', area: '부산/서구', visible: true, q: '' });
+        await open({});
+        await tab.locator('.dist-cluster[aria-label^="서울 카페"]').dispatchEvent('click');
+        assert.deepEqual(await chosen(), { city: '서울', area: 'all', visible: true, q: '' });
+        // 도시 주소로 열면 목록이 오기 전에도 지역 줄과 초기화 줄의 자리가 있어 지도가 밀리지 않는다.
+        let release;
+        const held = new Promise((resolve) => (release = resolve));
+        await tab.route('**/api/cafes', async (r) => {
+          await held;
+          await r.fulfill({ json: { cafes: actual } });
+        });
+        const filtersHeight = () => tab.evaluate(() => document.querySelector('.filters').getBoundingClientRect().height);
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+        assert.equal(await tab.locator('#shell[inert]').count(), 1);
+        const loading = await filtersHeight();
+        release();
+        await tab.waitForSelector('#shell:not([inert])');
+        assert.equal(await filtersHeight(), loading);
       },
       async 'memo is saved on close and switch'(tab) {
         await tab.goto(base);
@@ -809,7 +871,7 @@ try {
         assert.notEqual(await color(), ok);
       },
     };
-    const touch = ['large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
+    const touch = ['area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
     // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
     const queue = Object.entries(checks);
