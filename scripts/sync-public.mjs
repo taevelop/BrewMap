@@ -1,4 +1,5 @@
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +15,6 @@ const fileCopies = [
   ['android-chrome-192x192.png', 'android-chrome-192x192.png'],
   ['android-chrome-512x512.png', 'android-chrome-512x512.png'],
   ['manifest.webmanifest', 'manifest.webmanifest'],
-  ['service-worker.js', 'service-worker.js'],
   ['data/public-cafes.json', 'data/public-cafes.json'],
   ['data/seed-cafes.csv', 'data/seed-cafes.csv'],
   ['assets/brewmap-brand-icon.svg', 'assets/brewmap-brand-icon.svg'],
@@ -35,8 +35,25 @@ async function copyFileToPublic([source, target]) {
   await cp(join(repoRoot, source), targetPath);
 }
 
+function buildId() {
+  if (process.env.VERCEL_GIT_COMMIT_SHA) return process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 12);
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().slice(0, 12);
+  } catch {
+    // 커밋을 알 수 없으면 예전 저장소가 남지 않도록 매번 새 이름을 쓴다.
+    return `local-${Date.now()}`;
+  }
+}
+
+async function writeServiceWorker() {
+  const source = await readFile(join(repoRoot, 'service-worker.js'), 'utf8');
+  const output = source.replace("'brewmap-pwa-__BUILD_ID__'", `'brewmap-pwa-${buildId()}'`);
+  if (output === source) throw new Error('service-worker.js 에서 __BUILD_ID__ 를 찾지 못했습니다.');
+  await writeFile(join(publicRoot, 'service-worker.js'), output);
+}
+
 await rm(publicRoot, { recursive: true, force: true });
 await mkdir(publicRoot, { recursive: true });
-await Promise.all(fileCopies.map(copyFileToPublic));
+await Promise.all([...fileCopies.map(copyFileToPublic), writeServiceWorker()]);
 
 console.log('Synced BrewMap public assets for Next.js.');
