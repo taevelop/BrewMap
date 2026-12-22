@@ -9,5 +9,10 @@
 - geoBoundaries 자료는 simplified GeoJSON에서 작은 도형을 생략하고 경계를 단순화했다. 모든 경계의 좌표는 소수점 네 자리로 반올림하고 지명은 한글로 표기했다. 행정 경계와 강은 탐색용 약도다.
 - `src/busan.json`은 기존 브루맵 부산 지도를 유지한다.
 - 동네 화면은 [OpenFreeMap](https://openfreemap.org/quick_start/)의 [OpenMapTiles](https://openmaptiles.org/) 벡터 타일에서 도로, 건물, 녹지와 물을 그린다. 상세 화면은 기존 래스터 지도를 쓴다. 지도 데이터 © [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright).
+- 동네 화면의 역은 도로와 같은 OpenFreeMap 벡터 타일의 장소(`poi`) 자료에서 읽는다. 따로 받는 파일은 없고 출처 표시도 같다.
+  - `class=railway` 가운데 `subclass` 가 `subway` 와 `station` 인 것을 쓴다. 자료에서 도시철도역과 기차역이 뒤섞여 있어(서울숲역과 용산역이 모두 `station`) 구분하지 않는다.
+  - 부산 해변열차 정류장은 `tram_stop` 이라 빠진다. 다릿돌전망대만 `station` 으로도 들어 있어 이름으로 뺀다. 간이역(`halt`)도 쓰지 않는다.
+  - 이름이 같고 500m 안에 있는 점은 한 역으로 합친다. 신촌역이나 동래역처럼 더 멀리 떨어진 같은 이름의 역은 따로 둔다.
+  - 역 자료는 타일 단계 12부터 있다. 넓게 보이는 부산 강서와 기장은 지도를 확대해야 역이 나온다.
 
 빌드 후 `npm run test:explore`로 외부 연결 실패 시의 동작을 확인한다. 환경 변수 `BREWMAP_MAP_QA=1`을 설정하면 서울 서촌과 부산 전포의 벡터 타일 및 상세 지도 연결도 확인한다.

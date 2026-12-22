@@ -1793,6 +1793,33 @@ body:has(.is-expanded) {
     stroke: #846742;
   }
 }
+.dist-station-layer {
+  pointer-events: none;
+}
+.dist-station-layer circle {
+  fill: white;
+  stroke: #3d5a80;
+  stroke-width: 1.8;
+}
+.dist-station-layer text {
+  fill: #24405f;
+  stroke: white;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 700;
+  text-anchor: middle;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-station-layer circle {
+    fill: #1e222a;
+    stroke: #8fa7c9;
+  }
+  .dist-station-layer text {
+    fill: #dbe6f5;
+    stroke: #16202e;
+  }
+}
 
 .dist-surroundings {
   fill: #d3d6d9;

@@ -1,7 +1,8 @@
 import { getMapProvider } from './map-services.js';
+import { mergeStations } from './station-labels.js';
 
 // Use Web Mercator for combined and open-ended city/area views.
-export function createTileMap(svg, cafes, bounds) {
+export function createTileMap(svg, cafes, bounds, onStations) {
   const provider = getMapProvider();
   const world = (lng, lat) => provider.project(lat, lng, 0);
   const points = cafes.map((c) => world(c.lng, c.lat));
@@ -20,6 +21,8 @@ export function createTileMap(svg, cafes, bounds) {
   layer.setAttribute('pointer-events', 'none');
   layer.setAttribute('class', 'street-layer');
   const tiles = new Map();
+  const metersPerUnit = ((40075016.7 * Math.cos((cafes[0].lat * Math.PI) / 180)) / 256) * scale;
+  let stations = null;
   const status = document.getElementById('tile-status');
   function discardUnused(used) {
     for (const [key, tile] of tiles) {
@@ -27,6 +30,7 @@ export function createTileMap(svg, cafes, bounds) {
       tile.controller.abort();
       tile.node.remove();
       tiles.delete(key);
+      stations = null;
     }
     status.hidden = ![...tiles.values()].some((t) => t.failed);
   }
@@ -48,6 +52,16 @@ export function createTileMap(svg, cafes, bounds) {
     layer.append(node);
     import('./street-map.js')
       .then(({ drawStreetTile }) => drawStreetTile(node, zoom, x, y, controller.signal))
+      .then((found) => {
+        if (controller.signal.aborted || !found.length) return;
+        tile.stations = found.map((s) => ({
+          name: s.name,
+          x: ((x + s.x) * span - x0) / scale,
+          y: ((y + s.y) * span - y0) / scale,
+        }));
+        stations = null;
+        onStations();
+      })
       .catch(() => {
         if (controller.signal.aborted) return;
         tile.failed = true;
@@ -62,7 +76,11 @@ export function createTileMap(svg, cafes, bounds) {
       return [(p.x - x0) / scale, (p.y - y0) / scale];
     },
     attach() {
-      svg.insertBefore(layer, svg.querySelector('.dist-dot-layer'));
+      svg.insertBefore(layer, svg.querySelector('.dist-station-layer'));
+    },
+    stations() {
+      stations ??= mergeStations([...tiles.values()].flatMap((t) => t.stations || []), metersPerUnit);
+      return stations;
     },
     remove() {
       discardUnused(new Set());

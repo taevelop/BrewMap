@@ -4,6 +4,7 @@ import korea from './korea.json';
 import seoul from './seoul.json';
 import busan from './busan.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
+import { placeStations } from './station-labels.js';
 export function mountExplore({ cafes, records, startReport, tagLabel }) {
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
@@ -483,6 +484,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   var distLabelEls = [];
   var dotLayerEl = null;
   var clusterLayerEl = null;
+  let clusterSpots = [];
+  let stationLayerEl = null;
+  let stationEls = new Map();
   var userDotLayerEl = null;
   var mapProj = null;
   var cafeCoords = Object.create(null);
@@ -698,7 +702,101 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       next = dot;
     }
   }
+  // 역 이름이 피할 자리를 화면 px 로 잰다. 지도를 고치기 전에 불러 배치 계산을 한 번 더 시키지 않는다.
+  function measureMap() {
+    const box = distSvg.getBoundingClientRect();
+    const scale = Math.min(box.width / mapCam.w, box.height / mapCam.h);
+    const buttons = [
+      ...mapWrapEl.querySelectorAll('.map-ctrl-top, .map-ctrl > *, #map-back, #map-credit, #map-zoom-badge'),
+      ...(mapExpanded ? [dpEl] : []),
+    ]
+      .map((node) => node.getBoundingClientRect())
+      .filter((r) => r.width)
+      .map((r) => ({
+        left: r.left - box.left - 3,
+        right: r.right - box.left + 3,
+        top: r.top - box.top - 3,
+        bottom: r.bottom - box.top + 3,
+      }));
+    return { width: box.width, height: box.height, scale, buttons };
+  }
+  // 역이 없으면 화면을 재지 않는다. 한 번 끄는 동안은 버튼이 그대로여서 처음 잰 값을 쓴다.
+  let dragRoom = null;
+  function stationRoom() {
+    if (!streetView || !tileMap.stations().length) return null;
+    if (!distSvg.classList.contains('is-panning')) return measureMap();
+    if (dragRoom?.z !== mapCam.z) dragRoom = { ...measureMap(), z: mapCam.z };
+    return dragRoom;
+  }
+  function renderStations(room = stationRoom()) {
+    if (!stationLayerEl) return;
+    const { width, height, scale, buttons } = room || {};
+    const all = scale ? tileMap.stations() : [];
+    const toPx = ([x, y]) => [
+      (x - mapCam.x - mapCam.w / 2) * scale + width / 2,
+      (y - mapCam.y - mapCam.h / 2) * scale + height / 2,
+    ];
+    let placed = [];
+    if (all.length) {
+      const dots = mapCam.z >= mapMaxZoom;
+      const spots = dots ? CAFES.map((c) => [...cafeCoords[c.id], 5]) : clusterSpots;
+      const obstacles = [...buttons];
+      const block = (at, r) => {
+        const [x, y] = toPx(at);
+        if (x > -40 && y > -40 && x < width + 40 && y < height + 40) obstacles.push({ x, y, r });
+      };
+      for (const [x, y, r] of spots) block([x, y], (r / mapCam.z) * scale + 1);
+      if (nearOn && userPos) block(mapProj(userPos.lng, userPos.lat), (5.8 / mapCam.z) * scale + 1);
+      const size = Math.max(11.5, Math.min(14, (scale / mapCam.z) * 10));
+      stationLayerEl.setAttribute('font-size', size);
+      placed = placeStations(
+        all.map((s) => {
+          const [x, y] = toPx([s.x, s.y]);
+          return { ...s, x, y, at: s };
+        }),
+        obstacles,
+        { width, height, size },
+      ).map((s) => ({ ...s, textY: s.dy + size * 0.36 }));
+    }
+    const used = new Set(placed.map((s) => s.at));
+    stationEls.forEach((node, at) => {
+      if (used.has(at)) return;
+      node.remove();
+      stationEls.delete(at);
+    });
+    for (const { at, dx, textY } of placed) {
+      let node = stationEls.get(at);
+      if (!node) {
+        const NS = 'http://www.w3.org/2000/svg';
+        node = document.createElementNS(NS, 'g');
+        const mark = document.createElementNS(NS, 'circle');
+        mark.setAttribute('r', '3.6');
+        const name = document.createElementNS(NS, 'text');
+        name.textContent = at.name;
+        node.append(mark, name);
+        stationEls.set(at, node);
+        stationLayerEl.append(node);
+      }
+      const transform = 'translate(' + at.x + ' ' + at.y + ') scale(' + 1 / scale + ')';
+      const spot = transform + dx + ' ' + textY;
+      if (node.dataset.spot === spot) continue;
+      node.dataset.spot = spot;
+      node.setAttribute('transform', transform);
+      node.lastChild.setAttribute('x', dx);
+      node.lastChild.setAttribute('y', textY);
+    }
+  }
+  // 타일 여러 장이 이어서 도착하면 모아서 한 번만 놓는다. 도로를 그리는 일과 겹치지 않게 조금 기다린다.
+  let stationTimer = 0;
+  function queueStations() {
+    clearTimeout(stationTimer);
+    stationTimer = setTimeout(() => {
+      dragRoom = null;
+      renderStations();
+    }, 60);
+  }
   function updateClusterVisibility() {
+    const room = stationRoom();
     var useClusters = mapCam.z < mapMaxZoom || !streetView;
     if (dotLayerEl) {
       dotLayerEl.style.opacity = useClusters ? '0' : '1';
@@ -713,11 +811,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       clusterLayerEl.style.visibility = useClusters ? 'visible' : 'hidden';
       if (useClusters) renderClusters(lastDistItems);
     }
+    renderStations(room);
   }
   function renderClusters(items) {
     if (!clusterLayerEl) return;
     const focusedKey = clusterLayerEl.contains(document.activeElement) && document.activeElement.dataset.key;
     clusterLayerEl.textContent = '';
+    clusterSpots = [];
     if (!items) return;
     const national = city === 'all' && !streetView;
     const groups = [];
@@ -781,6 +881,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       var cx = g.sx / g.n;
       var cy = g.sy / g.n;
       var baseR = national ? 14 : g.n >= 20 ? 11.2 : g.n >= 10 ? 9.8 : g.n >= 4 ? 9 : 8;
+      clusterSpots.push([cx, cy, baseR + 1]);
       var r = (baseR / zScale).toFixed(5);
       var sw = (1.3 / zScale).toFixed(5);
       var fs = ((national ? 10 : 9) / zScale).toFixed(5);
@@ -930,6 +1031,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         startPinchMid = clientToSvg((arr[0].x + arr[1].x) / 2, (arr[0].y + arr[1].y) / 2);
       }
       distSvg.classList.add('is-panning');
+      dragRoom = null;
       try {
         e.target.setPointerCapture(e.pointerId);
       } catch (_) {}
@@ -1050,7 +1152,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     }
     areaBounds = Object.create(null);
     const geo = city === 'all' ? korea : city === '서울' ? seoul : city === '부산' ? busan : null;
-    tileMap = createTileMap(distSvg, CAFES, geo?.bounds);
+    tileMap = createTileMap(distSvg, CAFES, geo?.bounds, queueStations);
     mapMaxZoom = tileMap.maxZoom;
     mapCam = { x: 0, y: 0, w: mapW, h: mapH, z: 1 };
     const proj = tileMap.project;
@@ -1313,9 +1415,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     clusterLayer.setAttribute('class', 'dist-cluster-layer');
     var userDotLayer = document.createElementNS(NS, 'g');
     userDotLayer.setAttribute('class', 'user-loc-layer');
+    stationLayerEl = document.createElementNS(NS, 'g');
+    stationLayerEl.setAttribute('class', 'dist-station-layer');
+    stationLayerEl.setAttribute('aria-hidden', 'true');
+    stationEls = new Map();
     dotLayerEl = dotLayer;
     clusterLayerEl = clusterLayer;
     userDotLayerEl = userDotLayer;
+    frag.appendChild(stationLayerEl);
     frag.appendChild(dotLayer);
     frag.appendChild(clusterLayer);
     frag.appendChild(userDotLayer);
@@ -1371,7 +1478,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     dotEls.forEach((dot, id) => dot.classList.toggle('dot-selected', previewId === id));
   }
   // 큰 지도에서는 미리보기 높이만큼 지도 버튼을 위로 올린다.
-  new ResizeObserver(() => mapWrapEl.style.setProperty('--preview', dpEl.offsetHeight + 'px')).observe(dpEl);
+  new ResizeObserver(() => {
+    mapWrapEl.style.setProperty('--preview', dpEl.offsetHeight + 'px');
+    if (mapExpanded) queueStations();
+  }).observe(dpEl);
   dpClose.addEventListener('click', hideMapPreview);
   dpOpen.addEventListener('click', function (e) {
     if (previewId) openDetail(previewId, e.detail === 0);
