@@ -59,7 +59,8 @@ reply = (url) => {
 };
 const cafes = await call(getCafes, '/api/cafes');
 assertCached(cafes.response);
-assert.equal(requests.length, 2);
+assert(rows.length > 500);
+assert.equal(requests.length, Math.floor(rows.length / 500) + 1);
 assert(requests.every((url) => url.pathname === '/rest/v1/cafes' && url.searchParams.get('status') === 'eq.active'));
 assert.equal(cafes.body.cafes.length, rows.length);
 const first = catalog.find((cafe) => cafe.capabilities.length > 1 && cafe.links.naver);

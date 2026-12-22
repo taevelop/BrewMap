@@ -397,7 +397,7 @@ try {
     console.log('PASS old saved list restore');
   }
   {
-    // 화면 수정 1차. 항목마다 새 저장소에서 함께 돌리고, 실패한 항목을 모두 보여 준다.
+    // 화면 수정 1차. 항목마다 새 저장소에서 돌리고, 실패한 항목을 모두 보여 준다.
     const settle = (tab) => tab.waitForTimeout(150);
     const focused = (tab) =>
       tab.evaluate(() => {
@@ -716,6 +716,39 @@ try {
           assert.deepEqual(low, [], colorScheme);
         }
       },
+      async 'group marks show partial records'(tab) {
+        const cafes = actual.filter((c) => c.city === 'seoul' && c.area === '이촌');
+        const ichon = cafes.map((c) => c.id);
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        const look = async (rows) => {
+          await tab.goto(base);
+          await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(r)), rows);
+          await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+          const group = tab.locator('.dist-cluster').filter({ hasText: new RegExp('^' + ichon.length + '$') });
+          await group.waitFor();
+          return group.evaluate((g) => [
+            g.querySelector('.dist-cluster-bg').getAttribute('class').split(' ')[1] || '',
+            [...g.querySelectorAll('.dist-cluster-mark')].map((e) => e.getAttribute('class').split(' ')[1]).join(),
+            g.getAttribute('aria-label'),
+          ]);
+        };
+        const n = ichon.length;
+        const visit = { visit: '2026-12-01' };
+        const all = (row) => ichon.map((id) => [id, row]);
+        assert.deepEqual(await look([]), ['', '', '카페 ' + n + '곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], visit]]), ['', 'has-visit', '카페 ' + n + '곳, 방문 1곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], visit], [ichon[1], { saved: true }]]), [
+          '',
+          'has-visit,has-saved',
+          '카페 ' + n + '곳, 방문 1곳, 저장 1곳, 확대',
+        ]);
+        assert.deepEqual(await look(all(visit)), ['has-visit', '', '카페 ' + n + '곳, 방문 ' + n + '곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], { saved: true, ...visit }], ...all({ saved: true }).slice(1)]), [
+          'has-saved',
+          'has-visit',
+          '카페 ' + n + '곳, 방문 1곳, 저장 ' + n + '곳, 확대',
+        ]);
+      },
       async 'total failure shows only retry'(tab) {
         await tab.route(/\/(api\/cafes|data\/.*)$/, (r) => r.fulfill({ status: 503, json: {} }));
         await tab.goto(base);
@@ -755,8 +788,11 @@ try {
     };
     const touch = ['large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
-    await Promise.all(
-      Object.entries(checks).map(async ([name, check]) => {
+    // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
+    const queue = Object.entries(checks);
+    const work = async () => {
+      for (let next; (next = queue.shift()); ) {
+        const [name, check] = next;
         const context = await browser.newContext({
           serviceWorkers: 'block',
           ...(touch.includes(name)
@@ -779,8 +815,9 @@ try {
           console.error('FAIL', name, error.message);
         }
         await context.close();
-      }),
-    );
+      }
+    };
+    await Promise.all([work(), work(), work(), work()]);
     assert.deepEqual(failed, []);
     assert.deepEqual(errors, []);
   }
