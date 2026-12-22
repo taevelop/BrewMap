@@ -15,6 +15,7 @@
     "data:gaps": "node scripts/data-gap-report.mjs",
     "test:records": "node scripts/check-records.mjs",
     "test:explore": "node scripts/check-explore.mjs",
+    "test:seo": "node scripts/check-seo.mjs",
     "lint": "node scripts/validate.mjs",
     "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs",
     "supabase:confirmed:sql": "node scripts/generate-confirmed-cafe-upsert.mjs"
