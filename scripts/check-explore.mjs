@@ -256,8 +256,9 @@ try {
     r.fulfill({ json: [{ cafe_id: 'test-0', memo: 'account', visited_on: '2026-12-01' }] }),
   );
   let note, report;
-  await page.route('**/rest/v1/rpc/write_cafe_note', (r) => {
+  await page.route('**/rest/v1/rpc/write_cafe_note', async (r) => {
     note = r.request().postDataJSON();
+    await new Promise((done) => setTimeout(done, 150));
     return r.fulfill({ status: 204 });
   });
   await page.route('**/rest/v1/reports', (r) => {
@@ -305,6 +306,7 @@ try {
     await click('#d-memo-save');
     await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
     assert.equal(note.val, 'updated');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'd-memo-save');
     await click('#report-this');
     await page.fill('[data-report-detail]', 'changed');
     await click('[data-report-form] button');
@@ -393,6 +395,262 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log('PASS old saved list restore');
+  }
+  {
+    // 화면 수정 1차. 항목마다 새 저장소에서 함께 돌리고, 실패한 항목을 모두 보여 준다.
+    const settle = (tab) => tab.waitForTimeout(150);
+    const focused = (tab) =>
+      tab.evaluate(() => {
+        const e = document.activeElement;
+        return e.dataset.key || e.dataset.areaKey || e.id || e.dataset.id || e.dataset.tab || e.tagName;
+      });
+    const rows = (tab) => tab.locator('#list .row');
+    const param = (tab, key) => new URL(tab.url()).searchParams.get(key);
+    const checks = {
+      async 'back closes detail only'(tab) {
+        await tab.goto('about:blank');
+        await tab.goto(base);
+        await rows(tab).first().click();
+        await tab.goBack();
+        await tab.waitForSelector('#detail', { state: 'hidden' });
+        assert.equal(new URL(tab.url()).origin, base);
+        await tab.goForward();
+        await tab.waitForSelector('#detail:not([hidden])');
+        await tab.reload();
+        await tab.waitForSelector('#detail:not([hidden])');
+        await tab.click('#d-close');
+        await settle(tab);
+        await tab.click('#map-expand-btn');
+        await tab.goBack();
+        await tab.waitForSelector('#dist-map-wrap:not(.is-expanded)');
+        await tab.click('#map-expand-btn');
+        await tab.keyboard.press('Escape');
+        await settle(tab);
+        await tab.goBack();
+        assert.equal(tab.url(), 'about:blank');
+      },
+      async 'switching cafes keeps one entry'(tab) {
+        await tab.goto('about:blank');
+        await tab.goto(base);
+        for (const i of [0, 1, 2]) await rows(tab).nth(i).click();
+        await tab.fill('#search', '원두');
+        await tab.evaluate(() => scrollTo(0, 500));
+        await tab.click('#d-close');
+        await tab.waitForFunction(() => !history.state?.brewmapOverlay);
+        await settle(tab);
+        assert.equal(param(tab, 'q'), '원두');
+        assert.equal(await tab.evaluate(() => scrollY), 500);
+        // 닫자마자 다시 열어도 새 창이 닫히지 않는다.
+        await tab.evaluate(() => {
+          const row = document.querySelector('#list .row');
+          row.click();
+          document.querySelector('#d-close').click();
+          row.click();
+        });
+        await settle(tab);
+        assert.equal(await tab.locator('#detail').isVisible(), true);
+        await tab.goBack();
+        await tab.waitForSelector('#detail', { state: 'hidden' });
+        await tab.goBack();
+        assert.equal(tab.url(), 'about:blank');
+      },
+      async 'page scrolls over the small map'(tab) {
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        const cdp = await tab.context().newCDPSession(tab);
+        const swipe = async (fingers) => {
+          const send = (type, points) =>
+            cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+          await send('touchStart', fingers(0));
+          for (let i = 1; i <= 10; i++) {
+            await send('touchMove', fingers(i));
+            await tab.waitForTimeout(16);
+          }
+          await send('touchEnd', []);
+          await settle(tab);
+        };
+        // 손을 뗀 뒤 이어지는 관성 이동이 끝날 때까지 기다린다.
+        const scroll = async () => {
+          for (let last = -1; ; await settle(tab)) {
+            const now = await tab.evaluate(() => scrollY);
+            if (now === last) return Math.round(now);
+            last = now;
+          }
+        };
+        const top = () => tab.locator('#dist-svg').evaluate((e) => e.getBoundingClientRect().top);
+        const badge = () => tab.locator('#map-zoom-badge').innerText();
+        let y = await top();
+        await swipe((i) => [[120, y + 200 - i * 15]]);
+        const moved = await scroll();
+        assert(moved > 60, 'one finger scrolls the page: ' + moved);
+        y = await top();
+        await swipe((i) => [
+          [150 - i * 6, y + 120],
+          [170 + i * 6, y + 120],
+        ]);
+        assert(parseFloat(await badge()) > 1.5, 'pinch zooms');
+        assert.equal(await scroll(), moved);
+        const viewBox = () => tab.locator('#dist-svg').getAttribute('viewBox');
+        await tab.click('#map-expand-btn');
+        const before = await viewBox();
+        await swipe((i) => [[120, 400 - i * 15]]);
+        assert.notEqual(await viewBox(), before, 'one finger moves the large map');
+      },
+      async 'wheel scrolls the page over the small map'(tab) {
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        const pointAtMap = async () => {
+          const box = await tab.locator('#dist-svg').boundingBox();
+          await tab.mouse.move(box.x + 100, box.y + 100);
+        };
+        await pointAtMap();
+        await tab.mouse.wheel(0, 200);
+        await tab.waitForFunction(() => scrollY === 200);
+        await pointAtMap();
+        assert.equal(await tab.locator('#map-zoom-badge').isVisible(), false);
+        await tab.keyboard.down('Control');
+        await tab.mouse.wheel(0, -100);
+        await tab.keyboard.up('Control');
+        await tab.waitForSelector('#map-zoom-badge:not([hidden])');
+        await tab.click('#map-expand-btn');
+        const zoom = await tab.locator('#map-zoom-badge').innerText();
+        await tab.mouse.move(400, 400);
+        await tab.mouse.wheel(0, -100);
+        await settle(tab);
+        assert.notEqual(await tab.locator('#map-zoom-badge').innerText(), zoom);
+      },
+      async 'keyboard opens detail with focus'(tab) {
+        await tab.goto(base);
+        const id = await rows(tab).first().getAttribute('data-id');
+        await rows(tab).first().press('Enter');
+        assert.equal(await focused(tab), 'd-name');
+        await tab.keyboard.press('Escape');
+        await settle(tab);
+        assert.equal(await focused(tab), id);
+      },
+      async 'focus survives redraws'(tab) {
+        await tab.goto(base);
+        const press = async (selector) => {
+          await tab.locator(selector).first().press('Enter');
+          await settle(tab);
+          return focused(tab);
+        };
+        assert.equal(await press('#area-row [data-key="서울/서촌"]'), '서울/서촌');
+        assert.equal(await press('#reset-btn'), 'all');
+        const quick = await tab.locator('#quick-chips button').first().getAttribute('data-area-key');
+        assert.equal(await press('#quick-chips button'), quick);
+        assert.equal(await press('#map-back'), 'map-back');
+        assert.equal(await press('#map-back'), 'map-expand-btn');
+        await press('#list .row');
+        await press('#d-save');
+        await tab.keyboard.press('Escape');
+        await press('#saved');
+        await press('#list .row');
+        await press('#d-save');
+        await tab.keyboard.press('Escape');
+        await settle(tab);
+        assert.equal(await focused(tab), 'saved');
+      },
+      async 'quick search uses filters'(tab) {
+        await tab.goto(base);
+        await tab.locator('#quick-chips button').first().click();
+        assert.equal(await tab.inputValue('#search'), '');
+        assert(param(tab, 'area') && param(tab, 'coffee'));
+        assert(
+          await tab.evaluate(() => {
+            const row = document.querySelector('#area-row').getBoundingClientRect();
+            const chip = document.querySelector('#area-row .is-on').getBoundingClientRect();
+            return chip.left >= row.left && chip.right <= row.right;
+          }),
+          'selected area is visible',
+        );
+        const [area, tag] = [param(tab, 'area'), param(tab, 'coffee')];
+        const count = actual.filter(
+          (c) => c.city === 'seoul' && '서울/' + c.area === area && c.capabilities.includes(tag),
+        ).length;
+        assert(count > 0);
+        assert.match(await tab.locator('#result-count').innerText(), new RegExp(' ' + count + '곳$'));
+        await tab.locator('#area-row [data-key="서울/서촌"]').click();
+        assert((await rows(tab).count()) > 0);
+      },
+      async 'memo is saved on close and switch'(tab) {
+        await tab.goto(base);
+        await rows(tab).nth(0).click();
+        await tab.fill('#d-memo', '첫 메모');
+        await rows(tab).nth(1).click();
+        assert.equal(await tab.inputValue('#d-memo'), '');
+        await tab.fill('#d-memo', '둘째 메모');
+        await tab.keyboard.press('Escape');
+        await settle(tab);
+        assert.match(await focused(tab), /./);
+        assert.notEqual(await focused(tab), 'BODY');
+        await tab.reload();
+        assert.match(await rows(tab).nth(0).innerText(), /첫 메모/);
+        assert.match(await rows(tab).nth(1).innerText(), /둘째 메모/);
+        await tab.evaluate(() => {
+          window.realSet = Storage.prototype.setItem;
+          Storage.prototype.setItem = () => {
+            throw new Error('full');
+          };
+        });
+        await rows(tab).nth(2).click();
+        await tab.fill('#d-memo', '실패한 메모');
+        await tab.click('#d-close');
+        await tab.waitForSelector('.memo-alert:not([hidden])');
+        await rows(tab).nth(2).click();
+        assert.equal(await tab.inputValue('#d-memo'), '실패한 메모');
+        await tab.evaluate(() => (Storage.prototype.setItem = window.realSet));
+        await tab.click('#d-close');
+        await settle(tab);
+        assert.match(await rows(tab).nth(2).innerText(), /실패한 메모/);
+      },
+      async 'district names match whole words'(tab) {
+        await tab.goto(base + '/?city=' + encodeURIComponent('부산'));
+        await tab.fill('#search', '서구');
+        assert.equal(await rows(tab).count(), 0);
+        assert.match(await tab.locator('#empty').innerText(), /부산 서구에는 아직 등록된 카페가 없어요/);
+        await tab.fill('#search', '강서구');
+        assert.equal(await rows(tab).count(), actual.filter((c) => / 강서구 /.test(c.address)).length);
+        await tab.click('#search-clear');
+        const chip = tab.locator('#area-row [data-key="부산/서구"]');
+        assert.match(await chip.innerText(), /서구\s*0/);
+        await chip.click();
+        assert.match(await tab.locator('#empty').innerText(), /부산 서구에는/);
+        await tab.reload();
+        await tab.waitForSelector('#empty:not([hidden])');
+        assert.equal(await chip.getAttribute('aria-pressed'), 'true');
+      },
+    };
+    const touch = ['back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
+    const failed = [];
+    await Promise.all(
+      Object.entries(checks).map(async ([name, check]) => {
+        const context = await browser.newContext({
+          serviceWorkers: 'block',
+          ...(touch.includes(name)
+            ? { viewport: { width: 375, height: 780 }, hasTouch: true, isMobile: true }
+            : { viewport: { width: 1280, height: 860 } }),
+        });
+        await context.route('**/*', (r) => {
+          const url = r.request().url();
+          if (url.endsWith('/api/cafes')) return r.fulfill({ json: { cafes: actual } });
+          return url.startsWith(base) ? r.continue() : r.fulfill({ status: 204 });
+        });
+        const tab = await context.newPage();
+        tab.setDefaultTimeout(6000);
+        tab.on('pageerror', (e) => errors.push(name + ': ' + e.message));
+        try {
+          await check(tab);
+          console.log('PASS', name);
+        } catch (error) {
+          failed.push(name);
+          console.error('FAIL', name, error.message);
+        }
+        await context.close();
+      }),
+    );
+    assert.deepEqual(failed, []);
+    assert.deepEqual(errors, []);
   }
   console.log(
     'PASS mobile, desktop, local records, multi-city, dynamic areas, URL and map links; accounts ' +
