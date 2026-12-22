@@ -2553,7 +2553,7 @@ async function assertExpectedResponse(response, label, expectedTypes) {
 }
 
 async function loadSupabaseCafes() {
-  const response = await fetch('/api/cafes', { cache: 'no-cache', signal: AbortSignal.timeout(12000) });
+  const response = await fetch('/api/cafes' + (hasAdminSurface ? '?links=full' : ''), { cache: 'no-cache', signal: AbortSignal.timeout(12000) });
   await assertExpectedResponse(response, 'Cafe API', ['application/json']);
 
   const payload = await response.json().catch(() => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { cafeMapLinks, placeUrl } from '../src/place-links.js';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.test';
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'test';
@@ -90,7 +91,34 @@ rows[0].name += ' 변경';
 assert.notEqual((await call(getCafes, '/api/cafes')).response.headers.get('etag'), etag);
 rows[0].name = originalName;
 // 화면은 저장한 목록을 서버에 확인하고 쓴다. no-store 면 304 를 받지 못하고, 기본값이면 확인을 건너뛸 수 있다.
-assert.match(await readFile('src/main.js', 'utf8'), /fetch\('\/api\/cafes', \{ cache: 'no-cache'/);
+assert.match(await readFile('src/main.js', 'utf8'), /fetch\('\/api\/cafes' \+ \(hasAdminSurface \? '\?links=full' : ''\), \{ cache: 'no-cache'/);
+
+// 검색 주소는 사용자 응답에서만 빠지고, 버튼이 여는 주소는 저장된 값을 모두 보낼 때와 같아야 한다.
+for (const row of rows) {
+  const search = encodeURIComponent('옛 검색어 ' + row.name);
+  row.naver_map_url ||= 'https://map.naver.com/p/search/' + search;
+  row.kakao_map_url ||= 'https://map.kakao.com/link/search/' + search;
+  row.google_map_url ||= 'https://www.google.com/maps/search/?api=1&query=' + search;
+}
+const slim = (await call(getCafes, '/api/cafes')).body.cafes;
+const full = await call(getCafes, '/api/cafes?links=full');
+assertCached(full.response);
+let placeLinks = 0;
+full.body.cafes.forEach((cafe, index) => {
+  const row = rows[index];
+  assert.deepEqual(cafe.links, { naver: row.naver_map_url, kakao: row.kakao_map_url, google: row.google_map_url });
+  assert.deepEqual({ ...slim[index], links: null }, { ...cafe, links: null });
+  assert.deepEqual(cafeMapLinks(slim[index]), cafeMapLinks(cafe));
+  for (const [provider, url] of Object.entries(slim[index].links)) {
+    if (url === '#') continue;
+    assert(placeUrl(provider, url), url);
+    placeLinks++;
+  }
+});
+assert.equal(
+  placeLinks,
+  2 * catalog.flatMap((cafe) => Object.entries(cafe.links)).filter(([provider, url]) => placeUrl(provider, url)).length,
+);
 
 // 첫 쪽은 성공하고 다음 쪽이 실패해도 일부만 담긴 목록을 내보내지 않는다.
 const pages = reply;

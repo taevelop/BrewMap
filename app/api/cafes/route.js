@@ -1,3 +1,4 @@
+import { placeUrl } from '../../../src/place-links.js';
 import { publicJson } from '../public-cache.js';
 
 export const dynamic = 'force-dynamic';
@@ -49,7 +50,13 @@ function primaryCapability(rows) {
   }, null);
 }
 
-function mapCafe(row) {
+// 화면은 매장 링크만 그대로 쓰고 검색 주소는 상호와 주소로 새로 만든다. 쓰지 않는 검색 주소는 보내지 않는다.
+// 관리자 화면은 저장된 값을 그대로 보여 줘야 하므로 ?links=full 로 전부 받는다.
+function mapLink(provider, url, full) {
+  return url && (full || placeUrl(provider, url)) ? url : '#';
+}
+
+function mapCafe(row, fullLinks) {
   const capabilityRows = row.cafe_capabilities || [];
   const primary = primaryCapability(capabilityRows);
 
@@ -67,18 +74,19 @@ function mapCafe(row) {
     source: primary?.verification_source || 'admin_verified',
     status: row.status,
     links: {
-      naver: row.naver_map_url || '#',
-      kakao: row.kakao_map_url || '#',
-      google: row.google_map_url || '#',
+      naver: mapLink('naver', row.naver_map_url, fullLinks),
+      kakao: mapLink('kakao', row.kakao_map_url, fullLinks),
+      google: mapLink('google', row.google_map_url, fullLinks),
     },
   };
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const fullLinks = new URL(request.url).searchParams.get('links') === 'full';
     // 메뉴 특성은 공개 카페에 딸린 것만 같은 요청으로 읽는다.
     const cafeRows = await readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status,cafe_capabilities(capability_id,confidence,verification_source,verified_at)&status=eq.active&order=city.asc,area.asc,name.asc,id.asc&cafe_capabilities.order=capability_id.asc');
-    const cafes = cafeRows.map(mapCafe);
+    const cafes = cafeRows.map((row) => mapCafe(row, fullLinks));
 
     const payload = { source: 'supabase', cafes };
     // 빈 목록은 정상 상태가 아니므로 남겨 두지 않는다.
