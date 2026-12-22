@@ -716,6 +716,39 @@ try {
           assert.deepEqual(low, [], colorScheme);
         }
       },
+      async 'group marks show partial records'(tab) {
+        const cafes = actual.filter((c) => c.city === 'seoul' && c.area === '이촌');
+        const ichon = cafes.map((c) => c.id);
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        const look = async (rows) => {
+          await tab.goto(base);
+          await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(r)), rows);
+          await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+          const group = tab.locator('.dist-cluster').filter({ hasText: new RegExp('^' + ichon.length + '$') });
+          await group.waitFor();
+          return group.evaluate((g) => [
+            g.querySelector('.dist-cluster-bg').getAttribute('class').split(' ')[1] || '',
+            [...g.querySelectorAll('.dist-cluster-mark')].map((e) => e.getAttribute('class').split(' ')[1]).join(),
+            g.getAttribute('aria-label'),
+          ]);
+        };
+        const n = ichon.length;
+        const visit = { visit: '2026-12-01' };
+        const all = (row) => ichon.map((id) => [id, row]);
+        assert.deepEqual(await look([]), ['', '', '카페 ' + n + '곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], visit]]), ['', 'has-visit', '카페 ' + n + '곳, 방문 1곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], visit], [ichon[1], { saved: true }]]), [
+          '',
+          'has-visit,has-saved',
+          '카페 ' + n + '곳, 방문 1곳, 저장 1곳, 확대',
+        ]);
+        assert.deepEqual(await look(all(visit)), ['has-visit', '', '카페 ' + n + '곳, 방문 ' + n + '곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], { saved: true, ...visit }], ...all({ saved: true }).slice(1)]), [
+          'has-saved',
+          'has-visit',
+          '카페 ' + n + '곳, 방문 1곳, 저장 ' + n + '곳, 확대',
+        ]);
+      },
       async 'total failure shows only retry'(tab) {
         await tab.route(/\/(api\/cafes|data\/.*)$/, (r) => r.fulfill({ status: 503, json: {} }));
         await tab.goto(base);
