@@ -1,8 +1,8 @@
 import {
   adminUnauthorizedResponse,
   isAdminRequestAuthorized,
-  supabaseRest,
-} from '../../content/content-store';
+  supabaseAdminRest,
+} from '../admin-request.js';
 
 export const dynamic = 'force-dynamic';
 const respond = (body, status = 200) =>
@@ -11,9 +11,8 @@ const respond = (body, status = 200) =>
 export async function GET(request) {
   if (!isAdminRequestAuthorized(request)) return adminUnauthorizedResponse();
   try {
-    const rows = await supabaseRest(
+    const rows = await supabaseAdminRest(
       'reports?select=id,cafe_id,report_type,payload,status,created_at&status=eq.pending&order=created_at.asc&limit=100',
-      { admin: true },
     );
     return respond({ rows });
   } catch {
@@ -29,9 +28,8 @@ export async function PATCH(request) {
   if (!/^[a-f0-9-]{36}$/i.test(id) || !['approved', 'rejected'].includes(status))
     return respond({ error: 'invalid_report' }, 400);
   try {
-    const rows = await supabaseRest('reports?id=eq.' + id + '&status=eq.pending&select=id', {
+    const rows = await supabaseAdminRest('reports?id=eq.' + id + '&status=eq.pending&select=id', {
       method: 'PATCH',
-      admin: true,
       body: { status, reviewed_at: new Date().toISOString() },
       prefer: 'return=representation',
     });

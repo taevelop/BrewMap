@@ -25,17 +25,6 @@ select jsonb_build_object(
     'reports', (select count(*)::int from public.reports),
     'admin_logs', (select count(*)::int from public.admin_logs)
   ),
-  'required_table_presence', (
-    select jsonb_object_agg(required.name, tables.table_name is not null)
-    from (values
-      ('site_pages'),
-      ('content_blocks'),
-      ('content_revisions')
-    ) required(name)
-    left join information_schema.tables tables
-      on tables.table_schema = 'public'
-      and tables.table_name = required.name
-  ),
   'seed_probe', (
     select jsonb_object_agg(probe.name, exists (
       select 1

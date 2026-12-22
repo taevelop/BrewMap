@@ -658,6 +658,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       (next || mapExpandBtn).focus({ preventScroll: true });
     });
   }
+  function cafeMapLabel(c) {
+    return c.name + (visits.has(c.id) ? ', 방문' : '') + (saved.has(c.id) ? ', 저장' : '') + ', 미리보기';
+  }
   function setMapButton(node, on) {
     node.setAttribute('tabindex', on ? '0' : '-1');
     node.setAttribute('aria-hidden', String(!on));
@@ -695,14 +698,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
           : Math.hypot(group.sx / group.n - xy[0], group.sy / group.n - xy[1]) < gap,
       );
       if (!g) {
-        g = { city: c.city, sx: 0, sy: 0, n: 0, hasVisit: false, hasSaved: false, firstId: c.id };
+        g = { city: c.city, sx: 0, sy: 0, n: 0, visited: 0, saved: 0, firstId: c.id };
         groups.push(g);
       }
       g.sx += xy[0];
       g.sy += xy[1];
       g.n += 1;
-      if (visits.has(c.id)) g.hasVisit = true;
-      if (saved.has(c.id)) g.hasSaved = true;
+      if (visits.has(c.id)) g.visited += 1;
+      if (saved.has(c.id)) g.saved += 1;
     }
     // The centroid moves as cafes join a group. Merge any remaining overlaps.
     if (!national) {
@@ -714,8 +717,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
           a.sx += b.sx;
           a.sy += b.sy;
           a.n += b.n;
-          a.hasVisit ||= b.hasVisit;
-          a.hasSaved ||= b.hasSaved;
+          a.visited += b.visited;
+          a.saved += b.saved;
           groups.splice(j, 1);
           j = i;
         }
@@ -772,7 +775,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       bg.setAttribute('r', r);
       bg.setAttribute(
         'class',
-        'dist-cluster-bg' + (g.hasVisit ? ' has-visit' : g.hasSaved ? ' has-saved' : ''),
+        'dist-cluster-bg' + (g.visited === g.n ? ' has-visit' : g.saved === g.n ? ' has-saved' : ''),
       );
       bg.style.strokeWidth = sw;
       var txt = document.createElementNS(NS, 'text');
@@ -793,11 +796,25 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       }
       wrap.appendChild(bg);
       wrap.appendChild(txt);
+      // 숫자 전체의 색은 모든 카페가 해당할 때만 쓴다. 일부만 해당하면 점으로 알린다.
+      const marks = [];
+      if (g.visited && g.visited < g.n) marks.push('has-visit');
+      if (g.saved && g.saved < g.n && g.visited < g.n) marks.push('has-saved');
+      marks.forEach((name, i) => {
+        const mark = document.createElementNS(NS, 'circle');
+        mark.setAttribute('class', 'dist-cluster-mark ' + name);
+        mark.setAttribute('cx', (cx + ((i ? -0.72 : 0.72) * baseR) / zScale).toFixed(5));
+        mark.setAttribute('cy', (cy - (0.72 * baseR) / zScale).toFixed(5));
+        mark.setAttribute('r', (3.4 / zScale).toFixed(5));
+        mark.style.strokeWidth = 1 / zScale;
+        wrap.append(mark);
+      });
+      const counts = (g.visited ? ', 방문 ' + g.visited + '곳' : '') + (g.saved ? ', 저장 ' + g.saved + '곳' : '');
       const label = national
-        ? g.city + ' 카페 ' + g.n + '곳, 지도 보기'
+        ? g.city + ' 카페 ' + g.n + '곳' + counts + ', 지도 보기'
         : g.n === 1
-          ? byId.get(g.firstId).name + ', 미리보기'
-          : '카페 ' + g.n + '곳, 확대';
+          ? cafeMapLabel(byId.get(g.firstId))
+          : '카페 ' + g.n + '곳' + counts + ', 확대';
       setMapButton(wrap, inView(cx, cy));
       makeMapButton(wrap, label, () => {
         if (national) {
@@ -1264,7 +1281,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       dot.setAttribute('cy', xy[1].toFixed(5));
       dot.setAttribute('r', '2.8');
       dot.setAttribute('class', 'dot-on');
-      makeMapButton(dot, c.name + ', 미리보기', () => {
+      makeMapButton(dot, cafeMapLabel(c), () => {
         if (!dot.classList.contains('dot-base')) showMapPreview(c.id);
       });
       dotLayer.appendChild(dot);
@@ -1358,6 +1375,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         else cls = 'dot-on';
       }
       dotEls[i].setAttribute('class', cls);
+      dotEls[i].setAttribute('aria-label', cafeMapLabel(c));
     }
     lastDistItems = items;
     updateClusterVisibility();

@@ -55,6 +55,10 @@
 html {
   -webkit-text-size-adjust: 100%;
 }
+/* 목록이 떠서 스크롤바가 생겨도 화면이 옆으로 밀리지 않게 한다. 스크롤을 막는 큰 지도와 상세 창에서는 뺀다. */
+html:not(:has(.is-expanded, .detail-open)) {
+  scrollbar-gutter: stable;
+}
 body {
   margin: 0;
   background: var(--ground);
@@ -894,10 +898,10 @@ a:focus-visible {
     transform 140ms ease-out,
     fill 140ms ease-out;
 }
-.dist-cluster-bg.has-visit {
+:is(.dist-cluster-bg, .dist-cluster-mark).has-visit {
   fill: #15803d;
 }
-.dist-cluster-bg.has-saved {
+:is(.dist-cluster-bg, .dist-cluster-mark).has-saved {
   fill: #a85a14;
 }
 .dist-cluster-text {
@@ -928,10 +932,10 @@ a:focus-visible {
   .dist-cluster-text {
     fill: #0a0a0a;
   }
-  .dist-cluster-bg.has-visit {
+  :is(.dist-cluster-bg, .dist-cluster-mark).has-visit {
     fill: #22c55e;
   }
-  .dist-cluster-bg.has-saved {
+  :is(.dist-cluster-bg, .dist-cluster-mark).has-saved {
     fill: #e5903d;
   }
 }
@@ -1458,8 +1462,7 @@ a:focus-visible {
 }
 #load-state,
 #sync-status,
-#record-status,
-[data-home-notice] {
+#record-status {
   font-size: 13px;
   color: var(--quiet);
 }
@@ -1886,4 +1889,13 @@ body:has(.is-expanded) {
   background: var(--key);
   color: var(--on-key);
   font-weight: 600;
+}
+.dist-cluster-mark {
+  stroke: #ffffff;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-cluster-mark {
+    stroke: #1e222a;
+  }
 }
