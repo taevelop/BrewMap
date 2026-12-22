@@ -2,6 +2,8 @@
 
 This document tracks the BrewMapKR Supabase setup steps.
 
+> **운영 DB에서 다시 실행하지 않는다.** 아래 SQL은 새 프로젝트를 만들 때 쓴다. 운영 DB에는 이미 카페 데이터가 있고 이후 변경도 적용됐다. 특히 `supabase/seed.sql`을 다시 실행하면 숨긴 카페가 나타나고 카페 정보와 태그가 7월 자료로 돌아간다. 카페 변경 기록은 [2.0 운영 반영 기록](brewmap-2-release.md)에 있다.
+
 ## Project
 
 - Project name: BrewMapKR
@@ -14,7 +16,7 @@ This document tracks the BrewMapKR Supabase setup steps.
 The local project URL and publishable key are stored in `.env.local`.
 This file is ignored by Git. Keep `SUPABASE_SERVICE_ROLE_KEY` out of browser code and do not share it in screenshots or chat.
 
-Vercel environment variables to add later:
+Environment variables (see `.env.example`):
 
 ```text
 NEXT_PUBLIC_SUPABASE_URL
@@ -22,7 +24,11 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 SUPABASE_SERVICE_ROLE_KEY
 BREWMAP_ADMIN_USER
 BREWMAP_ADMIN_PASSWORD
+NEXT_PUBLIC_ENABLE_ACCOUNTS
+NEXT_PUBLIC_ENABLE_APPLE_LOGIN
 ```
+
+`NEXT_PUBLIC_ENABLE_ACCOUNTS` is off unless it is `true`. Login, account sync, and reports stay hidden while it is off.
 
 ## Step 5: Create Tables And RLS
 
@@ -44,7 +50,7 @@ BREWMAP_ADMIN_PASSWORD
 
 ## Admin Role
 
-After creating your first Supabase Auth user, promote that user manually in SQL Editor:
+`/admin` and `/api/admin/*` use Basic Auth (`BREWMAP_ADMIN_USER`, `BREWMAP_ADMIN_PASSWORD`). The `admin` role below is separate and is used by the database policies. After creating your first Supabase Auth user, promote that user manually in SQL Editor:
 
 ```sql
 update public.users
@@ -68,26 +74,20 @@ Then import it in Supabase:
 4. Click `Run`.
 5. Confirm row counts in `Table Editor`:
    - `coffee_capabilities`: 21 rows
-   - `cafes`: 165 rows
-   - `cafe_capabilities`: 434 rows
+   - `cafes`: 167 rows
+   - `cafe_capabilities`: 438 rows
 
-The generated SQL is safe to run again. It upserts capabilities and cafes, then refreshes capability links for the seed cafes.
-
-## Next Step
+The generated SQL upserts capabilities and cafes, resets their status to the seed value, then replaces the capability links of the seed cafes. Run it only on a new project.
 
 ## Step 7: Read Public Cafes From Supabase
 
-The public cafe read path now uses Vercel/Next API route `app/api/cafes/route.js`:
+The public cafe read path uses the Next API route `app/api/cafes/route.js`:
 
 ```text
 Browser -> /api/cafes -> Supabase REST API -> cafes + cafe_capabilities
 ```
 
-`src/main.js` calls `/api/cafes` first and keeps `/data/seed-cafes.csv` as a fallback if Supabase is unavailable.
-
-## Next Step
-
-After `/api/cafes` is verified in Vercel, connect login and saved cafes to Supabase Auth and the `saved_lists` / `saved_cafes` tables.
+`src/main.js` calls `/api/cafes` first. If it fails, the app reads `/data/public-cafes.json`, then `/data/seed-cafes.csv`.
 
 ## Step 8: Apply Content Management Migration
 
@@ -104,4 +104,8 @@ After `/api/cafes` is verified in Vercel, connect login and saved cafes to Supab
    - `content_blocks`
    - `content_revisions`
 8. Confirm RLS is enabled and public reads only return `published` pages with `is_visible=true` blocks.
-9. Promote the intended admin user first, then verify `/api/admin/content/pages` with Basic Auth before saving or publishing content.
+9. Set `SUPABASE_SERVICE_ROLE_KEY`, then verify `/api/admin/content/pages` with Basic Auth before saving or publishing content.
+
+## Step 9: Apply Cafe Notes Migration
+
+`supabase/migrations/20261222000000_cafe_notes.sql` stores visit dates and memos for signed-in users. It has not been applied to the production database. Apply it only after the checks in [2.0 운영 반영 기록](brewmap-2-release.md).

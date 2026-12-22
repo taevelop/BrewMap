@@ -1,5 +1,7 @@
 # Busan Local Cafe Seed Candidates
 
+> **기록용 문서.** 2026년 7월 초기 부산 자료(`data/seed-cafes.csv`)를 만든 근거이다. 현재 운영 목록은 2026-12-22에 교차검증한 131곳이며 `docs/brewmap-2-release.md`에 기록돼 있다.
+
 작성일: 2026-07-10
 
 ## 목적

@@ -5,7 +5,8 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 ## 파일
 
 - 기본 입력 파일: `data/seed-cafes.csv`
-- 공개 화면은 `/api/cafes`(Supabase)를 우선 조회합니다. 이 파일은 시드 데이터 입력 원본이자 API 실패 시 fallback이며, 둘 다 실패하면 코드에 포함된 최소 샘플 데이터로 대체합니다.
+- 공개 화면은 `/api/cafes`(Supabase), `data/public-cafes.json`, 이 파일 순서로 읽습니다. 앞의 목록을 읽지 못했을 때만 다음 목록을 사용하며, 모두 실패하면 오류를 표시합니다.
+- 이 파일은 2026년 7월까지 모은 부산 카페 167곳의 초기 입력 자료입니다. 현재 운영 목록과 다르며, 여기를 고쳐도 운영 DB는 바뀌지 않습니다. 관리자 화면의 CSV 가져오기도 열려 있는 화면에만 반영되고 운영 DB에는 저장되지 않습니다.
 - 구분자: comma(`,`)
 - 인코딩: UTF-8 with BOM
 - 줄바꿈: CRLF 또는 LF 모두 허용
@@ -17,8 +18,8 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 | --- | --- | --- | --- |
 | `id` | Y | `jeonpo-archive` | 카페 식별용 slug. 소문자 영문, 숫자, hyphen 권장 |
 | `name` | Y | `Archive Beans` | 카페명 |
-| `city` | Y | `busan` | 도시 코드. MVP는 `busan`, 이후 `seoul` 확장 |
-| `area` | Y | `jeonpo` | 권역 코드. 예: `jeonpo`, `gwangan`, `haeundae` |
+| `city` | Y | `busan` | 도시 코드. `busan` 또는 `seoul` |
+| `area` | Y | `jeonpo` | 부산은 아래 권역 코드, 서울은 한글 동네 이름. 예: `jeonpo`, `서촌` |
 | `address` | Y | `부산 부산진구 전포대로 209` | 한글 주소 |
 | `latitude` | Y | `35.1549000` | 위도 |
 | `longitude` | Y | `129.0632000` | 경도 |
@@ -26,9 +27,9 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 | `confidence` | Y | `A` | 신뢰도. `A`, `B`, `C`, `D`, `X` |
 | `verification_source` | Y | `admin_verified` | 검증 출처 |
 | `verified_at` | N | `2026-06-01` | 최근 확인일. `YYYY-MM-DD` |
-| `naver_map_url` | N | `#` | 네이버 지도 URL |
-| `kakao_map_url` | N | `#` | 카카오맵 URL |
-| `google_map_url` | N | `#` | Google Maps URL |
+| `naver_map_url` | N | `#` | 네이버 지도 매장 URL. 없으면 앱이 검색 링크를 만듦 |
+| `kakao_map_url` | N | `#` | 카카오맵 매장 URL. 없으면 앱이 검색 링크를 만듦 |
+| `google_map_url` | N | `#` | Google Maps 매장 URL. 없으면 앱이 검색 링크를 만듦 |
 
 ## 허용 값
 
@@ -39,12 +40,13 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 
 ### `area`
 
-현재 부산 seed 권역:
+부산 권역 코드:
 
 - `jeonpo`
 - `gwangan`
 - `haeundae`
 - `jung`
+- `seo` (초기 자료에 카페 없음)
 - `yeongdo`
 - `dongnae`
 - `saha`
@@ -59,7 +61,7 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 
 ### `capabilities`
 
-허용 태그는 `docs/taxonomy.md`의 MVP 필터 태그 15종과 옵션 태그 6종(총 21종)을 따릅니다. 태그 목록, 동의어 매핑, 상호배타 규칙(`kids_zone`/`no_kids_zone` 동시 입력 금지 등)은 taxonomy 문서를 단일 소스로 관리하며 여기에 복제하지 않습니다.
+허용 태그는 `docs/taxonomy.md`의 커피 태그 15종과 옵션 태그 6종(총 21종)을 따릅니다. 태그 목록, 동의어 매핑, 상호배타 규칙(`kids_zone`/`no_kids_zone` 동시 입력 금지 등)은 taxonomy 문서를 단일 소스로 관리하며 여기에 복제하지 않습니다.
 
 ### `verification_source`
 
@@ -83,7 +85,8 @@ npm run data:check
 - 필수 컬럼, 중복 헤더, 알 수 없는 컬럼
 - `id` 중복과 slug 형식
 - 부산 권역 허용값
-- 위도/경도 숫자 형식과 부산 대략 범위
+- 위도/경도 숫자 형식과 부산 카페의 대략 범위
+- 층·호수를 뺀 도로명 주소
 - 허용된 커피 태그, 중복 태그, 평균 태그 수
 - 신뢰도, 검증 출처, 최근 확인일 형식
 - 외부 지도 URL 형식
