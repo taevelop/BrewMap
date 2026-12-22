@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.test';
+process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'test';
+
+const { GET: getCafes } = await import('../app/api/cafes/route.js');
+const { GET: getContent } = await import('../app/api/content/route.js');
+const { FRESH_SECONDS, STALE_SECONDS } = await import('../app/api/public-cache.js');
+
+const catalog = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
+const cafeRow = (cafe) => ({
+  ...cafe,
+  naver_map_url: cafe.links.naver || null,
+  kakao_map_url: cafe.links.kakao || null,
+  google_map_url: null,
+  cafe_capabilities: cafe.capabilities.map((id, index) => ({
+    capability_id: id,
+    confidence: index ? 'C' : 'B',
+    verification_source: 'admin_verified',
+    verified_at: index ? '2026-01-01' : '2026-12-22',
+  })),
+});
+// 한 번에 500행씩 읽으므로 다음 쪽까지 읽는지도 본다.
+const rows = [...catalog, ...catalog.map((cafe) => ({ ...cafe, id: cafe.id + '-2' }))].map(cafeRow);
+
+let requests = [];
+let reply;
+globalThis.fetch = async (url) => {
+  requests.push(new URL(url));
+  return reply(new URL(url));
+};
+console.error = () => {};
+const call = async (handler, path) => {
+  requests = [];
+  const response = await handler(new Request('https://brewmap.test' + path));
+  return { response, body: await response.json() };
+};
+const assertCached = (response) => {
+  assert.equal(response.status, 200);
+  assert.equal(
+    response.headers.get('vercel-cdn-cache-control'),
+    `max-age=${FRESH_SECONDS}, stale-while-revalidate=${STALE_SECONDS}`,
+  );
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+  assert.equal(response.headers.get('set-cookie'), null);
+};
+const assertNotCached = (response) => {
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('vercel-cdn-cache-control'), null);
+  assert.equal(response.headers.get('cdn-cache-control'), null);
+};
+
+assert.equal(FRESH_SECONDS, 300);
+assert.equal(FRESH_SECONDS + STALE_SECONDS, 3600);
+
+reply = (url) => {
+  const offset = Number(url.searchParams.get('offset'));
+  return Response.json(rows.slice(offset, offset + Number(url.searchParams.get('limit'))));
+};
+const cafes = await call(getCafes, '/api/cafes');
+assertCached(cafes.response);
+assert.equal(requests.length, 2);
+assert(requests.every((url) => url.pathname === '/rest/v1/cafes' && url.searchParams.get('status') === 'eq.active'));
+assert.equal(cafes.body.cafes.length, rows.length);
+const first = catalog.find((cafe) => cafe.capabilities.length > 1 && cafe.links.naver);
+assert.deepEqual(cafes.body.cafes.find((cafe) => cafe.id === first.id), {
+  id: first.id,
+  name: first.name,
+  city: first.city,
+  area: first.area,
+  address: first.address,
+  latitude: first.latitude,
+  longitude: first.longitude,
+  capabilities: first.capabilities,
+  confidence: 'B',
+  verifiedAt: '2026-12-22',
+  source: 'admin_verified',
+  status: 'active',
+  links: { naver: first.links.naver, kakao: first.links.kakao || '#', google: '#' },
+});
+
+// 첫 쪽은 성공하고 다음 쪽이 실패해도 일부만 담긴 목록을 내보내지 않는다.
+const pages = reply;
+reply = (url) => (url.searchParams.get('offset') === '0' ? pages(url) : new Response('down', { status: 500 }));
+const partial = await call(getCafes, '/api/cafes');
+assert.equal(partial.response.status, 503);
+assertNotCached(partial.response);
+
+for (const failure of [
+  () => new Response('down', { status: 500 }),
+  () => Response.json({ message: 'not a list' }),
+  () => Promise.reject(new Error('network')),
+]) {
+  reply = failure;
+  const cafesFailed = await call(getCafes, '/api/cafes');
+  assert.equal(cafesFailed.response.status, 503);
+  assertNotCached(cafesFailed.response);
+  const fallback = await call(getContent, '/api/content?slug=home');
+  assert.equal(fallback.body.source, 'fallback');
+  assertNotCached(fallback.response);
+}
+
+reply = () => Response.json([]);
+assertNotCached((await call(getCafes, '/api/cafes')).response);
+const missing = await call(getContent, '/api/content?slug=none');
+assert.equal(missing.response.status, 404);
+assertNotCached(missing.response);
+
+reply = (url) =>
+  Response.json(
+    url.pathname.endsWith('site_pages')
+      ? [{ id: 'p1', slug: 'home', title: 'Home', status: 'published' }]
+      : [{ id: 'b1', page_id: 'p1', block_key: 'hero', block_type: 'hero', position: 1, is_visible: true }],
+  );
+const content = await call(getContent, '/api/content?slug=home');
+assert.equal(content.body.source, 'supabase');
+assert.equal(content.body.page.blocks.length, 1);
+assertCached(content.response);
+
+// 관리자와 저장 목록 응답에는 공유 캐시를 쓰지 않는다.
+for (const path of [
+  'admin/content/pages/route.js',
+  'admin/content/pages/[id]/route.js',
+  'admin/content/pages/[id]/blocks/route.js',
+  'admin/content/pages/[id]/publish/route.js',
+  'admin/reports/route.js',
+  'admin/session/route.js',
+  'saved-cafes/route.js',
+]) {
+  assert.doesNotMatch(await readFile('app/api/' + path, 'utf8'), /public-cache|s-maxage|cdn-cache-control/i, path);
+}
+
+console.log('PASS public API cache headers, uncached errors and fallback, cafe response shape');

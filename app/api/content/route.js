@@ -2,7 +2,8 @@ import {
   contentErrorResponse,
   fallbackContentPage,
   readPublicContentPage,
-} from './content-store';
+} from './content-store.js';
+import { publicCacheHeaders } from '../public-cache.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export async function GET(request) {
     const page = await readPublicContentPage(slug);
     return Response.json(
       { source: 'supabase', page },
-      { headers: { 'cache-control': 'no-store' } },
+      { headers: publicCacheHeaders },
     );
   } catch (error) {
     const fallback = fallbackContentPage(slug);
