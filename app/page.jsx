@@ -25,7 +25,6 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 </div>
 </div>
 <p style="margin:2px 0 10px;font-size:13px;color:var(--quiet);letter-spacing:-0.01em">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
-<aside data-home-notice hidden><strong data-home-notice-title></strong><p data-home-notice-body></p></aside>
 <p id="load-state" role="status">카페를 불러오는 중입니다.</p>
 <div class="search-line">
 <div class="search-field" id="search-field">

@@ -5,7 +5,6 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.test';
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'test';
 
 const { GET: getCafes } = await import('../app/api/cafes/route.js');
-const { GET: getContent } = await import('../app/api/content/route.js');
 const { FRESH_SECONDS, STALE_SECONDS } = await import('../app/api/public-cache.js');
 
 const catalog = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
@@ -49,6 +48,7 @@ const assertNotCached = (response) => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('vercel-cdn-cache-control'), null);
   assert.equal(response.headers.get('cdn-cache-control'), null);
+  assert.equal(response.headers.get('etag'), null);
 };
 
 assert.equal(FRESH_SECONDS, 300);
@@ -81,6 +81,17 @@ assert.deepEqual(cafes.body.cafes.find((cafe) => cafe.id === first.id), {
   links: { naver: first.links.naver, kakao: first.links.kakao || '#', google: '#' },
 });
 
+// 내용이 같으면 ETag 가 같고, 한 곳만 바뀌어도 달라져야 304 로 옛 목록이 남지 않는다.
+const etag = cafes.response.headers.get('etag');
+assert.match(etag, /^W\/"[\w-]{43}"$/);
+assert.equal((await call(getCafes, '/api/cafes')).response.headers.get('etag'), etag);
+const originalName = rows[0].name;
+rows[0].name += ' 변경';
+assert.notEqual((await call(getCafes, '/api/cafes')).response.headers.get('etag'), etag);
+rows[0].name = originalName;
+// 화면은 저장한 목록을 서버에 확인하고 쓴다. no-store 면 304 를 받지 못하고, 기본값이면 확인을 건너뛸 수 있다.
+assert.match(await readFile('src/main.js', 'utf8'), /fetch\('\/api\/cafes', \{ cache: 'no-cache'/);
+
 // 첫 쪽은 성공하고 다음 쪽이 실패해도 일부만 담긴 목록을 내보내지 않는다.
 const pages = reply;
 reply = (url) => (url.searchParams.get('offset') === '0' ? pages(url) : new Response('down', { status: 500 }));
@@ -97,34 +108,13 @@ for (const failure of [
   const cafesFailed = await call(getCafes, '/api/cafes');
   assert.equal(cafesFailed.response.status, 503);
   assertNotCached(cafesFailed.response);
-  const fallback = await call(getContent, '/api/content?slug=home');
-  assert.equal(fallback.body.source, 'fallback');
-  assertNotCached(fallback.response);
 }
 
 reply = () => Response.json([]);
 assertNotCached((await call(getCafes, '/api/cafes')).response);
-const missing = await call(getContent, '/api/content?slug=none');
-assert.equal(missing.response.status, 404);
-assertNotCached(missing.response);
-
-reply = (url) =>
-  Response.json(
-    url.pathname.endsWith('site_pages')
-      ? [{ id: 'p1', slug: 'home', title: 'Home', status: 'published' }]
-      : [{ id: 'b1', page_id: 'p1', block_key: 'hero', block_type: 'hero', position: 1, is_visible: true }],
-  );
-const content = await call(getContent, '/api/content?slug=home');
-assert.equal(content.body.source, 'supabase');
-assert.equal(content.body.page.blocks.length, 1);
-assertCached(content.response);
 
 // 관리자와 저장 목록 응답에는 공유 캐시를 쓰지 않는다.
 for (const path of [
-  'admin/content/pages/route.js',
-  'admin/content/pages/[id]/route.js',
-  'admin/content/pages/[id]/blocks/route.js',
-  'admin/content/pages/[id]/publish/route.js',
   'admin/reports/route.js',
   'admin/session/route.js',
   'saved-cafes/route.js',
@@ -132,4 +122,44 @@ for (const path of [
   assert.doesNotMatch(await readFile('app/api/' + path, 'utf8'), /public-cache|s-maxage|cdn-cache-control/i, path);
 }
 
-console.log('PASS public API cache headers, uncached errors and fallback, cafe response shape');
+// 제보 검토는 관리자 인증을 거쳐 서버 키로만 읽고 바꾼다.
+{
+  process.env.BREWMAP_ADMIN_USER = 'admin';
+  process.env.BREWMAP_ADMIN_PASSWORD = 'pass';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service';
+  const { GET, PATCH } = await import('../app/api/admin/reports/route.js');
+  const id = '00000000-0000-4000-8000-000000000001';
+  let sent = [];
+  let result = [{ id }];
+  globalThis.fetch = async (url, options) => {
+    sent.push({ url: new URL(url), ...options });
+    return Response.json(result);
+  };
+  const ask = async (handler, { password = 'pass', body } = {}) => {
+    sent = [];
+    const response = await handler(
+      new Request('https://brewmap.test/api/admin/reports', {
+        method: body ? 'PATCH' : 'GET',
+        headers: { authorization: 'Basic ' + btoa('admin:' + password), 'content-type': 'application/json' },
+        body: body && JSON.stringify(body),
+      }),
+    );
+    assertNotCached(response);
+    return response;
+  };
+  assert.equal((await ask(GET, { password: 'wrong' })).status, 401);
+  assert.equal((await ask(PATCH, { password: 'wrong', body: { id, status: 'approved' } })).status, 401);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await (await ask(GET)).json(), { rows: result });
+  assert.equal(sent[0].headers.apikey, 'service');
+  for (const status of ['approved', 'rejected']) {
+    assert.equal((await ask(PATCH, { body: { id, status } })).status, 200);
+    assert.equal(sent[0].method, 'PATCH');
+    assert.equal(sent[0].url.searchParams.get('status'), 'eq.pending');
+    assert.equal(JSON.parse(sent[0].body).status, status);
+  }
+  result = [];
+  assert.equal((await ask(PATCH, { body: { id, status: 'approved' } })).status, 409);
+}
+
+console.log('PASS public API cache headers, uncached errors, cafe response shape, admin report review');
