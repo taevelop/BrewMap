@@ -21,6 +21,7 @@ npm run dev
 npm run lint
 npm run data:check
 npm run test:records
+npm run test:region
 npm run build
 npm run test:explore
 npm run test:seo
