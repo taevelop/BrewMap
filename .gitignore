@@ -8,3 +8,5 @@ artifacts/*.log
 !.env.example
 .DS_Store
 /artifacts/db-snapshots/
+/artifacts/busan-cafe-inventory-*
+/docs/release-g1-operational-db.md

@@ -4,7 +4,7 @@ const seedPath = 'data/seed-cafes.csv';
 const requiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'longitude', 'capabilities', 'confidence', 'verification_source'];
 const optionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const expectedColumns = [...requiredColumns, ...optionalColumns];
-const busanAreas = ['jeonpo', 'gwangan', 'haeundae', 'jung', 'yeongdo', 'dongnae', 'saha', 'gangseo', 'yeonje', 'geumjeong', 'buk', 'dong', 'nam', 'gijang', 'sasang'];
+const busanAreas = ['jeonpo', 'gwangan', 'haeundae', 'jung', 'seo', 'yeongdo', 'dongnae', 'saha', 'gangseo', 'yeonje', 'geumjeong', 'buk', 'dong', 'nam', 'gijang', 'sasang'];
 const coffeeCapabilities = [
   'filter_coffee',
   'cold_brew',

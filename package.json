@@ -16,7 +16,8 @@
     "test:records": "node scripts/check-records.mjs",
     "test:explore": "node scripts/check-explore.mjs",
     "lint": "node scripts/validate.mjs",
-    "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs"
+    "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs",
+    "supabase:confirmed:sql": "node scripts/generate-confirmed-cafe-upsert.mjs"
   },
   "dependencies": {
     "next": "^16.2.9",
