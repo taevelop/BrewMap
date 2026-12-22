@@ -2821,7 +2821,6 @@ async function startExplore(root, modules) {
   const items = activeCafes()
     .filter((c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude))
     .map((c) => {
-      const links = cafeMapLinks(c);
       const code = c.area;
       const areaName =
         c.city === '서울'
@@ -2829,7 +2828,10 @@ async function startExplore(root, modules) {
           : c.area;
       return {
         ...c,
-        links,
+        // 카페가 많으면 주소를 만드는 시간이 길어 상세 창에서 읽을 때 만든다.
+        get links() {
+          return cafeMapLinks(c);
+        },
         areaName,
         area: c.city + '/' + areaName,
         lat: c.latitude,
