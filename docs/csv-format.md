@@ -61,7 +61,7 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 
 ### `capabilities`
 
-허용 태그는 `docs/taxonomy.md`의 커피 태그 15종과 옵션 태그 6종(총 21종)을 따릅니다. 태그 목록, 동의어 매핑, 상호배타 규칙(`kids_zone`/`no_kids_zone` 동시 입력 금지 등)은 taxonomy 문서를 단일 소스로 관리하며 여기에 복제하지 않습니다.
+허용 태그는 `docs/taxonomy.md`의 MVP 필터 태그 15종과 옵션 태그 6종(총 21종)을 따릅니다. 태그 목록, 동의어 매핑, 상호배타 규칙(`kids_zone`/`no_kids_zone` 동시 입력 금지 등)은 taxonomy 문서를 단일 소스로 관리하며 여기에 복제하지 않습니다.
 
 ### `verification_source`
 

@@ -1,8 +1,8 @@
 # Coffee & Option Taxonomy v1
 
-이 문서는 커피/옵션 태그, 동의어 매핑, 검증 상태, 신뢰도 등급 정의의 **단일 소스(source of truth)**다. 다른 문서(`docs/csv-format.md` 등)와 코드는 이 목록을 복제하지 않고 참조한다. 허용값을 바꿀 때는 이 문서를 먼저 갱신한 뒤 `scripts/check-seed-data.mjs`와 Admin 태그 관리에 반영한다.
+이 문서는 커피/옵션 태그, 동의어 매핑, 검증 상태, 신뢰도 등급 정의의 **단일 소스(source of truth)**다. 다른 문서(`docs/csv-format.md` 등)와 코드는 이 목록을 복제하지 않고 참조한다. 허용값을 바꿀 때는 이 문서를 먼저 갱신한 뒤 `scripts/check-seed-data.mjs`와 Admin 태그 관리에 반영한다. `scripts/register-region.mjs`가 아래 제목과 표를 그대로 읽으므로 제목과 표 형식을 바꾸지 않는다.
 
-## 커피 태그
+## MVP 필터
 
 공개 화면은 이 중 `einspanner`, `hand_drip`, `batch_brew`를 뺀 12개를 필터로 보여 줍니다. 핵심 필터 6개는 `filter_coffee`, `decaf`, `cold_brew`, `flat_white`, `single_origin`, `bean_sales`입니다.
 
