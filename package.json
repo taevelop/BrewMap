@@ -13,6 +13,7 @@
     "clean": "node scripts/clean.mjs",
     "data:check": "node scripts/check-seed-data.mjs",
     "data:gaps": "node scripts/data-gap-report.mjs",
+    "test:api": "node scripts/check-api-cache.mjs",
     "test:records": "node scripts/check-records.mjs",
     "test:region": "node scripts/check-region.mjs",
     "test:explore": "node scripts/check-explore.mjs",
