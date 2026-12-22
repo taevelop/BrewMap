@@ -16,9 +16,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function chooseCity(next) {
     city = next;
     CAFES = cafes.filter((c) => city === 'all' || c.city === city);
-    AREAS = [...new Map(CAFES.map((c) => [c.area, c.areaName])).entries()].sort((a, b) =>
-      a[1].localeCompare(b[1], 'ko'),
-    );
+    AREAS = [
+      ...new Map([
+        ...CAFES.map((c) => [c.area, c.areaName]),
+        ...(CAFES.some((c) => c.city === '부산') ? emptyAreas : []),
+      ]).entries(),
+    ].sort((a, b) => a[1].localeCompare(b[1], 'ko'));
     areaRow.replaceChildren();
     areaChips.clear();
     for (const [key, label] of [['all', '전체'], ...AREAS]) {
@@ -39,18 +42,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     document.querySelector('.dist-title').textContent = (city === 'all' ? '전국' : city) + ' 분포';
     const quick = $('quick-chips');
     quick.querySelectorAll('button').forEach((b) => b.remove());
-    const suggestions = ['디카페인', '드립', '원두'];
+    const suggestions = [
+      ['디카페인', 'decaf'],
+      ['드립', 'filter_coffee'],
+      ['원두', 'bean_sales'],
+    ];
     const totals = new Map();
     for (const c of CAFES) totals.set(c.area, (totals.get(c.area) || 0) + 1);
-    const ordered = AREAS.slice().sort((a, b) => totals.get(b[0]) - totals.get(a[0]));
+    const ordered = AREAS.filter(([key]) => totals.has(key)).sort((a, b) => totals.get(b[0]) - totals.get(a[0]));
     ordered.slice(0, 3).forEach(([key, label], i) => {
-      const tag = [...suggestions.slice(i), ...suggestions.slice(0, i)].find((word) =>
-        CAFES.some((c) => c.area === key && passQuery(c, word)),
+      const tag = [...suggestions.slice(i), ...suggestions.slice(0, i)].find(([, code]) =>
+        CAFES.some((c) => c.area === key && c.capabilities.includes(code)),
       );
-      const q = label + (tag ? ' ' + tag : '');
-      const b = el('button', 'chip', q);
-      b.dataset.quickQ = q;
+      const b = el('button', 'chip', label + (tag ? ' ' + tag[0] : ''));
       b.dataset.areaKey = key;
+      b.dataset.tag = tag ? tag[1] : '';
       quick.append(b);
     });
   }
@@ -69,6 +75,29 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     ['specialty_coffee', '스페셜티'],
     ['espresso_machine', '에스프레소'],
   ];
+  var SHORT_LABEL = {
+    haeundae: '해운대',
+    jung: '중구',
+    jeonpo: '전포',
+    gwangan: '광안리',
+    gijang: '기장',
+    gangseo: '강서',
+    geumjeong: '금정',
+    yeonje: '연제',
+    yeongdo: '영도',
+    dong: '동구',
+    dongnae: '동래',
+    saha: '사하',
+    buk: '북구',
+    nam: '남구',
+    sasang: '사상',
+    seo: '서구',
+  };
+  // 부산은 지역이 구 단위라서 카페가 없는 구도 0곳으로 보여 준다.
+  const emptyAreas = busan.districts
+    .map((d) => ['부산/' + SHORT_LABEL[d.area], SHORT_LABEL[d.area]])
+    .filter(([key]) => !cafes.some((c) => c.area === key));
+  const districtNames = new Set([...busan.districts, ...seoul.districts].map((d) => d.name));
   var SOURCE_LABEL = {
     admin_verified: '운영자 확인',
     owner_verified: '사장님 확인',
@@ -171,39 +200,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   };
   const indexes = new Map();
   function passQuery(c, q) {
-    let indexed = indexes.get(c.id);
-    if (indexed)
-      return q
-        .toLowerCase()
-        .trim()
-        .split(/\s+/)
-        .every((w) => indexed.includes(w));
     if (!q) return true;
-    var caps = c.capabilities || [];
-    var tagText = caps
-      .map(function (t) {
-        return (TAG_LABEL[t] || tagLabel(t)) + ' ' + (TAG_SYNONYM[t] || '');
-      })
-      .join(' ');
-    var hay = (
-      c.city +
-      ' ' +
-      c.name +
-      ' ' +
-      c.address +
-      ' ' +
-      (AREA_LABEL[c.area] || c.area) +
-      ' ' +
-      c.area +
-      ' ' +
-      tagText
-    ).toLowerCase();
-    indexes.set(c.id, hay);
-    var words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    for (var i = 0; i < words.length; i++) {
-      if (hay.indexOf(words[i]) === -1) return false;
+    let indexed = indexes.get(c.id);
+    if (!indexed) {
+      const tagText = c.capabilities
+        .map((t) => (TAG_LABEL[t] || tagLabel(t)) + ' ' + (TAG_SYNONYM[t] || ''))
+        .join(' ');
+      indexed = [c.city, c.name, c.address, AREA_LABEL[c.area] || c.area, c.area, tagText].join(' ').toLowerCase();
+      indexes.set(c.id, indexed);
     }
-    return true;
+    // 구 이름은 낱말 전체로 찾는다. 「서구」가 「강서구」와 맞으면 안 된다.
+    return q
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+      .every((w) => (districtNames.has(w) ? indexed.split(/\s+/).includes(w) : indexed.includes(w)));
   }
   function passView(c) {
     if (view.tab === 'saved') return saved.has(c.id);
@@ -303,13 +314,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   }
   function setArea(code) {
     if (city === 'all' && code !== 'all') {
-      const selected = CAFES.find((c) => c.area === code);
-      if (selected) chooseCity(selected.city);
+      chooseCity(code.split('/')[0]);
     }
     hideMapPreview();
     view.area = code;
     fitAreaBounds(code);
     render();
+    // 추천 검색이나 지도로 고른 지역 버튼이 줄 밖에 있으면 보이는 곳까지 옮긴다.
+    const row = areaRow.getBoundingClientRect();
+    const chip = areaChips.get(code).btn.getBoundingClientRect();
+    if (chip.left < row.left || chip.right > row.right) areaRow.scrollLeft += chip.left - row.left - 40;
   }
   function toggleTag(code) {
     if (view.tags.has(code)) view.tags.delete(code);
@@ -434,6 +448,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         msg = '아직 방문 도장을 찍은 카페가 없어요. 다녀온 카페에 첫 도장을 남겨 보세요.';
       else if (plain && view.tab === 'unvisited') msg = '이 지역에서 아직 방문하지 않은 카페가 없어요.';
       else msg = '조건에 맞는 카페가 없어요. 검색어나 필터를 바꿔 보세요.';
+      const none =
+        city !== '서울' && emptyAreas.find(([key, label]) => key === view.area || view.q.split(/\s+/).includes(label));
+      if (none) msg = '부산 ' + none[1] + '에는 아직 등록된 카페가 없어요.';
       var pMsg = document.createElement('div');
       pMsg.textContent = msg;
       emptyEl.appendChild(pMsg);
@@ -846,12 +863,23 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     distSvg.addEventListener(
       'wheel',
       function (e) {
+        // 작은 지도에서는 휠이 페이지를 움직인다. 트랙패드 두 손가락 확대도 ctrlKey 로 들어온다.
+        if (!mapExpanded && !e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         var pt = clientToSvg(e.clientX, e.clientY);
         zoomAt(e.deltaY < 0 ? 1.25 : 0.8, pt[0], pt[1]);
       },
       { passive: false },
     );
+    // 작은 지도는 세로 밀기를 페이지에 넘기므로(touch-action: pan-y) 두 손가락 동작만 지도가 맡는다.
+    for (const type of ['touchstart', 'touchmove'])
+      distSvg.addEventListener(
+        type,
+        (e) => {
+          if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+        },
+        { passive: false },
+      );
     mapZoomInBtn.addEventListener('click', function () {
       zoomAt(1.5, mapCam.x + mapCam.w / 2, mapCam.y + mapCam.h / 2);
     });
@@ -867,7 +895,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     });
     mapZoomResetBtn.addEventListener('click', () => setArea('all'));
     mapExpandBtn.addEventListener('click', function () {
-      setMapExpanded(!mapExpanded);
+      if (mapExpanded) collapseMap();
+      else {
+        setMapExpanded(true);
+        enterOverlay('map');
+      }
     });
     mapLocateBtn.addEventListener('click', function () {
       if (userPos) {
@@ -910,24 +942,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     CAFES.forEach(function (c) {
       counts[c.area] = (counts[c.area] || 0) + 1;
     });
-    var SHORT_LABEL = {
-      haeundae: '해운대',
-      jung: '중구',
-      jeonpo: '전포',
-      gwangan: '광안리',
-      gijang: '기장',
-      gangseo: '강서',
-      geumjeong: '금정',
-      yeonje: '연제',
-      yeongdo: '영도',
-      dong: '동구',
-      dongnae: '동래',
-      saha: '사하',
-      buk: '북구',
-      nam: '남구',
-      sasang: '사상',
-      seo: '서구',
-    };
     var MAJOR_AREAS = new Set([
       'haeundae',
       'jung',
@@ -1028,7 +1042,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
           });
         } else if (!areaChips.has(district)) p.style.pointerEvents = 'none';
         var titleEl = document.createElementNS(NS, 'title');
-        titleEl.textContent = d.name + (nArea ? ' (' + nArea + '곳)' : '');
+        titleEl.textContent = d.name + (nArea || district ? ' (' + nArea + '곳)' : '');
         p.appendChild(titleEl);
         if (areaChips.has(district)) {
           p.addEventListener('click', function () {
@@ -1038,6 +1052,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         }
         mapLayer.appendChild(p);
         distPaths.push(p);
+        if (bestRing && district && !nArea) {
+          const points = bestRing.map(([lng, lat]) => proj(lng, lat));
+          const xs = points.map((p) => p[0]);
+          const ys = points.map((p) => p[1]);
+          areaBounds[district] = {
+            minX: Math.min(...xs),
+            maxX: Math.max(...xs),
+            minY: Math.min(...ys),
+            maxY: Math.max(...ys),
+          };
+        }
         if (bestRing && city !== 'all') {
           var ctr = ringCentroid(bestRing);
           var cxy = proj(ctr[0], ctr[1]);
@@ -1243,8 +1268,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     }
   }
   dpClose.addEventListener('click', hideMapPreview);
-  dpOpen.addEventListener('click', function () {
-    if (previewId) openDetail(previewId);
+  dpOpen.addEventListener('click', function (e) {
+    if (previewId) openDetail(previewId, e.detail === 0);
   });
   function renderDist(items) {
     if (!dotEls.length) return;
@@ -1290,19 +1315,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     locNote.textContent = msg;
     locNote.hidden = !msg;
   }
-  let lastFilter = '';
-  function render() {
-    const filter = JSON.stringify([city, view.tab, view.q, view.area, [...view.tags]]);
-    if (filter !== lastFilter) limit = 40;
-    lastFilter = filter;
-    for (const [key, chip] of cityChips) {
-      chip.btn.classList.toggle('is-on', key === city);
-      chip.btn.setAttribute('aria-pressed', String(key === city));
-      chip.count.textContent = cafes.filter(
-        (c) =>
-          (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, view.q),
-      ).length;
-    }
+  function syncUrl() {
     const url = new URL(location.href);
     for (const [key, value] of Object.entries({
       city: city === 'all' ? '' : city,
@@ -1315,6 +1328,50 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       else url.searchParams.delete(key);
     }
     if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+  // 다시 그리면 누른 버튼이 없어지거나 숨겨진다. 같은 버튼이나 가까운 버튼으로 초점을 돌린다.
+  function focusSpot() {
+    const node = document.activeElement;
+    if (!shellEl.contains(node)) return null;
+    const row = node.closest('[id]');
+    const key = ['id', 'key', 'areaKey'].find((k) => node.dataset[k]);
+    const attr = { id: 'data-id', key: 'data-key', areaKey: 'data-area-key' }[key];
+    return {
+      node,
+      find: () => (key ? row.querySelector('[' + attr + '="' + CSS.escape(node.dataset[key]) + '"]') : null),
+      fallback: node.closest('#map') ? '#map-expand-btn' : row === listEl ? '#tabs .is-on' : '#city-row .is-on',
+    };
+  }
+  const canFocus = (node) => !!node && node.isConnected && node.getClientRects().length > 0;
+  function restoreFocus(spot) {
+    if (!spot || canFocus(spot.node)) return;
+    if (document.activeElement !== document.body && document.activeElement !== spot.node) return;
+    const next = [spot.find(), document.querySelector(spot.fallback), document.querySelector('#tabs .is-on')].find(
+      canFocus,
+    );
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    if (next.classList.contains('chip')) next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  let clickSpot = null;
+  shellEl.addEventListener('click', () => (clickSpot = focusSpot()), true);
+  shellEl.addEventListener('click', () => restoreFocus(clickSpot));
+
+  let lastFilter = '';
+  function render() {
+    const spot = focusSpot();
+    const filter = JSON.stringify([city, view.tab, view.q, view.area, [...view.tags]]);
+    if (filter !== lastFilter) limit = 40;
+    lastFilter = filter;
+    for (const [key, chip] of cityChips) {
+      chip.btn.classList.toggle('is-on', key === city);
+      chip.btn.setAttribute('aria-pressed', String(key === city));
+      chip.count.textContent = cafes.filter(
+        (c) =>
+          (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, view.q),
+      ).length;
+    }
+    syncUrl();
     updateHeader();
     var items = getVisible();
     syncTabs();
@@ -1344,6 +1401,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       .slice(0, 3)
       .map(([k, n]) => k + ' ' + n + '곳')
       .join(' · ');
+    restoreFocus(spot);
   }
   function populateDetail(c) {
     dName.textContent = c.name;
@@ -1389,8 +1447,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         dTags.appendChild(el('span', 'tag-pill', TAG_LABEL[t] || tagLabel(t)));
       });
     }
-    dMemo.value = memos.get(c.id) || '';
-    dMemoStatus.textContent = '';
+    dMemo.value = drafts.get(c.id) ?? memos.get(c.id) ?? '';
+    dMemoStatus.textContent = drafts.has(c.id) ? '아직 저장하지 못한 메모예요. 다시 저장해 주세요.' : '';
+    memoAlert.hidden = true;
 
     syncSaveBtn(c);
     syncVisitBtn(c);
@@ -1412,10 +1471,78 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function isCompact() {
     return window.matchMedia('(max-width: 899.98px)').matches;
   }
-  function openDetail(id) {
+  // 상세 창과 큰 지도는 방문 기록 한 칸을 함께 쓴다. 뒤로 가기는 창만 닫는다.
+  let leaving = false;
+  const overlayState = () => history.state?.brewmapOverlay;
+  const openOverlay = () => (!detailEl.hidden ? activeId : mapExpanded ? 'map' : null);
+  function enterOverlay(value) {
+    if (leaving) return;
+    const state = { ...history.state, brewmapOverlay: value };
+    if (overlayState()) return history.replaceState(state, '', location.href);
+    // 창을 닫을 때 그 사이 움직인 목록 위치가 되돌아가지 않게 한다.
+    history.scrollRestoration = 'manual';
+    history.pushState(state, '', location.href);
+  }
+  function leaveOverlay() {
+    if (leaving || !overlayState()) return;
+    leaving = true;
+    history.back();
+  }
+  function collapseMap() {
+    setMapExpanded(false);
+    leaveOverlay();
+  }
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      const wanted = overlayState();
+      if (!leaving && !wanted && !openOverlay()) return;
+      // 같은 화면 안의 이동이라 Next 라우터가 주소를 되돌리지 않게 한다.
+      event.stopImmediatePropagation();
+      if (leaving) {
+        leaving = false;
+        if (openOverlay()) enterOverlay(openOverlay());
+      } else if (byId.has(wanted)) openDetail(wanted);
+      else {
+        closeDetail();
+        setMapExpanded(wanted === 'map');
+      }
+      if (!overlayState()) history.scrollRestoration = 'auto';
+      syncUrl();
+    },
+    true,
+  );
+
+  const drafts = new Map();
+  const memoAlert = el('p', 'memo-alert');
+  memoAlert.setAttribute('role', 'status');
+  memoAlert.hidden = true;
+  shellEl.after(memoAlert);
+  async function flushMemo() {
+    const id = activeId;
+    const text = dMemo.value;
+    const value = text.trim() || null;
+    if (!id || value === (memos.get(id) || null)) return drafts.delete(id);
+    drafts.set(id, text);
+    try {
+      await records.change(id, 'memo', value);
+      if (drafts.get(id) === text) drafts.delete(id);
+      render();
+      if (activeId === id) dMemoStatus.textContent = value ? '메모를 저장했습니다.' : '메모를 삭제했습니다.';
+    } catch {
+      if (activeId === id) dMemoStatus.textContent = '아직 저장하지 못한 메모예요. 다시 저장해 주세요.';
+      else {
+        memoAlert.textContent =
+          byId.get(id).name + ' 메모를 저장하지 못했습니다. 카페를 다시 열면 입력한 글이 남아 있어요.';
+        memoAlert.hidden = false;
+      }
+    }
+  }
+  function openDetail(id, byKeyboard = false) {
     if (mapExpanded) setMapExpanded(false);
     var c = byId.get(id);
     if (!c) return;
+    if (!detailEl.hidden && activeId !== id) flushMemo();
     var isNew = activeId !== id;
     var wasHidden = detailEl.hidden;
     activeId = id;
@@ -1431,11 +1558,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     $('record-status').textContent = '';
     previewMap(c);
     highlightRows();
-    if (wasHidden && isCompact()) dName.focus({ preventScroll: true });
+    if (byKeyboard || (wasHidden && isCompact())) dName.focus({ preventScroll: true });
+    enterOverlay(id);
   }
   function closeDetail() {
     if (detailEl.hidden) return;
     var prev = activeId;
+    flushMemo();
     detailEl.hidden = true;
     backdropEl.hidden = true;
     shellEl.classList.remove('has-detail');
@@ -1444,20 +1573,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     activeId = null;
     highlightRows();
 
-    if (prev) {
-      var rows = listEl.children;
-      for (var i = 0; i < rows.length; i++) {
-        if (rows[i].dataset.id === prev) {
-          rows[i].focus({ preventScroll: true });
-          break;
-        }
-      }
-    }
+    const row = [...listEl.children].find((node) => node.dataset.id === prev);
+    (row || tabsEl.querySelector('.is-on')).focus({ preventScroll: true });
+    leaveOverlay();
   }
   listEl.addEventListener('click', function (e) {
     var t = e.target;
     while (t && t !== listEl && !(t.classList && t.classList.contains('row'))) t = t.parentNode;
-    if (t && t !== listEl && t.dataset && t.dataset.id) openDetail(t.dataset.id);
+    if (t && t !== listEl && t.dataset && t.dataset.id) openDetail(t.dataset.id, e.detail === 0);
   });
   tabsEl.addEventListener('click', function (e) {
     var t = e.target;
@@ -1482,16 +1605,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   var quickChips = document.getElementById('quick-chips');
   if (quickChips) {
     quickChips.addEventListener('click', function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest('[data-quick-q]') : null;
+      const b = ev.target.closest('[data-area-key]');
       if (!b) return;
-      var q = b.getAttribute('data-quick-q') || '';
-      searchInput.value = q;
-      view.q = q;
-      view.tags.clear();
-      setArea(b.dataset.areaKey || 'all');
+      searchInput.value = view.q = '';
+      searchClear.hidden = true;
+      view.tags = new Set(b.dataset.tag ? [b.dataset.tag] : []);
       view.tab = 'all';
-      searchClear.hidden = false;
-      render();
+      setArea(b.dataset.areaKey);
     });
   }
   resetBtn.addEventListener('click', function () {
@@ -1555,7 +1675,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (!detailEl.hidden) closeDetail();
-      else if (mapExpanded) setMapExpanded(false);
+      else if (mapExpanded) collapseMap();
     }
   });
   async function change(field, value) {
@@ -1563,10 +1683,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     if (!id) return;
     const status = field === 'memo' ? dMemoStatus : $('record-status');
     const controls = [dSave, dVisit, dDate, dMemoSave, dMemo];
+    const focused = document.activeElement;
+    const text = dMemo.value;
+    if (field === 'memo') drafts.set(id, text);
     controls.forEach((b) => (b.disabled = true));
     status.textContent = '저장 중…';
     try {
       await records.change(id, field, value);
+      if (field === 'memo' && drafts.get(id) === text) drafts.delete(id);
       render();
       if (activeId === id) {
         status.textContent =
@@ -1592,6 +1716,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         syncSaveBtn(byId.get(activeId));
         syncVisitBtn(byId.get(activeId));
       }
+      // 저장하는 동안 버튼을 끄면 초점이 사라진다.
+      if (activeId === id && document.activeElement === document.body) focused.focus({ preventScroll: true });
     }
   }
   dSave.onclick = () => change('saved', !saved.has(activeId));
@@ -1625,8 +1751,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   };
   document.querySelectorAll('[data-new-report]').forEach((b) => (b.onclick = () => startReport()));
   $('more').onclick = () => {
+    const next = listEl.children.length;
     limit += 40;
     renderList(getVisible());
+    if ($('more').hidden) listEl.children[next]?.focus({ preventScroll: true });
   };
   view.q = params.get('q') || '';
   view.tab = ['visit', 'saved', 'unvisited'].includes(params.get('tab'))
@@ -1646,4 +1774,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   searchInput.value = view.q;
   searchClear.hidden = !view.q;
   render();
+  // 상세 창을 연 채 새로고침했으면 다시 연다.
+  if (byId.has(overlayState())) openDetail(overlayState());
+  else if (overlayState() === 'map') setMapExpanded(true);
+  else if (overlayState()) history.replaceState({ ...history.state, brewmapOverlay: null }, '', location.href);
 }
