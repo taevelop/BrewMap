@@ -3513,12 +3513,16 @@ async function accountRest(path, body) {
   if (!body) return response.json();
 }
 
-async function startExplore(root) {
+function loadExploreModules() {
+  const modules = Promise.all([import('./explore.js'), import('./records.js')]);
+  // 카페 목록을 기다리는 동안 실패해도 오류가 남지 않게 한다. 실패 안내는 startExplore 에서 기다릴 때 처리한다.
+  modules.catch(() => {});
+  return modules;
+}
+
+async function startExplore(root, modules) {
   const state = document.getElementById('load-state');
-  const [{ mountExplore }, { createRecords }] = await Promise.all([
-    import('./explore.js'),
-    import('./records.js'),
-  ]);
+  const [{ mountExplore }, { createRecords }] = await modules;
   if (cafeLoadState === 'error') throw new Error('Cafe load failed');
   state.hidden = !cafeLoadErrorMessage;
   state.textContent = cafeLoadErrorMessage ? '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.' : '';
@@ -3568,6 +3572,8 @@ async function startBrewMap() {
   const startedOnStandaloneLoginPage = isStandaloneLoginPage();
   syncSearchStateFromUrl();
   registerServiceWorker();
+  const exploreRoot = document.querySelector('#shell');
+  const exploreModules = exploreRoot && loadExploreModules();
   await loadCafes();
   void loadPublicHomeContent();
   try {
@@ -3612,8 +3618,7 @@ async function startBrewMap() {
   resetCafeForm();
   resetTagForm();
   renderApp();
-  const exploreRoot = document.querySelector('#shell');
-  if (exploreRoot) await startExplore(exploreRoot);
+  if (exploreRoot) await startExplore(exploreRoot, exploreModules);
   await consumePendingAuthAction();
   await verifyAdminSession();
   await loadRemoteReports();
