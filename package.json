@@ -25,13 +25,13 @@
   },
   "dependencies": {
     "@mapbox/vector-tile": "^2.0.5",
-    "next": "^16.2.9",
+    "next": "^16.5.3",
     "pbf": "^4.0.2",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
   "overrides": {
-    "postcss": "8.5.10"
+    "postcss": "^8.5.23"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
