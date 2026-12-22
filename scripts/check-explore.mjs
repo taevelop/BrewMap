@@ -138,16 +138,16 @@ try {
   assert.equal(await links.count(), 3);
   assert.match(await links.first().getAttribute('href'), /place\/1452367571/);
   assert.deepEqual(await links.allInnerTexts(), [
-    '네이버 지도에서 찾기',
-    '카카오맵에서 찾기',
-    'Google 지도에서 찾기',
+    '네이버 지도',
+    '카카오맵',
+    'Google 지도',
   ]);
   assert.deepEqual(await links.evaluateAll((all) => all.map((a) => a.getAttribute('aria-label'))), [
     '네이버 지도에서 찾기: 에어리커피 (새 창)',
     '카카오맵에서 찾기: 에어리커피 (새 창)',
     'Google 지도에서 찾기: 에어리커피 (새 창)',
   ]);
-  for (const width of [320, 360, 375, 480, 899, 900]) {
+  for (const width of [320, 360, 375, 390, 480, 768, 899, 900, 1440]) {
     await page.setViewportSize({ width, height: 812 });
     const clipped = await links.evaluateAll((all) =>
       all.filter((a) => {
@@ -161,6 +161,9 @@ try {
       }).map((a) => a.textContent),
     );
     assert.deepEqual(clipped, [], 'map buttons fit at ' + width);
+    const boxes = await links.evaluateAll((all) => all.map((a) => a.getBoundingClientRect().toJSON()));
+    assert.equal(new Set(boxes.map((b) => b.top)).size, 1, 'map buttons share one row at ' + width);
+    assert(boxes.every((b) => b.height >= 44), 'map buttons are tall enough at ' + width);
     if (width === 360) {
       await page.locator('#d-map-links').scrollIntoViewIfNeeded();
       await page.screenshot({ animations: 'disabled', path: '.next/map-buttons-360.png' });
