@@ -44,8 +44,6 @@ const requiredFiles = [
   'docs/taxonomy.md',
   'docs/csv-format.md',
   'docs/supabase-setup.md',
-  'docs/retro-ux-checklist.md',
-  'docs/retro-ui-ux-checklist.md',
   'db/schema.sql',
   'supabase/migrations/20260625000000_initial_schema.sql',
   'supabase/migrations/20260706000000_content_management.sql',

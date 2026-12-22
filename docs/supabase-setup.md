@@ -58,6 +58,19 @@ set role = 'admin'
 where email = 'YOUR_ADMIN_EMAIL@example.com';
 ```
 
+## 관리자 화면
+
+`/admin`의 메뉴마다 저장되는 곳이 다르다.
+
+| 메뉴 | 저장 |
+| --- | --- |
+| 제보 검토 | 운영 DB. 승인·반려 상태만 바꾸며 카페 정보는 바꾸지 않는다 |
+| 카페 관리, 태그 관리, CSV 가져오기 | 열려 있는 화면에만 반영된다. 새로고침하면 사라진다 |
+| 콘텐츠 관리 | 운영 DB의 `site_pages`, `content_blocks`. 게시할 때 `content_revisions`에 기록을 남긴다 |
+| 변경 기록 | 사용 중인 브라우저 |
+
+공개 API는 게시한 페이지와 표시로 설정한 블록만 보낸다. 2.0 첫 화면은 이 중 공지(`notice`)만 표시하고 히어로와 큐레이션 카드는 표시하지 않는다.
+
 ## Step 6: Import Seed Cafe Data
 
 Generate the SQL seed file from the CSV:
