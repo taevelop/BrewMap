@@ -1008,7 +1008,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
             : city === '서울'
               ? CAFES.filter((c) => c.address.split(' ').includes(d.name)).length
               : counts[district] || 0;
-        var tier = nArea >= 16 ? ' tier-3' : nArea >= 9 ? ' tier-2' : nArea >= 3 ? ' tier-1' : '';
+        // 서울은 카페가 일부 구에 몰려 있어 나머지 구도 부산과 같은 베이지색을 기본으로 쓴다.
+        var tier =
+          nArea >= 16
+            ? ' tier-3'
+            : nArea >= 9 || city === '서울'
+              ? ' tier-2'
+              : nArea >= 3
+                ? ' tier-1'
+                : '';
         var p = document.createElementNS(NS, 'path');
         p.setAttribute('d', parts.join(' '));
         p.setAttribute('class', 'dist-land' + tier);
