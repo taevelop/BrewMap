@@ -98,6 +98,9 @@ try {
   console.log('PASS share image 1200x630');
 
   const retro = readHead((await get('/retro')).text);
+  assert.equal(retro.meta.robots, 'noindex');
+  assert(!lines.some((line) => line.startsWith('Disallow: /retro')));
+  assert(!urls.some((url) => url.pathname === '/retro'));
   sameUrl(retro.canonical[0], `${siteUrl}/retro`);
   sameUrl(retro.meta['og:url'], `${siteUrl}/retro`);
   for (const path of ['/', '/retro']) {
