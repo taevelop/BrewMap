@@ -46,3 +46,8 @@ jobs:
 
       - name: Test the production app in Chrome
         run: npm run test:explore
+
+      - name: Test the account build
+        env:
+          NEXT_PUBLIC_ENABLE_ACCOUNTS: 'true'
+        run: npm run build && npm run test:explore

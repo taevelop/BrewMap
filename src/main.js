@@ -1,3 +1,4 @@
+import { accountsEnabled } from './features.js';
 import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
 
@@ -1527,6 +1528,13 @@ function filteredCafes() {
 async function toggleSaved(cafeId) {
   const cafe = cafeById(cafeId);
 
+  if (!accountsEnabled) {
+    if (!savedCafeIds.delete(cafeId)) savedCafeIds.add(cafeId);
+    persistSavedCafeIds();
+    refreshSavedSurfaces({ keepMapViewport: true, detailCafeId: cafeId });
+    return;
+  }
+
   if (!authenticatedSessionReady()) {
     queueAuthAction(
       { type: 'save', cafeId },
@@ -2028,7 +2036,7 @@ function renderReportOptions() {
 }
 
 function startReport(cafeId = '') {
-  if (!hasReportSurface) return;
+  if (!accountsEnabled || !hasReportSurface) return;
 
   const cafe = cafeById(cafeId);
   if (!authenticatedSessionReady()) {
@@ -3562,7 +3570,11 @@ async function startBrewMap() {
   await loadCafes();
   void loadPublicHomeContent();
   savedCafeIds = readSavedCafeIds();
-  const authBootstrap = bootstrapAuthSession();
+  if (!accountsEnabled && /access_token|error/.test(window.location.hash))
+    window.history.replaceState({}, '', window.location.pathname + window.location.search);
+  const authBootstrap = accountsEnabled
+    ? bootstrapAuthSession()
+    : { session: null, fromCallback: false, error: '' };
   if (authBootstrap.session) {
     setAuthState(authBootstrap.fromCallback ? 'syncing' : 'checking', authBootstrap.fromCallback
       ? '로그인을 확인했습니다. 계정 저장 목록과 동기화하고 있습니다.'

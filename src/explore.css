@@ -1505,6 +1505,9 @@ button:disabled {
 .map-zoom-badge {
   bottom: 22px;
 }
+.map-ctrl {
+  bottom: 28px;
+}
 body:has(.is-expanded) {
   overflow: hidden;
 }
@@ -1755,4 +1758,16 @@ body:has(.is-expanded) {
   .street-main {
     stroke: #846742;
   }
+}
+
+.dist-surroundings {
+  fill: #d3d6d9;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-surroundings {
+    fill: #30353b;
+  }
+}
+[data-level='street'] .dist-surroundings {
+  display: none;
 }

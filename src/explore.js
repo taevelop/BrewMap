@@ -1,4 +1,6 @@
+import { accountsEnabled } from './features.js';
 import { placeUrl } from './place-links.js';
+import surroundings from './surroundings.json';
 import korea from './korea.json';
 import seoul from './seoul.json';
 import busan from './busan.json';
@@ -414,6 +416,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     var emptyReportWrap = document.getElementById('empty-report-wrap');
     if (emptyReportWrap)
       emptyReportWrap.hidden = !(
+        accountsEnabled &&
         items.length === 0 &&
         !(
           !view.q &&
@@ -551,8 +554,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     $('map-back').hidden = city === 'all' && !streetView;
     $('map-back').textContent = '← ' + (streetView && city !== 'all' ? city : '전국');
     $('map-credit').hidden = !streetView;
-    $('geo-credit').hidden = !['all', '서울'].includes(city) || streetView;
-    $('seoul-credit').hidden = city !== '서울';
+    $('geo-credit').hidden = (city !== 'all' && !surroundings[city]) || streetView;
+    $('district-credit').hidden = city === 'all';
     $('map-caption').textContent = streetView
       ? '숫자를 눌러 확대하고 카페 한 곳을 선택하면 정보를 볼 수 있어요.'
       : city === 'all'
@@ -966,6 +969,23 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       filt.appendChild(fe);
       defs.appendChild(filt);
       frag.appendChild(defs);
+      const ringPath = (ring) =>
+        'M' +
+        ring
+          .map(([lng, lat]) => {
+            const [x, y] = proj(lng, lat);
+            return x.toFixed(3) + ',' + y.toFixed(3);
+          })
+          .join(' ') +
+        'Z';
+      if (surroundings[city]) {
+        const land = document.createElementNS(NS, 'path');
+        land.setAttribute('class', 'dist-surroundings');
+        land.setAttribute('aria-hidden', 'true');
+        land.setAttribute('pointer-events', 'none');
+        land.setAttribute('d', surroundings[city].map(ringPath).join(''));
+        frag.append(land);
+      }
       var mapLayer = document.createElementNS(NS, 'g');
       mapLayer.setAttribute('class', 'dist-map-layer');
       mapLayer.setAttribute('filter', 'url(#region-shadow)');
@@ -978,11 +998,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         (d.rings || []).forEach(function (ring) {
           if (!ring || !ring.length) return;
           if (!bestRing || ring.length > bestRing.length) bestRing = ring;
-          var cmds = ring.map(function (pt, idx) {
-            var xy = proj(pt[0], pt[1]);
-            return (idx === 0 ? 'M' : 'L') + xy[0].toFixed(5) + ',' + xy[1].toFixed(5);
-          });
-          parts.push(cmds.join(' ') + ' Z');
+          parts.push(ringPath(ring));
         });
         if (!parts.length) return;
         const district = city === '부산' ? '부산/' + SHORT_LABEL[d.area] : null;
@@ -1354,7 +1370,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     }
     $('record-scope').textContent = records.account
       ? '저장한 카페와 방문 기록, 메모가 계정에 동기화됩니다.'
-      : '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.';
+      : accountsEnabled
+        ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
+        : '이 기기에만 기록됩니다. 브라우저 데이터를 지우면 기록도 사라져요.';
 
     dTags.textContent = '';
     var dt = orderedTags(c);
