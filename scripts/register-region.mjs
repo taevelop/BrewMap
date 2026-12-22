@@ -15,6 +15,8 @@ const CITIES = {
 };
 const CONFIDENCE = new Set(['A', 'B', 'C', 'D', 'X']);
 const SOURCES = new Set(['owner_verified', 'admin_verified', 'user_report', 'menu_photo']);
+// 태그에는 A·B·C 근거만 쓴다. 앞에 있을수록 좋은 등급이다.
+const TAG_GRADES = ['A', 'B', 'C'];
 const PHONE = /(?<!\d)(?:\+82[-\s.]?|0)\d{1,3}[-\s.)]\s?\d{3,4}[-\s.]\d{4}(?!\d)/;
 
 // 같은 계산을 SQL에서도 한다. 한쪽만 고치면 숨긴 카페와의 중복을 놓친다.
@@ -33,22 +35,73 @@ export function parseTaxonomy(markdown) {
       .slice(1)
       .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
   const list = (text) => text.split(',').map((item) => item.trim());
-  const tags = new Set([...cells(section('MVP 필터')), ...cells(section('옵션 태그'))].flatMap((row) => list(row[1])));
+  const coffeeTags = new Set(cells(section('MVP 필터')).flatMap((row) => list(row[1])));
+  const tags = new Set([...coffeeTags, ...cells(section('옵션 태그')).flatMap((row) => list(row[1]))]);
   const aliases = new Map(
     cells(section('동의어 매핑')).flatMap(([words, tag]) => list(words).map((word) => [word.toLowerCase(), tag])),
   );
   if (!tags.size || !aliases.size) throw new Error('docs/taxonomy.md 에서 태그 표를 찾지 못했습니다.');
-  return { tags, aliases };
+  return { tags, coffeeTags, aliases };
 }
 
-// cafes.js를 실행하지 않고 안에 든 JSON만 읽는다. 코드 부분이 아는 모양이 아니면 중단한다.
-export function parseCafesJs(text) {
+// 조사 자료의 필드 이름은 여기서만 읽는다. 이름이 바뀌면 이 함수만 고친다.
+// 후기 문구(quote)와 evidence_summary는 공개될 수 있어 읽지 않는다.
+function readCafe(item, { decision, verifiedAt }) {
+  const array = (value) => (Array.isArray(value) ? value : []);
+  const surveyed = ['tag_evidence', 'sources', 'evidence_summary', 'decision'].some((key) => item[key] !== undefined);
+  return {
+    id: item.id,
+    name: item.name,
+    area: item.area,
+    address: item.address,
+    lat: item.lat,
+    lng: item.lng,
+    tags: array(item.capabilities),
+    confidence: item.confidence,
+    source: item.verification_source,
+    verifiedAt: item.verified_at ?? verifiedAt,
+    // holds·excluded에 있으면 decision 값과 관계없이 등록하지 않는다.
+    decision: decision ?? item.decision ?? 'register',
+    holdReasons: array(item.hold_reasons),
+    surveyed,
+    sources: array(item.sources).map((source) => source?.url),
+    evidence: array(item.tag_evidence).map((entry) => ({
+      tag: entry?.tag,
+      confidence: entry?.confidence,
+      source: entry?.source_type,
+      url: entry?.url,
+      checkedAt: entry?.checked_at,
+    })),
+  };
+}
+
+function readSurvey(data) {
+  const { items, holds = [], excluded = [], verified_at: verifiedAt } = Array.isArray(data) ? { items: data } : data;
+  if (![items, holds, excluded].every(Array.isArray)) throw new Error('조사 자료에서 items 목록을 찾지 못했습니다.');
+  return [
+    ...items.map((item) => readCafe(item, { verifiedAt })),
+    ...holds.map((item) => readCafe(item, { verifiedAt, decision: 'hold' })),
+    ...excluded.map((item) => readCafe(item, { verifiedAt, decision: 'exclude' })),
+  ];
+}
+
+// 조사 JSON, 그 JSON을 담은 cafes.js, 태그를 번호로 줄인 기존 cafes.js를 읽는다.
+// 파일 안의 코드는 실행하지 않는다. 코드 부분이 아는 모양이 아니면 중단한다.
+export function parseCafes(text) {
+  const json = text.match(/^\uFEFF?\s*(?:window\.BREWMAP_CAFES\s*=\s*)?([[{][\s\S]*[\]}])\s*;?\s*$/)?.[1];
+  return json ? readSurvey(JSON.parse(json)) : parseShortCafesJs(text);
+}
+
+function parseShortCafesJs(text) {
   const start = text.indexOf('({"') + 1;
   const end = text.lastIndexOf('}') + 1;
   const code = text.slice(0, start);
   const fields = ['id:x[0]', 'name:x[1]', 'area:d.a[x[2]]', 'address:x[3]', 'lat:x[4]', 'lng:x[5]', 'capabilities:x[6].map('];
   if (!start || !fields.every((field) => code.includes(field)))
-    throw new Error('cafes.js 형식이 예상과 다릅니다. 필드 순서를 확인하고 parseCafesJs를 고치세요.');
+    throw new Error('cafes.js 형식이 예상과 다릅니다. 필드 순서를 확인하고 parseShortCafesJs를 고치세요.');
+  // 줄인 형식의 근거 위치는 정해진 것이 없다. 조용히 빠뜨리지 않고 중단한다.
+  if (/tag_evidence|sources|evidence_summary|decision/.test(code))
+    throw new Error('근거가 있는 자료는 줄이지 않은 JSON이어야 합니다: window.BREWMAP_CAFES = [...];');
   const fallback = (field, index) => {
     const match = code.match(new RegExp(`${field}:(x\\[${index}\\]\\|\\|)?"([^"]+)"`));
     if (!match) throw new Error(`cafes.js 에서 ${field} 값을 찾지 못했습니다.`);
@@ -58,18 +111,20 @@ export function parseCafesJs(text) {
   const source = fallback('verification_source', 8);
   const verifiedAt = fallback('verified_at', 9);
   const data = JSON.parse(text.slice(start, end));
-  return data.r.map((row) => ({
-    id: row[0],
-    name: row[1],
-    area: data.a[row[2]],
-    address: row[3],
-    lat: row[4],
-    lng: row[5],
-    tags: (row[6] ?? []).map((index) => data.t[index] ?? `태그 번호 ${index}`),
-    confidence: confidence(row),
-    source: source(row),
-    verifiedAt: verifiedAt(row),
-  }));
+  return readSurvey(
+    data.r.map((row) => ({
+      id: row[0],
+      name: row[1],
+      area: data.a[row[2]],
+      address: row[3],
+      lat: row[4],
+      lng: row[5],
+      capabilities: (row[6] ?? []).map((index) => data.t[index] ?? `태그 번호 ${index}`),
+      confidence: confidence(row),
+      verification_source: source(row),
+      verified_at: verifiedAt(row),
+    })),
+  );
 }
 
 export function parsePage(html, link) {
@@ -87,7 +142,64 @@ export function parsePage(html, link) {
 const distance = (a, b) =>
   Math.hypot((a.lat - b.lat) * 111_000, (a.lng - b.lng) * 111_000 * Math.cos((a.lat * Math.PI) / 180));
 
-function normalize(raw, { tags, aliases }, areas) {
+const isDate = (value) => {
+  if (!/^\d{4}-\d\d-\d\d$/.test(value ?? '')) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+
+// 저장할 http(s) 주소를 돌려준다. 주소 끝의 #:~:text= 에는 후기 문구가 들어갈 수 있어 뺀다.
+function webUrl(value) {
+  if (typeof value !== 'string' || !URL.canParse(value.trim())) return null;
+  const url = new URL(value.trim());
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || PHONE.test(value)) return null;
+  return url.href.replace(/#?:~:.*$/, '');
+}
+
+const unique = (list) => [...new Map(list.map((item) => [JSON.stringify(item), item])).values()];
+
+// 태그의 대표 근거: 등급이 가장 좋은 것, 같으면 가장 최근에 확인한 것, 그것도 같으면 자료에서 먼저 나온 것.
+const bestEvidence = (list) =>
+  [...list].sort(
+    (a, b) =>
+      TAG_GRADES.indexOf(a.confidence) - TAG_GRADES.indexOf(b.confidence) || b.checkedAt.localeCompare(a.checkedAt),
+  )[0];
+
+// 태그별 근거를 확인해 cafe.evidence(저장할 근거)와 cafe.grades(태그별 대표값)를 채운다.
+function checkEvidence(cafe, raw, toTag) {
+  const problems = [];
+  const sources = raw.sources.map(webUrl);
+  if (sources.includes(null)) problems.push('출처 주소를 저장할 수 없음(http(s) 아님 또는 개인정보 포함)');
+  const entries = raw.evidence.map((entry) => ({ ...entry, tag: toTag(entry.tag), word: entry.tag, url: webUrl(entry.url) }));
+  for (const entry of entries) {
+    const wrong = [
+      !TAG_GRADES.includes(entry.confidence) && `등급 ${entry.confidence}`,
+      !SOURCES.has(entry.source) && `출처 종류 ${entry.source}`,
+      !entry.url && '주소',
+      !isDate(entry.checkedAt) && `확인일 ${entry.checkedAt}`,
+    ].filter(Boolean);
+    if (wrong.length) problems.push(`근거 값이 허용값이 아님(${entry.word}): ${wrong.join(', ')}`);
+    if (entry.tag && !cafe.tags.includes(entry.tag)) problems.push(`태그 목록에 없는 태그의 근거: ${entry.word}`);
+  }
+  const missing = cafe.tags.filter((tag) => !entries.some((entry) => entry.tag === tag));
+  if (missing.length) problems.push(`근거가 없는 태그: ${missing.join(', ')}`);
+  if (problems.length) return problems;
+  const known = entries.filter((entry) => entry.tag);
+  cafe.grades = Object.fromEntries(
+    cafe.tags.map((tag) => {
+      const { confidence, source, checkedAt } = bestEvidence(known.filter((entry) => entry.tag === tag));
+      return [tag, { confidence, source, verified_at: checkedAt }];
+    }),
+  );
+  const line = (date, url) => `${date} 확인 · ${url}`;
+  cafe.evidence = unique([
+    ...sources.map((url) => ({ tag: null, type: cafe.source, content: line(cafe.verifiedAt, url) })),
+    ...known.map((entry) => ({ tag: entry.tag, type: entry.source, content: line(entry.checkedAt, entry.url) })),
+  ]);
+  return problems;
+}
+
+function normalize(raw, { tags, coffeeTags, aliases }, areas) {
   const cafe = { ...raw };
   const problems = [];
   const text = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
@@ -108,18 +220,24 @@ function normalize(raw, { tags, aliases }, areas) {
   // 부산은 기존 영문 지역 코드를, 서울은 한글 동네 이름을 쓴다.
   if (cafe.city !== 'busan') cafe.area = areas.get(raw.area) ?? (/[가-힣]/.test(raw.area) ? raw.area : '');
   if (!cafe.area) problems.push(`지역 이름을 모름(${raw.area})`);
-  if (!CONFIDENCE.has(cafe.confidence) || !SOURCES.has(cafe.source) || !/^\d{4}-\d\d-\d\d$/.test(cafe.verifiedAt))
+  if (!CONFIDENCE.has(cafe.confidence) || !SOURCES.has(cafe.source) || !isDate(cafe.verifiedAt))
     problems.push('등급·검증 출처·확인일이 허용값이 아님');
   if (PHONE.test(`${cafe.name} ${cafe.address}`)) problems.push('상호나 주소에 전화번호가 있음');
-  const mapped = raw.tags.map((tag) => {
+  // 근거가 있는 새 형식은 커피 태그만 받는다.
+  const allowed = raw.surveyed ? coffeeTags : tags;
+  const toTag = (tag) => {
     const word = String(tag).trim();
-    return tags.has(word) ? word : aliases.get(word.toLowerCase());
-  });
-  cafe.unknownTags = raw.tags.filter((_, index) => !mapped[index]);
+    return [word, aliases.get(word.toLowerCase())].find((name) => allowed.has(name));
+  };
+  const mapped = raw.tags.map(toTag);
+  cafe.unknownTags = [...new Set([...raw.tags, ...raw.evidence.map((entry) => entry.tag)].filter((tag) => !toTag(tag)))];
   cafe.tags = [...new Set(mapped.filter(Boolean))];
   if (cafe.tags.includes('kids_zone') && cafe.tags.includes('no_kids_zone'))
     problems.push('kids_zone과 no_kids_zone이 함께 있음');
   if (!cafe.tags.length) problems.push('아는 태그가 없음');
+  if (raw.decision !== 'register') problems.push(`decision 값을 모름(${raw.decision})`);
+  delete cafe.evidence;
+  if (raw.surveyed) problems.push(...checkEvidence(cafe, raw, toTag));
   return { cafe, problems };
 }
 
@@ -136,9 +254,20 @@ function similarity(cafe, other) {
   return reasons.length ? reasons.join(', ') : null;
 }
 
-// 결과: fresh(등록), existing(이미 있음), held(사람이 확인할 때까지 등록하지 않음)
+// 결과: fresh(등록), existing(이미 있음), held(사람이 확인할 때까지 등록하지 않음),
+// surveyHeld·surveyExcluded(조사에서 보류·제외로 판정, --include로도 등록하지 않음)
 export function classify(rows, current, { taxonomy, areas = new Map(), include = [], exclude = [] }) {
-  const result = { total: rows.length, fresh: [], existing: [], held: [], excluded: [], unknownTags: new Map() };
+  const result = {
+    total: rows.length,
+    fresh: [],
+    existing: [],
+    held: [],
+    excluded: [],
+    surveyHeld: rows.filter((row) => row.decision === 'hold'),
+    surveyExcluded: rows.filter((row) => row.decision === 'exclude'),
+    unknownTags: new Map(),
+  };
+  const decided = [...result.surveyHeld, ...result.surveyExcluded];
   const known = current.map((cafe) => ({ ...cafe, lat: cafe.latitude, lng: cafe.longitude }));
   const byId = new Map(known.map((cafe) => [cafe.id, cafe]));
   const ids = new Set(rows.map((row) => row.id));
@@ -146,7 +275,9 @@ export function classify(rows, current, { taxonomy, areas = new Map(), include =
     if (!ids.has(id)) throw new Error(`--include 또는 --exclude 의 ID가 자료에 없습니다: ${id}`);
   const seen = [];
   for (const row of rows) {
+    if (decided.includes(row)) continue;
     const { cafe, problems } = normalize(row, taxonomy, areas);
+    if (decided.some((other) => other.id === cafe.id)) problems.push('조사에서 보류·제외한 목록에도 있음');
     for (const tag of cafe.unknownTags) result.unknownTags.set(tag, [...(result.unknownTags.get(tag) ?? []), cafe.id]);
     if (exclude.includes(cafe.id)) {
       result.excluded.push(cafe);
@@ -187,6 +318,7 @@ export function classify(rows, current, { taxonomy, areas = new Map(), include =
   return result;
 }
 
+const evidenceCount = (cafes) => cafes.reduce((sum, cafe) => sum + (cafe.evidence?.length ?? 0), 0);
 const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const cityList = (cafes) => [...new Set(cafes.map((cafe) => cafe.city))].sort();
 
@@ -208,6 +340,8 @@ export function buildSql(cafes, { name, date }) {
         verified_at: cafe.verifiedAt,
         name_key: nameKey(cafe.name),
         road_key: roadKey(cafe.address),
+        grades: cafe.grades,
+        evidence: cafe.evidence,
       }),
     )
     .join(',\n');
@@ -218,14 +352,15 @@ begin;
 create temp table region_input on commit drop as
 select * from jsonb_to_recordset($brew$[${json}]$brew$::jsonb)
   as x(id text, name text, city text, area text, address text, lat numeric, lng numeric, caps jsonb,
-    confidence text, source text, verified_at date, name_key text, road_key text);
+    confidence text, source text, verified_at date, name_key text, road_key text, grades jsonb, evidence jsonb);
 
 do $$
 declare
   conflicts text;
 begin
   if (select count(distinct id) from region_input) <> ${cafes.length}
-    or (select sum(jsonb_array_length(caps)) from region_input) <> ${tagCount} then
+    or (select sum(jsonb_array_length(caps)) from region_input) <> ${tagCount}
+    or (select coalesce(sum(jsonb_array_length(evidence)), 0) from region_input) <> ${evidenceCount(cafes)} then
     raise exception '입력 자료가 잘렸습니다. 파일 전체를 붙여넣으세요.';
   end if;
   select string_agg(i.id || ' ↔ ' || c.id || ' (' || c.status || ')', ', ' order by i.id) into conflicts
@@ -242,11 +377,16 @@ insert into public.cafes (id, name, city, area, address, latitude, longitude, st
 select id, name, city, area, address, lat, lng, 'active' from region_input;
 
 insert into public.cafe_capabilities (cafe_id, capability_id, confidence, verification_source, verified_at)
-select i.id, t.tag, i.confidence, i.source, i.verified_at
+select i.id, t.tag, coalesce(i.grades->t.tag->>'confidence', i.confidence),
+  coalesce(i.grades->t.tag->>'source', i.source), coalesce((i.grades->t.tag->>'verified_at')::date, i.verified_at)
 from region_input i cross join lateral jsonb_array_elements_text(i.caps) t(tag);
 
 insert into public.evidences (cafe_id, evidence_type, content, created_by)
 select id, source, ${quote(`${date} 브루맵 피클 ${name} 교차검증 완료 · `)} || id, null from region_input;
+
+insert into public.evidences (cafe_id, capability_id, evidence_type, content, created_by)
+select i.id, e.tag, e.type, e.content, null
+from region_input i cross join lateral jsonb_to_recordset(i.evidence) e(tag text, type text, content text);
 commit;
 
 select city, area, count(*)::int as cafes from public.cafes
@@ -300,7 +440,7 @@ export async function verifySql(sql, cafes, current) {
     const expected = {
       cafes: before.cafes + cafes.length,
       tags: before.tags + cafes.reduce((sum, cafe) => sum + cafe.tags.length, 0),
-      evidences: before.evidences + cafes.length,
+      evidences: before.evidences + cafes.length + evidenceCount(cafes),
     };
     if (JSON.stringify(after) !== JSON.stringify(expected))
       throw new Error(`임시 DB의 등록 결과가 다릅니다: ${JSON.stringify({ after, expected })}`);
@@ -359,16 +499,23 @@ async function save(file, text, replace) {
 const describe = (cafe) => `${cafe.name} | ${cafe.address} | ${cafe.id}`;
 
 function printSummary(result, current) {
-  const { total, fresh, existing, held, excluded, unknownTags } = result;
+  const { total, fresh, existing, held, excluded, surveyHeld, surveyExcluded, unknownTags } = result;
   const suspects = held.filter(({ checks }) => checks.some((check) => check.startsWith('중복 의심')));
   const incomplete = held.filter(({ problems }) => problems.some((problem) => /주소|좌표/.test(problem)));
-  console.log(`\n자료 ${total}곳 = 신규 ${fresh.length} + 이미 있음 ${existing.length} + 보류 ${held.length} + 제외 ${excluded.length}`);
+  console.log(`\n자료 ${total}곳 = 신규 ${fresh.length} + 이미 있음 ${existing.length} + 보류 ${held.length} + 제외 ${excluded.length} + 조사 보류 ${surveyHeld.length} + 조사 제외 ${surveyExcluded.length}`);
   console.log(`중복 의심 ${suspects.length}곳, 주소·좌표 문제 ${incomplete.length}곳, 모르는 태그 ${unknownTags.size}종`);
   for (const [tag, ids] of unknownTags) console.log(`  모르는 태그 「${tag}」: ${ids.length}곳 (${ids.join(', ')})`);
   const changed = existing.filter((item) => item.changed.length);
   if (changed.length) console.log('\n이미 있지만 정보가 다른 곳 (SQL에 넣지 않음)');
   for (const item of changed)
     console.log(`  ${item.changed.join('·')} 다름: ${describe(item.cafe)}\n    운영: ${describe(item.match)}`);
+  for (const [title, list] of [['보류', surveyHeld], ['제외', surveyExcluded]]) {
+    if (list.length) console.log(`\n조사에서 ${title}한 곳 (SQL에 넣지 않음)`);
+    for (const cafe of list) {
+      const reasons = cafe.holdReasons.length ? ` - ${cafe.holdReasons.join(', ')}` : '';
+      console.log(`  ${cafe.name ?? '상호 없음'} | ${cafe.address ?? '주소 없음'} | ${cafe.id ?? 'ID 없음'}${reasons}`);
+    }
+  }
   if (held.length) console.log('\n보류한 곳 (SQL에 넣지 않음)');
   for (const { cafe, problems, checks } of held)
     console.log([`  ${describe(cafe)}`, ...[...problems, ...checks].map((line) => `    ${line}`)].join('\n'));
@@ -405,7 +552,7 @@ async function main() {
     },
   });
   if (positionals.length !== 1 || !/^[\p{L}\p{N}·-]+$/u.test(values.name ?? ''))
-    throw new Error('사용법: npm run region:sql -- <피클 링크 또는 cafes.js 경로> --name <지역 이름>');
+    throw new Error('사용법: npm run region:sql -- <피클 링크 또는 cafes.js·조사 JSON 경로> --name <지역 이름>');
   const date = values.date ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw new Error('--date 는 YYYY-MM-DD 로 적으세요.');
   const out = path.resolve(values.out ?? path.join(root, '..', '관리', '자료'));
@@ -422,7 +569,7 @@ async function main() {
     if (!code || !label) throw new Error('--areas 는 yongsan=용산,ichon=이촌 처럼 적으세요.');
     areas.set(code, label);
   }
-  const result = classify(parseCafesJs(text), current, {
+  const result = classify(parseCafes(text), current, {
     taxonomy,
     areas,
     include: list(values.include),
@@ -437,10 +584,12 @@ async function main() {
   }
   const sql = buildSql(result.fresh, { name: values.name, date });
   const check = await verifySql(sql, result.fresh, current);
-  await save(file('cafes.js'), text, values.replace);
+  // 조사 JSON을 직접 읽었을 때도 받은 그대로 남긴다.
+  const source = file(/\.json$/i.test(positionals[0]) ? 'cafes.json' : 'cafes.js');
+  await save(source, text, values.replace);
   await save(file('insert.sql'), sql, values.replace);
-  console.log(`\n임시 DB 검증 통과: 카페 ${check.before.cafes} → ${check.after.cafes}, 태그 ${check.after.tags - check.before.tags}건 추가, 재실행은 중단됨`);
-  console.log(`SQL: ${file('insert.sql')}\n받은 자료: ${file('cafes.js')}\n운영 DB에는 아무것도 적용하지 않았습니다.`);
+  console.log(`\n임시 DB 검증 통과: 카페 ${check.before.cafes} → ${check.after.cafes}, 태그 ${check.after.tags - check.before.tags}건, 근거 ${check.after.evidences - check.before.evidences}건 추가, 재실행은 중단됨`);
+  console.log(`SQL: ${file('insert.sql')}\n받은 자료: ${source}\n운영 DB에는 아무것도 적용하지 않았습니다.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)

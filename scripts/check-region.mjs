@@ -8,7 +8,7 @@ import {
   dbCounts,
   nameKey,
   openTestDb,
-  parseCafesJs,
+  parseCafes,
   parsePage,
   parseTaxonomy,
   roadKey,
@@ -18,6 +18,7 @@ import {
 const taxonomy = parseTaxonomy(await readFile('docs/taxonomy.md', 'utf8'));
 const catalog = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
 assert.equal(taxonomy.tags.size, 21);
+assert.equal(taxonomy.coffeeTags.size, 15);
 assert.equal(taxonomy.aliases.get('더치커피'), 'cold_brew');
 for (const tag of taxonomy.aliases.values()) assert(taxonomy.tags.has(tag), tag);
 
@@ -32,11 +33,11 @@ const current = [
   { id: 'old-one', name: '기존 카페', city: 'seoul', area: '구로', address: '서울 구로구 새말로 10 1층', latitude: 37.5, longitude: 126.88 },
   { id: 'busan-one', name: '새 카페', city: 'busan', area: 'jung', address: '부산 중구 중앙대로 1', latitude: 35.1, longitude: 129.03 },
 ];
-const run = (rows, options) => classify(parseCafesJs(cafesJs(rows)), current, { taxonomy, areas, ...options });
+const run = (rows, options) => classify(parseCafes(cafesJs(rows)), current, { taxonomy, areas, ...options });
 const ids = (list) => list.map((item) => (item.cafe ?? item).id);
 
 {
-  const [cafe] = parseCafesJs(
+  const [cafe] = parseCafes(
     cafesJs(
       [[...row('a', '가', '서울 구로구 새말로 1', 37.5, 126.8), 'C']],
       code('confidence:x[7]||"B",verification_source:x[8]||"admin_verified",verified_at:x[9]||"2026-12-22"'),
@@ -44,8 +45,8 @@ const ids = (list) => list.map((item) => (item.cafe ?? item).id);
   );
   assert.deepEqual([cafe.confidence, cafe.source, cafe.verifiedAt], ['C', 'admin_verified', '2026-12-22']);
   // 필드 순서가 바뀌었거나 다른 코드가 오면 추측하지 않고, 파일 안의 코드도 실행하지 않는다.
-  assert.throws(() => parseCafesJs(cafesJs([], plain.replace('name:x[1]', 'name:x[3]'))), /형식/);
-  parseCafesJs('globalThis.regionRan=true;' + cafesJs([]));
+  assert.throws(() => parseCafes(cafesJs([], plain.replace('name:x[1]', 'name:x[3]'))), /형식/);
+  parseCafes('globalThis.regionRan=true;' + cafesJs([]));
   assert.equal(globalThis.regionRan, undefined);
   const link = 'https://pickle.com/m/test';
   const html = (base) =>
@@ -122,6 +123,131 @@ const ids = (list) => list.map((item) => (item.cafe ?? item).id);
   }
   await db.close();
   console.log('PASS SQL adds every cafe once and stops on hidden duplicates or cut input');
+}
+
+{
+  const review = '후기에만 있는 문구';
+  const evidence = (tag, confidence, source_type, checked_at, url = `https://example.com/${tag}`) => ({
+    tag,
+    confidence,
+    source_type,
+    url,
+    quote: review,
+    checked_at,
+  });
+  const item = (id, number, extra = {}) => ({
+    id,
+    name: `카페 ${id}`,
+    area: 'guro',
+    address: `서울 구로구 오리로 ${number}`,
+    lat: 37.45 + number / 1000,
+    lng: 126.85,
+    capabilities: ['filter_coffee', 'decaf'],
+    confidence: 'C',
+    verification_source: 'admin_verified',
+    verified_at: '2026-12-22',
+    evidence_summary: review,
+    sources: [
+      { label: review, url: 'https://example.com/place' },
+      { label: '같은 출처', url: `https://example.com/place#:~:text=${encodeURIComponent(review)}` },
+    ],
+    tag_evidence: [
+      evidence('filter_coffee', 'C', 'user_report', '2026-12-21'),
+      evidence('filter_coffee', 'B', 'menu_photo', '2026-12-10'),
+      evidence('filter_coffee', 'B', 'owner_verified', '2026-12-20'),
+      evidence('decaf', 'C', 'user_report', '2026-12-19'),
+    ],
+    decision: 'register',
+    hold_reasons: [],
+    ...extra,
+  });
+  const bad = (id, number, change) =>
+    item(id, number, { tag_evidence: [{ ...evidence('filter_coffee', 'B', 'menu_photo', '2026-12-20'), ...change }, evidence('decaf', 'C', 'user_report', '2026-12-19')] });
+  const items = [
+    item('good', 1),
+    bad('bad-grade', 2, { confidence: 'D' }),
+    bad('bad-source', 3, { source_type: 'blog' }),
+    bad('bad-url', 4, { url: 'javascript:alert(1)' }),
+    bad('no-url', 5, { url: null }),
+    bad('bad-date', 6, { checked_at: '2026-02-30' }),
+    bad('bad-tag', 7, { tag: 'pet_friendly' }),
+    item('no-evidence', 8, { tag_evidence: undefined }),
+    item('extra-evidence', 9, { capabilities: ['decaf'] }),
+    item('bad-place', 10, { sources: [{ url: 'ftp://example.com' }] }),
+    item('phone-url', 11, { sources: [{ url: 'https://example.com/?tel=010-1234-5678' }] }),
+    item('bad-decision', 12, { decision: 'maybe' }),
+    item('late-hold', 13, { decision: 'hold', hold_reasons: ['single_source'] }),
+    item('both', 14),
+  ];
+  const survey = {
+    verified_at: '2026-12-22',
+    items,
+    holds: [item('held', 15, { name: null, address: null, lat: null, capabilities: null, tag_evidence: null, decision: 'register' })],
+    excluded: [item('both', 14, { decision: 'exclude' })],
+  };
+  const sort = (text, options) => classify(parseCafes(text), current, { taxonomy, areas, ...options });
+  const result = sort(JSON.stringify(survey), { include: ['bad-grade', 'bad-url', 'late-hold', 'held'] });
+  assert.deepEqual(ids(result.fresh), ['good']);
+  assert.deepEqual(ids(result.surveyHeld), ['late-hold', 'held']);
+  assert.deepEqual(ids(result.surveyExcluded), ['both']);
+  assert.deepEqual(ids(result.held), [
+    ...['bad-grade', 'bad-source', 'bad-url', 'no-url', 'bad-date', 'bad-tag', 'no-evidence', 'extra-evidence'],
+    ...['bad-place', 'phone-url', 'bad-decision', 'both'],
+  ]);
+  const why = new Map(result.held.map(({ cafe, problems }) => [cafe.id, problems.join()]));
+  for (const [id, reason] of [
+    ['bad-grade', /등급 D/],
+    ['bad-source', /출처 종류 blog/],
+    ['bad-url', /주소/],
+    ['bad-date', /확인일 2026-02-30/],
+    ['bad-tag', /근거가 없는 태그: filter_coffee/],
+    ['no-evidence', /근거가 없는 태그: filter_coffee, decaf/],
+    ['extra-evidence', /목록에 없는 태그의 근거: filter_coffee/],
+    ['bad-decision', /maybe/],
+    ['both', /보류·제외한 목록/],
+  ])
+    assert.match(why.get(id), reason);
+  assert.deepEqual([...result.unknownTags], [['pet_friendly', ['bad-tag']]]);
+
+  // cafes.js에 담긴 JSON도 같은 결과여야 한다. 근거를 담은 줄인 형식은 근거를 버리지 않고 중단한다.
+  assert.deepEqual(ids(sort(`window.BREWMAP_CAFES = ${JSON.stringify(items.slice(0, 1))};\n`).fresh), ['good']);
+  assert.throws(() => parseCafes(cafesJs([], plain.replace('confidence:', 'tag_evidence:x[7],confidence:'))), /줄이지 않은 JSON/);
+  assert.throws(() => parseCafes('{"cafes":[]}'), /items/);
+
+  // 기존 형식과 새 형식을 한 SQL로 실행해 태그별 값과 공개되는 근거를 확인한다.
+  const old = run([row('plain', '근거 없는 형식', '서울 구로구 디지털로 5', 37.49, 126.89)]).fresh;
+  const cafes = [...result.fresh, ...old];
+  const sql = buildSql(cafes, { name: '구로', date: '2026-12-22' });
+  await verifySql(sql, cafes, current);
+  const db = await openTestDb(current);
+  await db.exec(sql);
+  const all = async (query) => (await db.query(query)).rows.map((line) => Object.values(line));
+  assert.deepEqual(
+    await all(`select cafe_id, capability_id, confidence, verification_source, verified_at::text
+from cafe_capabilities order by cafe_id, capability_id`),
+    [
+      ['good', 'decaf', 'C', 'user_report', '2026-12-19'],
+      ['good', 'filter_coffee', 'B', 'owner_verified', '2026-12-20'],
+      ['plain', 'espresso_machine', 'B', 'admin_verified', '2026-12-22'],
+      ['plain', 'filter_coffee', 'B', 'admin_verified', '2026-12-22'],
+    ],
+  );
+  assert.deepEqual(
+    await all(`select cafe_id, capability_id, evidence_type, content from evidences
+order by cafe_id, capability_id nulls first, content, evidence_type`),
+    [
+      ['good', null, 'admin_verified', '2026-12-22 브루맵 피클 구로 교차검증 완료 · good'],
+      ['good', null, 'admin_verified', '2026-12-22 확인 · https://example.com/place'],
+      ['good', 'decaf', 'user_report', '2026-12-19 확인 · https://example.com/decaf'],
+      ['good', 'filter_coffee', 'menu_photo', '2026-12-10 확인 · https://example.com/filter_coffee'],
+      ['good', 'filter_coffee', 'owner_verified', '2026-12-20 확인 · https://example.com/filter_coffee'],
+      ['good', 'filter_coffee', 'user_report', '2026-12-21 확인 · https://example.com/filter_coffee'],
+      ['plain', null, 'admin_verified', '2026-12-22 브루맵 피클 구로 교차검증 완료 · plain'],
+    ],
+  );
+  await db.close();
+  assert(!sql.includes(review) && !sql.includes(encodeURIComponent(review)));
+  console.log('PASS tag evidence is stored per tag without review text, and survey holds stay out of SQL');
 }
 
 {
