@@ -1,3 +1,5 @@
+import { publicCacheHeaders } from '../public-cache.js';
+
 export const dynamic = 'force-dynamic';
 
 function supabaseConfig() {
@@ -40,15 +42,6 @@ async function readPage(path) {
   return response.json();
 }
 
-function groupCapabilities(rows) {
-  return rows.reduce((groups, row) => {
-    const group = groups.get(row.cafe_id) || [];
-    group.push(row);
-    groups.set(row.cafe_id, group);
-    return groups;
-  }, new Map());
-}
-
 function primaryCapability(rows) {
   return rows.reduce((selected, row) => {
     if (!selected) return row;
@@ -56,8 +49,8 @@ function primaryCapability(rows) {
   }, null);
 }
 
-function mapCafe(row, capabilitiesByCafe) {
-  const capabilityRows = capabilitiesByCafe.get(row.id) || [];
+function mapCafe(row) {
+  const capabilityRows = row.cafe_capabilities || [];
   const primary = primaryCapability(capabilityRows);
 
   return {
@@ -83,17 +76,14 @@ function mapCafe(row, capabilitiesByCafe) {
 
 export async function GET() {
   try {
-    const [cafeRows, capabilityRows] = await Promise.all([
-      readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status&status=eq.active&order=city.asc,area.asc,name.asc,id.asc'),
-      readSupabase('cafe_capabilities?select=cafe_id,capability_id,confidence,verification_source,verified_at&order=cafe_id.asc,capability_id.asc'),
-    ]);
-
-    const capabilitiesByCafe = groupCapabilities(capabilityRows);
-    const cafes = cafeRows.map((row) => mapCafe(row, capabilitiesByCafe));
+    // 메뉴 특성은 공개 카페에 딸린 것만 같은 요청으로 읽는다.
+    const cafeRows = await readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status,cafe_capabilities(capability_id,confidence,verification_source,verified_at)&status=eq.active&order=city.asc,area.asc,name.asc,id.asc&cafe_capabilities.order=capability_id.asc');
+    const cafes = cafeRows.map(mapCafe);
 
     return Response.json(
       { source: 'supabase', cafes },
-      { headers: { 'cache-control': 'no-store' } },
+      // 빈 목록은 정상 상태가 아니므로 남겨 두지 않는다.
+      { headers: cafes.length ? publicCacheHeaders : { 'cache-control': 'no-store' } },
     );
   } catch (error) {
     console.error(`BrewMap cafe API failed. ${error.message}`);
