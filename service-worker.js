@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brewmap-pwa-v19';
+const CACHE_NAME = 'brewmap-pwa-v20';
 const ASSET_VERSION = '20261222-explore';
 const APP_SHELL = [
   '/',
@@ -13,9 +13,6 @@ const APP_SHELL = [
   '/assets/brewmap-brand-icon.svg',
   '/assets/brewmap-cafe-marker.svg',
   '/assets/brewmap-cafe-marker-selected.svg',
-  '/assets/curation/jeonpo-local-espresso.png',
-  '/assets/curation/haeundae-seaside-cafe.png',
-  '/assets/curation/handdrip-detail-tools.png',
   '/manifest.webmanifest',
   '/data/public-cafes.json',
   '/data/seed-cafes.csv',
@@ -84,6 +81,15 @@ async function cacheFreshResponse(request, response) {
   return response;
 }
 
+// 오프라인에서 마지막으로 본 화면이 나오도록, 주소의 검색 조건을 뺀 경로로 저장한다.
+async function refreshCachedPage(request, response) {
+  const { pathname } = new URL(request.url);
+  if (!['/', '/retro'].includes(pathname) || response.redirected) return;
+  if (!isHtmlResponse(response) || !(await shouldCacheResponse(request, response))) return;
+  const cache = await caches.open(CACHE_NAME);
+  await cache.put(pathname, response);
+}
+
 function networkFirst(request, fallbackRequest = request) {
   return fetch(request)
     .then((response) => cacheFreshResponse(request, response))
@@ -101,7 +107,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match(request).then((cached) => cached || caches.match('/'))));
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          event.waitUntil(refreshCachedPage(request, response.clone()).catch(() => {}));
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }).then((cached) => cached || caches.match('/'))),
+    );
     return;
   }
 

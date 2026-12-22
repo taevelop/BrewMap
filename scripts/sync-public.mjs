@@ -20,6 +20,10 @@ const fileCopies = [
   ['assets/brewmap-brand-icon.svg', 'assets/brewmap-brand-icon.svg'],
   ['assets/brewmap-cafe-marker.svg', 'assets/brewmap-cafe-marker.svg'],
   ['assets/brewmap-cafe-marker-selected.svg', 'assets/brewmap-cafe-marker-selected.svg'],
+  ['assets/curation/jeonpo-local-espresso.webp', 'assets/curation/jeonpo-local-espresso.webp'],
+  ['assets/curation/haeundae-seaside-cafe.webp', 'assets/curation/haeundae-seaside-cafe.webp'],
+  ['assets/curation/handdrip-detail-tools.webp', 'assets/curation/handdrip-detail-tools.webp'],
+  // 운영 DB 에 저장된 예전 PNG 주소도 계속 열려야 한다.
   ['assets/curation/jeonpo-local-espresso.png', 'assets/curation/jeonpo-local-espresso.png'],
   ['assets/curation/haeundae-seaside-cafe.png', 'assets/curation/haeundae-seaside-cafe.png'],
   ['assets/curation/handdrip-detail-tools.png', 'assets/curation/handdrip-detail-tools.png'],

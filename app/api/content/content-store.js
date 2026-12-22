@@ -41,7 +41,7 @@ const defaultBlocks = [
     content: {
       title: '부산 - 전포',
       body: '골목 에스프레소',
-      imageUrl: '/assets/curation/jeonpo-local-espresso.png',
+      imageUrl: '/assets/curation/jeonpo-local-espresso.webp',
       linkedArea: '전포',
       linkedFilter: 'espresso_machine',
     },
