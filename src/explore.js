@@ -1,4 +1,6 @@
 import { placeUrl } from './place-links.js';
+import korea from './korea.json';
+import seoul from './seoul.json';
 import busan from './busan.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
 export function mountExplore({ cafes, records, startReport, tagLabel }) {
@@ -33,8 +35,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     tileMap?.remove();
     tileMap = null;
     buildDist();
-    document.querySelector('.dist-title').textContent =
-      (city === 'all' ? (cities.length === 1 ? cities[0] : '전체') : city) + ' 분포';
+    document.querySelector('.dist-title').textContent = (city === 'all' ? '전국' : city) + ' 분포';
     const quick = $('quick-chips');
     quick.querySelectorAll('button').forEach((b) => b.remove());
     const suggestions = ['디카페인', '드립', '원두'];
@@ -300,6 +301,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     });
   }
   function setArea(code) {
+    if (city === 'all' && code !== 'all') {
+      const selected = CAFES.find((c) => c.area === code);
+      if (selected) chooseCity(selected.city);
+    }
+    hideMapPreview();
     view.area = code;
     fitAreaBounds(code);
     render();
@@ -462,7 +468,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   var cafeCoords = Object.create(null);
   var areaBounds = {};
   var lastDistItems = [];
-  var CLUSTER_ZOOM = 2.2;
+  let streetView = false;
   var mapW = 320,
     mapH = 240;
   var mapCam = { x: 0, y: 0, w: 320, h: 240, z: 1 };
@@ -496,7 +502,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       showNote('현재 위치가 지도 범위 밖이에요.');
       return;
     }
-    var tz = Math.min(mapMaxZoom, tileMap ? Math.max(3.6, mapMaxZoom / 16) : 3.6);
+    var tz = Math.min(mapMaxZoom, tileMap.locationZoom);
     mapCam.z = tz;
     mapCam.w = mapW / tz;
     mapCam.h = mapH / tz;
@@ -511,11 +517,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       return;
     }
     var b = areaBounds[code];
-    var bw = Math.max(tileMap ? 0.5 : 10, b.maxX - b.minX);
-    var bh = Math.max(tileMap ? 0.5 : 10, b.maxY - b.minY);
+    var bw = Math.max(0.01, b.maxX - b.minX);
+    var bh = Math.max(0.01, b.maxY - b.minY);
     var zx = mapW / (bw * 1.35);
     var zy = mapH / (bh * 1.35);
-    var tz = Math.max(1, Math.min(mapMaxZoom, Math.min(zx, zy)));
+    var tz = Math.max(1, Math.min(tileMap.locationZoom * 2, zx, zy));
     mapCam.z = tz;
     mapCam.w = mapW / tz;
     mapCam.h = mapH / tz;
@@ -539,7 +545,19 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   }
   function applyMapCam() {
     clampCam();
-    tileMap?.draw(mapCam);
+    if (!tileMap) return;
+    streetView = tileMap.draw(mapCam, view.area !== 'all');
+    mapWrapEl.dataset.level = streetView ? 'street' : city === 'all' ? 'country' : 'city';
+    $('map-back').hidden = city === 'all' && !streetView;
+    $('map-back').textContent = '← ' + (streetView && city !== 'all' ? city : '전국');
+    $('map-credit').hidden = !streetView;
+    $('geo-credit').hidden = !['all', '서울'].includes(city) || streetView;
+    $('seoul-credit').hidden = city !== '서울';
+    $('map-caption').textContent = streetView
+      ? '숫자를 눌러 확대하고 카페 한 곳을 선택하면 정보를 볼 수 있어요.'
+      : city === 'all'
+        ? '도시 이름이나 숫자를 눌러 카페를 둘러보세요.'
+        : '지역을 선택하거나 숫자를 눌러 동네 지도를 확인하세요.';
     var rPaths = distSvg.querySelectorAll('.dist-river-layer path');
     for (var rp = 0; rp < rPaths.length; rp++) {
       var bw = parseFloat(rPaths[rp].getAttribute('data-w') || '2.2');
@@ -558,15 +576,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     }
     for (var j = 0; j < distPaths.length; j++) {
       distPaths[j].style.strokeWidth = lsw;
-    }
-    var labelFs = (Math.min(15.5, 8.2 + (mapCam.z - 1) * 1.6) / mapCam.z).toFixed(3);
-    var labelSw = Math.max(0.7, 2.2 / Math.pow(mapCam.z, 0.72)).toFixed(5);
-    var showAllLabels = mapCam.z >= 1.85;
-    for (var k = 0; k < distLabelEls.length; k++) {
-      var lObj = distLabelEls[k];
-      lObj.el.setAttribute('font-size', labelFs);
-      lObj.el.style.strokeWidth = labelSw;
-      lObj.el.style.opacity = lObj.major || showAllLabels ? '0.92' : '0';
     }
     var zoomed = mapCam.z > 1.04;
     mapZoomResetBtn.hidden = !zoomed;
@@ -600,7 +609,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     userDotLayerEl.appendChild(dot);
   }
   function updateClusterVisibility() {
-    var useClusters = tileMap ? mapCam.z < mapMaxZoom : mapCam.z < CLUSTER_ZOOM;
+    var useClusters = mapCam.z < mapMaxZoom || !streetView;
     if (dotLayerEl) {
       dotLayerEl.style.opacity = useClusters ? '0' : '1';
       dotLayerEl.style.pointerEvents = useClusters ? 'none' : 'auto';
@@ -614,19 +623,20 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function renderClusters(items) {
     if (!clusterLayerEl) return;
     clusterLayerEl.textContent = '';
-    if (!items || !items.length) return;
+    if (!items) return;
+    const national = city === 'all' && !streetView;
     const groups = [];
     for (const c of items) {
       const xy = cafeCoords[c.id];
       if (!xy) continue;
-      const gap = 21 / mapCam.z;
+      const gap = (streetView ? 23 : 28) / mapCam.z;
       let g = groups.find((group) =>
-        tileMap
-          ? Math.hypot(group.sx / group.n - xy[0], group.sy / group.n - xy[1]) < gap
-          : group.area === c.area,
+        national
+          ? group.city === c.city
+          : Math.hypot(group.sx / group.n - xy[0], group.sy / group.n - xy[1]) < gap,
       );
       if (!g) {
-        g = { area: c.area, sx: 0, sy: 0, n: 0, hasVisit: false, hasSaved: false, firstId: c.id };
+        g = { city: c.city, sx: 0, sy: 0, n: 0, hasVisit: false, hasSaved: false, firstId: c.id };
         groups.push(g);
       }
       g.sx += xy[0];
@@ -635,15 +645,48 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       if (visits.has(c.id)) g.hasVisit = true;
       if (saved.has(c.id)) g.hasSaved = true;
     }
+    // The centroid moves as cafes join a group. Merge any remaining overlaps.
+    if (!national) {
+      for (let i = 0; i < groups.length; i++) {
+        const a = groups[i];
+        for (let j = i + 1; j < groups.length; j++) {
+          const b = groups[j];
+          if (Math.hypot(a.sx / a.n - b.sx / b.n, a.sy / a.n - b.sy / b.n) * mapCam.z >= 25) continue;
+          a.sx += b.sx;
+          a.sy += b.sy;
+          a.n += b.n;
+          a.hasVisit ||= b.hasVisit;
+          a.hasSaved ||= b.hasSaved;
+          groups.splice(j, 1);
+          j = i;
+        }
+      }
+    }
     var NS = 'http://www.w3.org/2000/svg';
     var zScale = mapCam.z;
+    if (!streetView) {
+      const size = Math.min(13, 9 + (zScale - 1) * 1.6);
+      const occupied = groups.map((g) => ({ x: g.sx / g.n, y: g.sy / g.n, w: 13, h: 13 }));
+      for (const { el, major, x, y } of distLabelEls) {
+        const w = (size * el.textContent.length) / 2;
+        const h = size / 2 + 1;
+        const visible =
+          (major || zScale >= 1.85) &&
+          !occupied.some((b) => Math.abs(b.x - x) * zScale < w + b.w && Math.abs(b.y - y) * zScale < h + b.h);
+        el.style.opacity = visible ? '0.92' : '0';
+        if (!visible) continue;
+        el.setAttribute('font-size', size / zScale);
+        el.style.strokeWidth = 2.2 / zScale;
+        occupied.push({ x, y, w, h });
+      }
+    }
     groups.forEach(function (g) {
       var cx = g.sx / g.n;
       var cy = g.sy / g.n;
-      var baseR = g.n >= 20 ? 11.2 : g.n >= 10 ? 9.8 : g.n >= 4 ? 8.4 : 7.0;
+      var baseR = national ? 14 : g.n >= 20 ? 11.2 : g.n >= 10 ? 9.8 : g.n >= 4 ? 9 : 8;
       var r = (baseR / zScale).toFixed(5);
       var sw = (1.3 / zScale).toFixed(5);
-      var fs = ((g.n >= 10 ? 7.8 : 7.4) / zScale).toFixed(5);
+      var fs = ((national ? 10 : 9) / zScale).toFixed(5);
       var wrap = document.createElementNS(NS, 'g');
       wrap.setAttribute('class', 'dist-cluster');
       var bg = document.createElementNS(NS, 'circle');
@@ -661,16 +704,31 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       txt.setAttribute('class', 'dist-cluster-text');
       txt.setAttribute('font-size', fs);
       txt.textContent = String(g.n);
+      if (national) {
+        const label = document.createElementNS(NS, 'text');
+        label.setAttribute('class', 'dist-map-label city-label');
+        label.setAttribute('x', cx + (g.city === '서울' ? -30 : 30) / zScale);
+        label.setAttribute('y', cy);
+        label.setAttribute('font-size', 12 / zScale);
+        label.style.strokeWidth = 3 / zScale;
+        label.textContent = g.city;
+        wrap.append(label);
+      }
       wrap.appendChild(bg);
       wrap.appendChild(txt);
       wrap.addEventListener('click', function (ev) {
         ev.stopPropagation();
         if (mapDragged) return;
+        if (national) {
+          chooseCity(g.city);
+          render();
+          return;
+        }
         if (g.n === 1) {
           showMapPreview(g.firstId);
           return;
         }
-        var targetZ = Math.min(mapMaxZoom, tileMap ? mapCam.z * 4 : 3.2);
+        var targetZ = Math.min(mapMaxZoom, mapCam.z * 4);
         mapCam.z = targetZ;
         mapCam.w = mapW / targetZ;
         mapCam.h = mapH / targetZ;
@@ -798,10 +856,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     mapZoomOutBtn.addEventListener('click', function () {
       zoomAt(1 / 1.5, mapCam.x + mapCam.w / 2, mapCam.y + mapCam.h / 2);
     });
-    mapZoomResetBtn.addEventListener('click', function () {
-      mapCam = { x: 0, y: 0, w: mapW, h: mapH, z: 1 };
-      applyMapCam();
+    $('map-back').addEventListener('click', () => {
+      if (streetView) setArea('all');
+      else {
+        chooseCity('all');
+        render();
+      }
     });
+    mapZoomResetBtn.addEventListener('click', () => setArea('all'));
     mapExpandBtn.addEventListener('click', function () {
       setMapExpanded(!mapExpanded);
     });
@@ -834,50 +896,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       return;
     }
     areaBounds = Object.create(null);
-    var geo = CAFES.every((c) => c.city === '부산') ? busan : null;
-    mapMaxZoom = geo ? 36 : 512;
-    var minLat = Infinity,
-      maxLat = -Infinity,
-      minLng = Infinity,
-      maxLng = -Infinity;
-    if (geo && geo.bounds && geo.bounds.length === 4) {
-      minLng = geo.bounds[0];
-      maxLng = geo.bounds[1];
-      minLat = geo.bounds[2];
-      maxLat = geo.bounds[3];
-    } else {
-      CAFES.forEach(function (c) {
-        if (c.lat < minLat) minLat = c.lat;
-        if (c.lat > maxLat) maxLat = c.lat;
-        if (c.lng < minLng) minLng = c.lng;
-        if (c.lng > maxLng) maxLng = c.lng;
-      });
-    }
-    var padLng = 0.015,
-      padLat = 0.012;
-    var kx = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-    var xMin = (minLng - padLng) * kx,
-      xMax = (maxLng + padLng) * kx;
-    var yMin = minLat - padLat,
-      yMax = maxLat + padLat;
-    var asc = (xMax - xMin) / (yMax - yMin);
-    mapW = 320;
-    mapH = Math.round(mapW / asc);
+    const geo = city === 'all' ? korea : city === '서울' ? seoul : city === '부산' ? busan : null;
+    tileMap = createTileMap(distSvg, CAFES, geo?.bounds);
+    mapMaxZoom = tileMap.maxZoom;
     mapCam = { x: 0, y: 0, w: mapW, h: mapH, z: 1 };
-    var m = 8;
-    function proj(lng, lat) {
-      var x = m + ((lng * kx - xMin) / (xMax - xMin)) * (mapW - 2 * m);
-      var y = mapH - m - ((lat - yMin) / (yMax - yMin)) * (mapH - 2 * m);
-      return [x, y];
-    }
-    if (!geo) {
-      tileMap = createTileMap(distSvg, CAFES);
-      mapMaxZoom = tileMap.maxZoom;
-      mapW = 320;
-      mapH = 240;
-      mapCam = { x: 0, y: 0, w: mapW, h: mapH, z: 1 };
-      proj = tileMap.project;
-    }
+    const proj = tileMap.project;
     mapProj = proj;
     var NS = 'http://www.w3.org/2000/svg';
     var frag = document.createDocumentFragment();
@@ -929,7 +952,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     if (geo && Array.isArray(geo.districts)) {
       var defs = document.createElementNS(NS, 'defs');
       var filt = document.createElementNS(NS, 'filter');
-      filt.setAttribute('id', 'busan-shadow');
+      filt.setAttribute('id', 'region-shadow');
       filt.setAttribute('x', '-8%');
       filt.setAttribute('y', '-8%');
       filt.setAttribute('width', '116%');
@@ -945,49 +968,42 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       frag.appendChild(defs);
       var mapLayer = document.createElementNS(NS, 'g');
       mapLayer.setAttribute('class', 'dist-map-layer');
-      mapLayer.setAttribute('filter', 'url(#busan-shadow)');
+      mapLayer.setAttribute('filter', 'url(#region-shadow)');
       var labelLayer = document.createElementNS(NS, 'g');
       labelLayer.setAttribute('class', 'dist-label-layer');
       areaBounds = {};
       geo.districts.forEach(function (d) {
         var parts = [];
         var bestRing = null;
-        var minX = Infinity,
-          maxX = -Infinity,
-          minY = Infinity,
-          maxY = -Infinity;
         (d.rings || []).forEach(function (ring) {
           if (!ring || !ring.length) return;
           if (!bestRing || ring.length > bestRing.length) bestRing = ring;
           var cmds = ring.map(function (pt, idx) {
             var xy = proj(pt[0], pt[1]);
-            if (xy[0] < minX) minX = xy[0];
-            if (xy[0] > maxX) maxX = xy[0];
-            if (xy[1] < minY) minY = xy[1];
-            if (xy[1] > maxY) maxY = xy[1];
             return (idx === 0 ? 'M' : 'L') + xy[0].toFixed(5) + ',' + xy[1].toFixed(5);
           });
           parts.push(cmds.join(' ') + ' Z');
         });
         if (!parts.length) return;
-        if (isFinite(minX)) {
-          if (!areaBounds['부산/' + SHORT_LABEL[d.area]]) {
-            areaBounds['부산/' + SHORT_LABEL[d.area]] = { minX: minX, maxX: maxX, minY: minY, maxY: maxY };
-          } else {
-            var ab = areaBounds['부산/' + SHORT_LABEL[d.area]];
-            if (minX < ab.minX) ab.minX = minX;
-            if (maxX > ab.maxX) ab.maxX = maxX;
-            if (minY < ab.minY) ab.minY = minY;
-            if (maxY > ab.maxY) ab.maxY = maxY;
-          }
-        }
-        var nArea = counts['부산/' + SHORT_LABEL[d.area]] || 0;
+        const district = city === '부산' ? '부산/' + SHORT_LABEL[d.area] : null;
+        const nArea =
+          city === 'all'
+            ? CAFES.filter((c) => c.city === d.name).length
+            : city === '서울'
+              ? CAFES.filter((c) => c.address.split(' ').includes(d.name)).length
+              : counts[district] || 0;
         var tier = nArea >= 16 ? ' tier-3' : nArea >= 9 ? ' tier-2' : nArea >= 3 ? ' tier-1' : '';
         var p = document.createElementNS(NS, 'path');
         p.setAttribute('d', parts.join(' '));
         p.setAttribute('class', 'dist-land' + tier);
-        const district = '부산/' + SHORT_LABEL[d.area];
-        p.setAttribute('data-area', district);
+        if (district) p.setAttribute('data-area', district);
+        if (city === 'all' && cities.includes(d.name)) {
+          p.addEventListener('click', () => {
+            if (mapDragged) return;
+            chooseCity(d.name);
+            render();
+          });
+        } else if (!areaChips.has(district)) p.style.pointerEvents = 'none';
         var titleEl = document.createElementNS(NS, 'title');
         titleEl.textContent = d.name + (nArea ? ' (' + nArea + '곳)' : '');
         p.appendChild(titleEl);
@@ -999,16 +1015,25 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         }
         mapLayer.appendChild(p);
         distPaths.push(p);
-        if (bestRing && SHORT_LABEL[d.area]) {
+        if (bestRing && city !== 'all') {
           var ctr = ringCentroid(bestRing);
           var cxy = proj(ctr[0], ctr[1]);
           var txt = document.createElementNS(NS, 'text');
           txt.setAttribute('x', cxy[0].toFixed(5));
           txt.setAttribute('y', cxy[1].toFixed(5));
           txt.setAttribute('class', 'dist-map-label');
-          txt.textContent = SHORT_LABEL[d.area];
+          txt.textContent = SHORT_LABEL[d.area] || d.name;
           labelLayer.appendChild(txt);
-          distLabelEls.push({ el: txt, major: MAJOR_AREAS.has(d.area) });
+          distLabelEls.push({
+            el: txt,
+            x: cxy[0],
+            y: cxy[1],
+            major:
+              MAJOR_AREAS.has(d.area) ||
+              ['마포구', '강남구', '송파구', '강서구', '관악구', '노원구', '은평구', '성동구'].includes(
+                d.name,
+              ),
+          });
         }
       });
       frag.appendChild(mapLayer);
@@ -1062,7 +1087,25 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
           ],
         },
       ];
-      B_RIVERS.forEach(function (rv) {
+      const han = {
+        w: 5,
+        pts: [
+          [126.795, 37.595],
+          [126.84, 37.575],
+          [126.89, 37.543],
+          [126.93, 37.528],
+          [126.96, 37.511],
+          [126.99, 37.503],
+          [127.023, 37.52],
+          [127.06, 37.53],
+          [127.085, 37.522],
+          [127.108, 37.525],
+          [127.124, 37.55],
+          [127.16, 37.578],
+        ],
+      };
+      const rivers = city === '부산' ? B_RIVERS : city === '서울' ? [han] : [];
+      rivers.forEach(function (rv) {
         var d = rv.pts
           .map(function (pt, idx) {
             var xy = proj(pt[0], pt[1]);
@@ -1080,7 +1123,18 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         p.setAttribute('stroke-opacity', '0.72');
         riverLayer.appendChild(p);
       });
-      frag.appendChild(riverLayer);
+      if (rivers.length) {
+        const clip = document.createElementNS(NS, 'clipPath');
+        clip.id = 'river-clip';
+        for (const path of distPaths) {
+          const outline = document.createElementNS(NS, 'path');
+          outline.setAttribute('d', path.getAttribute('d'));
+          clip.append(outline);
+        }
+        defs.append(clip);
+        riverLayer.setAttribute('clip-path', 'url(#river-clip)');
+        frag.appendChild(riverLayer);
+      }
       frag.appendChild(labelLayer);
     }
     var dotLayer = document.createElementNS(NS, 'g');
@@ -1114,16 +1168,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     frag.appendChild(userDotLayer);
     distSvg.textContent = '';
     distSvg.appendChild(frag);
-    if (tileMap) {
-      tileMap.attach();
-      for (const c of CAFES) {
-        const [x, y] = cafeCoords[c.id];
-        const b = (areaBounds[c.area] ??= { minX: x, maxX: x, minY: y, maxY: y });
-        b.minX = Math.min(x, b.minX);
-        b.maxX = Math.max(x, b.maxX);
-        b.minY = Math.min(y, b.minY);
-        b.maxY = Math.max(y, b.maxY);
-      }
+    tileMap.attach();
+    for (const c of CAFES) {
+      const [x, y] = cafeCoords[c.id];
+      const b = (areaBounds[c.area] ??= { minX: x, maxX: x, minY: y, maxY: y });
+      b.minX = Math.min(x, b.minX);
+      b.maxX = Math.max(x, b.maxX);
+      b.minY = Math.min(y, b.minY);
+      b.maxY = Math.max(y, b.maxY);
     }
     applyMapCam();
   }
@@ -1260,11 +1312,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     ].join(' ');
     distMatch.textContent = items.length + '곳';
     const totals = new Map();
-    for (const c of items) totals.set(c.area, (totals.get(c.area) || 0) + 1);
+    for (const c of items) {
+      const key = city === 'all' ? c.city : c.areaName;
+      totals.set(key, (totals.get(key) || 0) + 1);
+    }
     distLead.textContent = [...totals]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
-      .map(([k, n]) => (city === 'all' && cities.length > 1 ? k.replace('/', ' ') : AREA_LABEL[k]) + ' ' + n)
+      .map(([k, n]) => k + ' ' + n + '곳')
       .join(' · ');
   }
   function populateDetail(c) {
@@ -1560,6 +1615,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   buildChips();
   bindMapInteractions();
   chooseCity(city);
+  new ResizeObserver(applyMapCam).observe(distSvg);
   const area = params.get('area');
   if (areaChips.has(area)) setArea(area);
   else if (area) view.q = (view.q + ' ' + area).trim();

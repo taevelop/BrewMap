@@ -77,6 +77,9 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 </svg>
 </button>
 </div>
+<button type="button" class="map-btn" id="map-back" hidden>← 전국</button>
+<span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="seoul-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></span> · 경계 단순화</span>
+<span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
 <span class="map-zoom-badge" id="map-zoom-badge" hidden>1.0x</span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">
 <button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
@@ -106,9 +109,9 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 </div>
 </div>
 <div class="dist-side">
-<p id="tile-status" hidden role="status">배경 지도를 불러오지 못해 카페 위치만 표시합니다.</p>
+<p id="tile-status" hidden role="status">일부 도로 정보를 불러오지 못했어요. 카페 위치는 확인할 수 있어요.</p>
 <p class="dist-lead" id="dist-lead"></p>
-<p class="dist-cap">숫자를 눌러 확대하거나 카페를 확인하세요.</p>
+<p class="dist-cap" id="map-caption"></p>
 <p class="dist-match" id="dist-match"></p>
 </div>
 </div>
