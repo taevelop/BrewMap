@@ -48,6 +48,7 @@ const assertNotCached = (response) => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('vercel-cdn-cache-control'), null);
   assert.equal(response.headers.get('cdn-cache-control'), null);
+  assert.equal(response.headers.get('etag'), null);
 };
 
 assert.equal(FRESH_SECONDS, 300);
@@ -79,6 +80,17 @@ assert.deepEqual(cafes.body.cafes.find((cafe) => cafe.id === first.id), {
   status: 'active',
   links: { naver: first.links.naver, kakao: first.links.kakao || '#', google: '#' },
 });
+
+// 내용이 같으면 ETag 가 같고, 한 곳만 바뀌어도 달라져야 304 로 옛 목록이 남지 않는다.
+const etag = cafes.response.headers.get('etag');
+assert.match(etag, /^W\/"[\w-]{43}"$/);
+assert.equal((await call(getCafes, '/api/cafes')).response.headers.get('etag'), etag);
+const originalName = rows[0].name;
+rows[0].name += ' 변경';
+assert.notEqual((await call(getCafes, '/api/cafes')).response.headers.get('etag'), etag);
+rows[0].name = originalName;
+// 화면은 저장한 목록을 서버에 확인하고 쓴다. no-store 면 304 를 받지 못하고, 기본값이면 확인을 건너뛸 수 있다.
+assert.match(await readFile('src/main.js', 'utf8'), /fetch\('\/api\/cafes', \{ cache: 'no-cache'/);
 
 // 첫 쪽은 성공하고 다음 쪽이 실패해도 일부만 담긴 목록을 내보내지 않는다.
 const pages = reply;
