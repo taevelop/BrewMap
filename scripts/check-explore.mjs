@@ -1,5 +1,6 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { replacedCafes } from '../src/records.js';
+import { getMapProvider } from '../src/map-services.js';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -45,6 +46,13 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   };
   const click = (s) => page.locator(s).first().click();
+  // 확대하기 전에는 숫자 원이 모든 카페를 나타내고 점은 아직 없다.
+  const showsAll = async (total) => {
+    assert.match(await page.locator('#more').innerText(), new RegExp(' / ' + total + '$'));
+    const numbers = await page.locator('.dist-cluster-text').allTextContents();
+    assert.equal(numbers.reduce((sum, n) => sum + Number(n), 0), total);
+    assert.equal(await page.locator('.dist-dot-layer circle').count(), 0);
+  };
   const actual = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
   {
     const ids = new Set();
@@ -70,7 +78,7 @@ try {
     if (process.env.BREWMAP_MAP_QA) await page.waitForLoadState('networkidle', { timeout: 20000 });
     await page.screenshot({ animations: 'disabled', path: '.next/public-catalog.png' });
     assert.match(await page.locator('#count-line').innerText(), new RegExp('^' + actual.length + '곳'));
-    assert.equal(await page.locator('.dist-dot-layer circle').count(), actual.length);
+    await showsAll(actual.length);
     const sample = actual.find((c) => c.links.kakao?.startsWith('https://place.map.kakao.com/'));
     await page.fill('#search', sample.name);
     await click('[data-id="' + sample.id + '"]');
@@ -80,7 +88,7 @@ try {
   await page.route('**/api/cafes', (r) => r.fulfill({ status: 503, json: { error: 'test offline' } }));
   await page.goto(base);
   await ready();
-  assert.equal(await page.locator('.dist-dot-layer circle').count(), actual.length);
+  await showsAll(actual.length);
   assert.equal(await page.locator('.dist-land').count(), 17);
   await click('.dist-cluster:has-text("서울") .city-label');
   assert.equal(await page.locator('.dist-land').count(), 25);
@@ -92,10 +100,7 @@ try {
   assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
   assert.equal(await page.locator('.street-layer svg').count(), 0);
   await page.screenshot({ animations: 'disabled', path: '.next/seoul-city.png' });
-  assert.equal(
-    await page.locator('.dist-dot-layer circle').count(),
-    actual.filter((c) => c.city === 'seoul').length,
-  );
+  await showsAll(actual.filter((c) => c.city === 'seoul').length);
   await page.locator('#area-row button').filter({ hasText: '서촌' }).click();
   assert.equal(await page.locator('#dist-map-wrap').getAttribute('data-level'), 'street');
   if (process.env.BREWMAP_MAP_QA) {
@@ -771,6 +776,127 @@ try {
         assert.equal(await spot(), 'dp-open');
         await tab.keyboard.press('Enter');
         assert.equal(await focused(tab), 'd-name');
+      },
+      async 'map dots match the cafes in view'(tab) {
+        // 지도 좌표를 데이터에서 따로 계산해, 화면에 있어야 할 점과 실제 점을 비교한다.
+        const { bounds } = JSON.parse(await readFile('src/seoul.json', 'utf8'));
+        const world = (lng, lat) => getMapProvider().project(lat, lng, 0);
+        const cafes = actual.filter((c) => c.city === 'seoul').map((c) => ({ ...c, at: world(c.longitude, c.latitude) }));
+        const all = [...cafes.map((c) => c.at), world(bounds[0], bounds[2]), world(bounds[1], bounds[3])];
+        const [xs, ys] = [all.map((p) => p.x), all.map((p) => p.y)];
+        const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        const scale = Math.max((right - left) / 266, (bottom - top) / 196);
+        for (const c of cafes) {
+          c.x = (c.at.x - (left + right) / 2) / scale + 160;
+          c.y = (c.at.y - (top + bottom) / 2) / scale + 120;
+        }
+        const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const maxZoom = 2 ** 18 * scale;
+        // 함께 보이되 겹치지 않는 두 곳과, 거기서 멀리 떨어진 한 곳
+        let a, b;
+        for (const c of cafes) {
+          b = cafes.find((o) => distance(c, o) * maxZoom > 25 && distance(c, o) * maxZoom < 60);
+          if (b) {
+            a = c;
+            break;
+          }
+        }
+        const far = cafes.reduce((best, c) => (distance(a, c) > distance(a, best) ? c : best));
+
+        await tab.goto(base);
+        await tab.evaluate((id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { saved: true }]])), a.id);
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+        await rows(tab).first().waitFor();
+        const circles = tab.locator('.dist-dot-layer circle');
+        assert.equal(await circles.count(), 0);
+        await tab.evaluate(() => {
+          for (let i = 0; i < 40; i++) document.querySelector('#map-zoom-in').click();
+        });
+        const moveTo = (cafe) =>
+          tab.evaluate(({ x, y }) => {
+            const svg = document.querySelector('#dist-svg');
+            const box = svg.getBoundingClientRect();
+            const [vx, vy, vw, vh] = svg.getAttribute('viewBox').split(' ').map(Number);
+            const unit = Math.max(vw / box.width, vh / box.height);
+            const at = { clientX: (vx + vw / 2 - x) / unit, clientY: (vy + vh / 2 - y) / unit };
+            for (const [type, point] of [['pointerdown', { clientX: 0, clientY: 0 }], ['pointermove', at], ['pointerup', at]])
+              svg.dispatchEvent(new PointerEvent(type, { pointerId: 1, bubbles: true, ...point }));
+          }, cafe);
+        const dot = (cafe) => tab.locator('.dist-dot-layer circle[aria-label^=' + JSON.stringify(cafe.name + ',') + ']');
+        const look = async (cafe) => [await dot(cafe).getAttribute('class'), await dot(cafe).getAttribute('tabindex')];
+        // shown: 필터에 맞는 카페. 화면 안에 있으면 모두 점이 있고 Tab 으로 갈 수 있어야 한다.
+        const matchesData = async (shown) => {
+          const seen = await tab.evaluate(() => {
+            const svg = document.querySelector('#dist-svg');
+            const [x, y, w, h] = svg.getAttribute('viewBox').split(' ').map(Number);
+            const wide = Math.max(w, (h * svg.clientWidth) / svg.clientHeight);
+            const tall = Math.max(h, (w * svg.clientHeight) / svg.clientWidth);
+            return {
+              view: [x + w / 2 - wide / 2, y + h / 2 - tall / 2, x + w / 2 + wide / 2, y + h / 2 + tall / 2],
+              dots: [...document.querySelectorAll('.dist-dot-layer circle')].map((e) => ({
+                x: Number(e.getAttribute('cx')),
+                y: Number(e.getAttribute('cy')),
+                name: e.getAttribute('aria-label').replace(/(, 방문)?(, 저장)?, 미리보기$/, ''),
+                focusable: e.getAttribute('tabindex') === '0' && e.getAttribute('aria-hidden') === 'false',
+              })),
+            };
+          });
+          const inside = ({ x, y }) => x >= seen.view[0] && x <= seen.view[2] && y >= seen.view[1] && y <= seen.view[3];
+          const expected = cafes.filter(inside);
+          assert(expected.length > 0);
+          const names = (list) => list.map((c) => c.name).sort();
+          assert.deepEqual(names(seen.dots.filter(inside)), names(expected));
+          assert.deepEqual(names(seen.dots.filter((d) => d.focusable)), names(expected.filter(shown)));
+          for (const d of seen.dots) assert(cafes.some((c) => c.name === d.name && distance(c, d) < 0.0001), d.name);
+          assert(seen.dots.length < cafes.length / 4, 'only nearby dots are made: ' + seen.dots.length);
+        };
+
+        await moveTo(a);
+        await matchesData(() => true);
+        assert.deepEqual(await look(a), ['dot-saved', '0']);
+        assert.deepEqual(await look(b), ['dot-on', '0']);
+        // 지도를 옮겨도 초점이 있던 점은 남는다.
+        await dot(a).focus();
+        const focusedName = () => tab.evaluate(() => document.activeElement.getAttribute('aria-label'));
+        const name = await focusedName();
+        assert.equal(name, a.name + ', 저장, 미리보기');
+        await moveTo(far);
+        assert.equal(await focusedName(), name);
+        await moveTo(a);
+        await matchesData(() => true);
+        assert.equal(await focusedName(), name);
+
+        // 필터를 건 뒤 처음 나타난 점과 이미 있던 점이 모두 최신 상태다.
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&tab=saved');
+        await rows(tab).first().waitFor();
+        await tab.evaluate(() => {
+          for (let i = 0; i < 40; i++) document.querySelector('#map-zoom-in').click();
+        });
+        await moveTo(a);
+        await matchesData((c) => c.id === a.id);
+        assert.deepEqual(await look(a), ['dot-saved', '0']);
+        assert.deepEqual(await look(b), ['dot-base', '-1']);
+        await tab.click('[data-tab=all]');
+        assert.deepEqual(await look(b), ['dot-on', '0']);
+        await moveTo(far);
+        await matchesData(() => true);
+        for (const key of ['Enter', ' ']) {
+          await dot(far).press(key);
+          assert.equal(await focused(tab), 'dp-open');
+          assert.equal((await look(far))[0], 'dot-on dot-selected');
+          await tab.click('#dp-close');
+          assert.equal((await look(far))[0], 'dot-on');
+        }
+        await dot(far).press('Enter');
+        await tab.keyboard.press('Enter');
+        assert.equal(await tab.locator('#d-name').innerText(), far.name);
+        await tab.click('#d-save');
+        await tab.waitForSelector('#d-save[aria-pressed=true]');
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        await tab.click('#d-close');
+        assert.equal((await look(far))[0], 'dot-visit dot-selected');
+        assert.equal(await dot(far).getAttribute('aria-label'), far.name + ', 방문, 저장, 미리보기');
       },
       async 'map numbers have enough contrast'(tab) {
         await tab.goto(base);

@@ -476,7 +476,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       else rows[i].removeAttribute('aria-current');
     }
   }
-  var dotEls = [];
+  // 카페 id → 점. 확대한 지도에 나온 적이 있는 점만 들어 있다.
+  var dotEls = new Map();
+  let shownIds = new Set();
   var distPaths = [];
   var distLabelEls = [];
   var dotLayerEl = null;
@@ -591,13 +593,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       'viewBox',
       mapCam.x.toFixed(5) + ' ' + mapCam.y.toFixed(5) + ' ' + mapCam.w.toFixed(5) + ' ' + mapCam.h.toFixed(5),
     );
-    var r = (4.2 / mapCam.z).toFixed(3);
-    var sw = (1.1 / mapCam.z).toFixed(3);
     var lsw = (0.85 / mapCam.z).toFixed(3);
-    for (var i = 0; i < dotEls.length; i++) {
-      dotEls[i].setAttribute('r', r);
-      dotEls[i].style.strokeWidth = sw;
-    }
+    dotEls.forEach(sizeDot);
     for (var j = 0; j < distPaths.length; j++) {
       distPaths[j].style.strokeWidth = lsw;
     }
@@ -632,13 +629,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     userDotLayerEl.appendChild(pulse);
     userDotLayerEl.appendChild(dot);
   }
-  function inView(x, y) {
+  // 화면 안인지 묻는 함수를 만든다. margin 은 화면 크기에 대한 여유 비율이다.
+  function viewTest(margin = 0) {
     const ratio = distSvg.clientWidth / (distSvg.clientHeight || 1) || 4 / 3;
-    const dx = Math.max(0, mapCam.h * ratio - mapCam.w) / 2;
-    const dy = Math.max(0, mapCam.w / ratio - mapCam.h) / 2;
-    return (
-      x >= mapCam.x - dx && x <= mapCam.x + mapCam.w + dx && y >= mapCam.y - dy && y <= mapCam.y + mapCam.h + dy
-    );
+    const dx = Math.max(0, mapCam.h * ratio - mapCam.w) / 2 + mapCam.w * margin;
+    const dy = Math.max(0, mapCam.w / ratio - mapCam.h) / 2 + mapCam.h * margin;
+    const { x: left, y: top, w, h } = mapCam;
+    return ([x, y]) => x >= left - dx && x <= left + w + dx && y >= top - dy && y <= top + h + dy;
   }
   // 지도 안의 숫자와 점을 버튼처럼 쓴다. 화면 밖에 있으면 초점을 받지 않는다.
   function makeMapButton(node, label, activate) {
@@ -663,14 +660,52 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     node.setAttribute('tabindex', on ? '0' : '-1');
     node.setAttribute('aria-hidden', String(!on));
   }
+  function sizeDot(dot) {
+    dot.setAttribute('r', (4.2 / mapCam.z).toFixed(3));
+    dot.style.strokeWidth = (1.1 / mapCam.z).toFixed(3);
+  }
+  function paintDot(dot, id) {
+    const kind = !shownIds.has(id) ? 'base' : visits.has(id) ? 'visit' : saved.has(id) ? 'saved' : 'on';
+    dot.setAttribute('class', 'dot-' + kind + (id === previewId ? ' dot-selected' : ''));
+    dot.setAttribute('aria-label', cafeMapLabel(byId.get(id)));
+  }
+  function makeDot(c) {
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    const [x, y] = cafeCoords[c.id];
+    dot.setAttribute('cx', x.toFixed(5));
+    dot.setAttribute('cy', y.toFixed(5));
+    makeMapButton(dot, '', () => {
+      if (shownIds.has(c.id)) showMapPreview(c.id);
+    });
+    sizeDot(dot);
+    paintDot(dot, c.id);
+    return dot;
+  }
+  // 화면에 들어온 점만 만들고, 만든 점은 지우지 않는다. 지우면 그 점에 있던 키보드 초점이 사라진다.
+  function addDotsInView() {
+    const near = viewTest(0.25);
+    // 겹치는 순서와 Tab 순서가 카페 순서와 같도록 뒤에서부터 끼워 넣는다.
+    let next = null;
+    for (let i = CAFES.length - 1; i >= 0; i--) {
+      const { id } = CAFES[i];
+      let dot = dotEls.get(id);
+      if (!dot) {
+        if (!near(cafeCoords[id])) continue;
+        dot = makeDot(CAFES[i]);
+        dotEls.set(id, dot);
+        dotLayerEl.insertBefore(dot, next);
+      }
+      next = dot;
+    }
+  }
   function updateClusterVisibility() {
     var useClusters = mapCam.z < mapMaxZoom || !streetView;
     if (dotLayerEl) {
       dotLayerEl.style.opacity = useClusters ? '0' : '1';
       dotLayerEl.style.pointerEvents = useClusters ? 'none' : 'auto';
-      dotEls.forEach((dot, i) =>
-        setMapButton(dot, !useClusters && !dot.classList.contains('dot-base') && inView(...cafeCoords[CAFES[i].id])),
-      );
+      const inView = viewTest();
+      if (!useClusters) addDotsInView();
+      dotEls.forEach((dot, id) => setMapButton(dot, !useClusters && shownIds.has(id) && inView(cafeCoords[id])));
     }
     if (clusterLayerEl) {
       clusterLayerEl.style.opacity = useClusters ? '1' : '0';
@@ -740,6 +775,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         occupied.push({ x, y, w, h });
       }
     }
+    const inView = viewTest();
     const pxPerUnit = Math.min(distSvg.clientWidth / mapW, distSvg.clientHeight / mapH) || 1;
     groups.forEach(function (g) {
       var cx = g.sx / g.n;
@@ -813,7 +849,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         : g.n === 1
           ? cafeMapLabel(byId.get(g.firstId))
           : '카페 ' + g.n + '곳' + counts + ', 확대';
-      setMapButton(wrap, inView(cx, cy));
+      setMapButton(wrap, inView([cx, cy]));
       makeMapButton(wrap, label, () => {
         if (national) {
           chooseCity(g.city);
@@ -1271,20 +1307,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     var dotLayer = document.createElementNS(NS, 'g');
     dotLayer.setAttribute('class', 'dist-dot-layer');
     cafeCoords = Object.create(null);
-    dotEls = CAFES.map(function (c) {
-      var xy = proj(c.lng, c.lat);
-      cafeCoords[c.id] = xy;
-      var dot = document.createElementNS(NS, 'circle');
-      dot.setAttribute('cx', xy[0].toFixed(5));
-      dot.setAttribute('cy', xy[1].toFixed(5));
-      dot.setAttribute('r', '2.8');
-      dot.setAttribute('class', 'dot-on');
-      makeMapButton(dot, cafeMapLabel(c), () => {
-        if (!dot.classList.contains('dot-base')) showMapPreview(c.id);
-      });
-      dotLayer.appendChild(dot);
-      return dot;
-    });
+    dotEls = new Map();
+    for (const c of CAFES) cafeCoords[c.id] = proj(c.lng, c.lat);
     var clusterLayer = document.createElementNS(NS, 'g');
     clusterLayer.setAttribute('class', 'dist-cluster-layer');
     var userDotLayer = document.createElementNS(NS, 'g');
@@ -1344,9 +1368,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     highlightPreviewDot();
   }
   function highlightPreviewDot() {
-    for (var i = 0; i < CAFES.length; i++) {
-      if (dotEls[i]) dotEls[i].classList.toggle('dot-selected', previewId === CAFES[i].id);
-    }
+    dotEls.forEach((dot, id) => dot.classList.toggle('dot-selected', previewId === id));
   }
   // 큰 지도에서는 미리보기 높이만큼 지도 버튼을 위로 올린다.
   new ResizeObserver(() => mapWrapEl.style.setProperty('--preview', dpEl.offsetHeight + 'px')).observe(dpEl);
@@ -1355,26 +1377,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     if (previewId) openDetail(previewId, e.detail === 0);
   });
   function renderDist(items) {
-    if (!dotEls.length) return;
+    if (!CAFES.length) return;
     for (var j = 0; j < distPaths.length; j++) {
       var pa = distPaths[j].getAttribute('data-area');
       distPaths[j].classList.toggle('is-active', view.area !== 'all' && pa === view.area);
     }
-    var vis = new Set();
-    items.forEach(function (c) {
-      vis.add(c.id);
-    });
-    for (var i = 0; i < CAFES.length; i++) {
-      var c = CAFES[i];
-      var cls = 'dot-base';
-      if (vis.has(c.id)) {
-        if (visits.has(c.id)) cls = 'dot-visit';
-        else if (saved.has(c.id)) cls = 'dot-saved';
-        else cls = 'dot-on';
-      }
-      dotEls[i].setAttribute('class', cls);
-      dotEls[i].setAttribute('aria-label', cafeMapLabel(c));
-    }
+    shownIds = new Set(items.map((c) => c.id));
+    dotEls.forEach(paintDot);
     lastDistItems = items;
     updateClusterVisibility();
     renderUserDot();
