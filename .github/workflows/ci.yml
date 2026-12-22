@@ -41,6 +41,9 @@ jobs:
       - name: Test guest records and database isolation
         run: npm run test:records
 
+      - name: Test public API caching
+        run: npm run test:api
+
       - name: Test region registration SQL
         run: npm run test:region
 
