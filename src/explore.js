@@ -1522,7 +1522,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       const link = dMapLinks.querySelectorAll('a')[i];
       link.href = c.links[key];
       const provider = ['네이버 지도', '카카오맵', 'Google 지도'][i];
-      link.textContent = provider + '에서 찾기';
+      link.textContent = provider;
       link.setAttribute('aria-label', provider + '에서 찾기: ' + c.name + ' (새 창)');
     }
     $('record-scope').textContent = records.account

@@ -1561,8 +1561,15 @@ body:has(.is-expanded) {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  height: 46px;
+  /* 글자를 크게 보면 잘리지 않고 두 줄이 된다. */
+  height: auto;
+  min-height: 46px;
+  padding-inline: 4px;
   font-size: 13px;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 #record-scope {
   font-size: 12px;
@@ -1613,12 +1620,7 @@ body:has(.is-expanded) {
 }
 #d-map-links {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 480px) and (max-width: 899.98px) {
-  #d-map-links {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 #tile-status {
   color: var(--quiet);
