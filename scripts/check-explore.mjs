@@ -131,7 +131,36 @@ try {
   const links = page.locator('#d-map-links a');
   assert.equal(await links.count(), 3);
   assert.match(await links.first().getAttribute('href'), /place\/1452367571/);
-  assert.deepEqual(await links.allInnerTexts(), ['네이버 지도', '카카오맵', 'Google 지도']);
+  assert.deepEqual(await links.allInnerTexts(), [
+    '네이버 지도에서 찾기',
+    '카카오맵에서 찾기',
+    'Google 지도에서 찾기',
+  ]);
+  assert.deepEqual(await links.evaluateAll((all) => all.map((a) => a.getAttribute('aria-label'))), [
+    '네이버 지도에서 찾기: 에어리커피 (새 창)',
+    '카카오맵에서 찾기: 에어리커피 (새 창)',
+    'Google 지도에서 찾기: 에어리커피 (새 창)',
+  ]);
+  for (const width of [320, 360, 375, 480, 899, 900]) {
+    await page.setViewportSize({ width, height: 812 });
+    const clipped = await links.evaluateAll((all) =>
+      all.filter((a) => {
+        const text = document.createRange();
+        text.selectNodeContents(a);
+        const box = a.getBoundingClientRect();
+        const label = text.getBoundingClientRect();
+        return (
+          label.left < box.left + 4 || label.right > box.right - 4 || box.left < 0 || box.right > innerWidth || label.height > 24
+        );
+      }).map((a) => a.textContent),
+    );
+    assert.deepEqual(clipped, [], 'map buttons fit at ' + width);
+    if (width === 360) {
+      await page.locator('#d-map-links').scrollIntoViewIfNeeded();
+      await page.screenshot({ animations: 'disabled', path: '.next/map-buttons-360.png' });
+    }
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
   assert.match(
     decodeURIComponent(await links.last().getAttribute('href')),
     /부산 중구 에어리커피$/,
