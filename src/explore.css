@@ -894,10 +894,10 @@ a:focus-visible {
     transform 140ms ease-out,
     fill 140ms ease-out;
 }
-.dist-cluster-bg.has-visit {
+:is(.dist-cluster-bg, .dist-cluster-mark).has-visit {
   fill: #15803d;
 }
-.dist-cluster-bg.has-saved {
+:is(.dist-cluster-bg, .dist-cluster-mark).has-saved {
   fill: #a85a14;
 }
 .dist-cluster-text {
@@ -928,10 +928,10 @@ a:focus-visible {
   .dist-cluster-text {
     fill: #0a0a0a;
   }
-  .dist-cluster-bg.has-visit {
+  :is(.dist-cluster-bg, .dist-cluster-mark).has-visit {
     fill: #22c55e;
   }
-  .dist-cluster-bg.has-saved {
+  :is(.dist-cluster-bg, .dist-cluster-mark).has-saved {
     fill: #e5903d;
   }
 }
@@ -1886,4 +1886,13 @@ body:has(.is-expanded) {
   background: var(--key);
   color: var(--on-key);
   font-weight: 600;
+}
+.dist-cluster-mark {
+  stroke: #ffffff;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-cluster-mark {
+    stroke: #1e222a;
+  }
 }
