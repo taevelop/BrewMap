@@ -1,4 +1,4 @@
-import { publicCacheHeaders } from '../public-cache.js';
+import { publicJson } from '../public-cache.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,11 +80,10 @@ export async function GET() {
     const cafeRows = await readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status,cafe_capabilities(capability_id,confidence,verification_source,verified_at)&status=eq.active&order=city.asc,area.asc,name.asc,id.asc&cafe_capabilities.order=capability_id.asc');
     const cafes = cafeRows.map(mapCafe);
 
-    return Response.json(
-      { source: 'supabase', cafes },
-      // 빈 목록은 정상 상태가 아니므로 남겨 두지 않는다.
-      { headers: cafes.length ? publicCacheHeaders : { 'cache-control': 'no-store' } },
-    );
+    const payload = { source: 'supabase', cafes };
+    // 빈 목록은 정상 상태가 아니므로 남겨 두지 않는다.
+    if (!cafes.length) return Response.json(payload, { headers: { 'cache-control': 'no-store' } });
+    return publicJson(payload);
   } catch (error) {
     console.error(`BrewMap cafe API failed. ${error.message}`);
     return Response.json(
