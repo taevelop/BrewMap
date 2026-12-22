@@ -1,5 +1,6 @@
-const CACHE_NAME = 'brewmap-pwa-v20';
-const ASSET_VERSION = '20261222-explore';
+// __BUILD_ID__ 는 scripts/sync-public.mjs 가 커밋 번호로 바꾼다. 배포가 바뀌면 예전 저장소가 지워진다.
+const CACHE_NAME = 'brewmap-pwa-__BUILD_ID__';
+const CARRIED_HEADER = 'x-brewmap-carried';
 const APP_SHELL = [
   '/',
   '/retro',
@@ -18,8 +19,6 @@ const APP_SHELL = [
   '/data/seed-cafes.csv',
 ];
 
-void ASSET_VERSION;
-
 self.addEventListener('install', (event) => {
   event.waitUntil(
     precacheAppShell()
@@ -29,11 +28,32 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('brewmap-pwa-') && key !== CACHE_NAME).map((key) => caches.delete(key))))
+    replaceOldCaches()
       .then(() => self.clients.claim()),
   );
 });
+
+async function replaceOldCaches() {
+  const oldKeys = (await caches.keys()).filter((key) => key.startsWith('brewmap-pwa-') && key !== CACHE_NAME);
+  await Promise.all(oldKeys.map(async (key) => {
+    await carryStaticFiles(key).catch(() => {});
+    await caches.delete(key);
+  }));
+}
+
+// 배포 직후 화면의 JS·CSS 는 예전 서비스 워커가 예전 저장소에 넣는다. 바로 오프라인이 되어도 열리도록 옮긴다.
+// 옮긴 뒤 다시 받지 않은 파일은 표시가 남아 있어 다음 배포 때 버려진다.
+async function carryStaticFiles(oldKey) {
+  const [oldCache, cache] = await Promise.all([caches.open(oldKey), caches.open(CACHE_NAME)]);
+  const requests = (await oldCache.keys()).filter((request) => new URL(request.url).pathname.startsWith('/_next/static/'));
+  await Promise.all(requests.map(async (request) => {
+    const response = await oldCache.match(request);
+    if (!response || response.headers.has(CARRIED_HEADER) || await cache.match(request)) return;
+    const headers = new Headers(response.headers);
+    headers.set(CARRIED_HEADER, '1');
+    await cache.put(request, new Response(await response.blob(), { status: response.status, headers }));
+  }));
+}
 
 function responseContentType(response) {
   return response.headers.get('content-type')?.toLowerCase() || '';
@@ -65,7 +85,8 @@ async function precacheAppShell() {
 
   await Promise.all(APP_SHELL.map(async (url) => {
     try {
-      const request = new Request(url, { cache: 'reload' });
+      // 배포마다 다시 받으므로, 바뀌지 않은 파일은 서버가 304 로만 답하게 한다.
+      const request = new Request(url, { cache: 'no-cache' });
       const response = await fetch(request);
       if (await shouldCacheResponse(request, response)) await cache.put(url, response.clone());
     } catch {
