@@ -134,9 +134,9 @@ const verificationSources = ['owner_verified', 'admin_verified', 'user_report', 
 const csvRequiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'longitude', 'capabilities', 'confidence', 'verification_source'];
 const csvOptionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const curationAssets = {
-  jeonpo: '/assets/curation/jeonpo-local-espresso.png',
-  haeundae: '/assets/curation/haeundae-seaside-cafe.png',
-  detail: '/assets/curation/handdrip-detail-tools.png',
+  jeonpo: '/assets/curation/jeonpo-local-espresso.webp',
+  haeundae: '/assets/curation/haeundae-seaside-cafe.webp',
+  detail: '/assets/curation/handdrip-detail-tools.webp',
 };
 const areaCuration = {
   전포: {
@@ -234,7 +234,7 @@ const defaultAdminContentPages = [
         content: {
           title: '부산 - 전포',
           body: '골목 에스프레소',
-          imageUrl: '/assets/curation/jeonpo-local-espresso.png',
+          imageUrl: '/assets/curation/jeonpo-local-espresso.webp',
           linkedArea: '전포',
           linkedFilter: 'espresso_machine',
         },
