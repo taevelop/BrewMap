@@ -234,6 +234,17 @@ for (const id of Object.keys(changedSearches)) {
   if (!publicCafes.some((cafe) => cafe.id === id)) errors.push(`${id}: map search rule has no cafe.`);
 }
 
+// 공개 목록에서 뺀 카페가 초기 데이터로 되살아나지 않게 한다.
+const publicIds = new Set(publicCafes.map((cafe) => cafe.id));
+const seedSql = await readFile('supabase/seed.sql', 'utf8');
+const seedSqlIds = [...seedSql.matchAll(/^  \('([a-z0-9-]+)', '(?:[^']|'')*', '(?:busan|seoul)', /gm)].map((match) => match[1]);
+for (const id of seenIds) {
+  if (!publicIds.has(id)) errors.push(`${id}: not in data/public-cafes.json. Remove it from ${seedPath} and run npm run supabase:seed:sql.`);
+}
+if (seedSqlIds.length !== seenIds.size || seedSqlIds.some((id) => !seenIds.has(id))) {
+  errors.push(`supabase/seed.sql does not match ${seedPath}. Run npm run supabase:seed:sql.`);
+}
+
 console.log('BrewMap seed data check');
 console.log(`Rows: ${rowCount}`);
 console.log(`Areas: ${formatCountMap(areaCounts)}`);
