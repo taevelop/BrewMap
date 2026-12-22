@@ -1,5 +1,5 @@
-const CACHE_NAME = 'brewmap-pwa-v18';
-const ASSET_VERSION = '20260629-runtime-recovery';
+const CACHE_NAME = 'brewmap-pwa-v19';
+const ASSET_VERSION = '20261222-explore';
 const APP_SHELL = [
   '/',
   '/retro',
@@ -17,6 +17,7 @@ const APP_SHELL = [
   '/assets/curation/haeundae-seaside-cafe.png',
   '/assets/curation/handdrip-detail-tools.png',
   '/manifest.webmanifest',
+  '/data/public-cafes.json',
   '/data/seed-cafes.csv',
 ];
 
@@ -32,7 +33,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('brewmap-pwa-') && key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -104,7 +105,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (requestUrl.pathname.endsWith('/data/seed-cafes.csv')) {
+  if (requestUrl.pathname.endsWith('/data/seed-cafes.csv') || requestUrl.pathname === '/data/public-cafes.json') {
     event.respondWith(networkFirst(request));
     return;
   }

@@ -1,3 +1,5 @@
+import '../../src/styles.css';
+import '../../src/retro-desktop.css';
 import BrewMapRuntime from '../components/BrewMapRuntime';
 
 export const metadata = {
