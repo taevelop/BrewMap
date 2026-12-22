@@ -60,6 +60,8 @@ for (const file of requiredFiles) await access(file);
 const packageJson = await readFile('package.json', 'utf8');
 const generatedSupabaseSeed = await readFile('supabase/seed.sql', 'utf8');
 const layout = await readFile('app/layout.jsx', 'utf8');
+const explore = await readFile('src/explore.js', 'utf8');
+const exploreCss = await readFile('src/explore.css', 'utf8');
 const publicPage = await readFile('app/page.jsx', 'utf8');
 const adminPage = await readFile('app/admin/page.jsx', 'utf8');
 const retroPage = await readFile('app/retro/page.jsx', 'utf8');
@@ -106,12 +108,12 @@ const checks = [
   ['Package declares Next and React dependencies', ['"next"', '"react"', '"react-dom"'].every((dependency) => packageJson.includes(dependency))],
   ['Package declares Supabase seed SQL generation script', packageJson.includes('"supabase:seed:sql"') && packageJson.includes('scripts/generate-supabase-seed.mjs')],
   ['Environment example declares Supabase and Admin variables', ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'BREWMAP_ADMIN_PASSWORD'].every((variable) => envExample.includes(variable))],
-  ['Root layout imports existing BrewMap CSS', layout.includes("import '../src/styles.css'") && layout.includes("import '../src/retro-desktop.css'")],
-  ['Root layout defines Korean metadata and PWA assets', layout.includes('<html lang="ko">') && layout.includes('manifest:') && layout.includes('/manifest.webmanifest') && layout.includes('/favicon.ico') && layout.includes('/apple-touch-icon.png') && layout.includes("themeColor: '#2D1B12'")],
-  ['Public page preserves search/map/saved/report DOM contract', ['data-search-form', 'data-filter-row', 'data-cafe-grid', 'data-map-surface', 'data-saved-list', 'data-saved-scope', 'data-saved-auth-state', 'data-report-form', 'data-detail-dialog'].every((selector) => publicPage.includes(selector))],
-  ['Public page exposes home content slots', ['data-home-hero-headline', 'data-home-hero-body', 'data-home-notice', 'data-home-curation-card'].every((selector) => publicPage.includes(selector))],
-  ['Next pages preserve Korean interface copy', layout.includes('\uBE0C\uB8E8\uB9F5') && publicPage.includes('\uB9C8\uC2DC\uACE0 \uC2F6\uC740') && adminPage.includes('\uC6B4\uC601 \uB3C4\uAD6C') && retroPage.includes('\uAC80\uC0C9 \uC911\uC2EC')],
-  ['Public page points brand assets at Next public root', publicPage.includes('/assets/brewmap-brand-icon.svg') && !publicPage.includes('./assets/brewmap-brand-icon.svg')],
+  ['Route-specific styles isolate explore and operations', publicPage.includes('src/explore.css') && adminPage.includes('src/styles.css') && retroPage.includes('src/retro-desktop.css') && exploreCss.includes('prefers-color-scheme')],
+  ['Root layout defines Korean metadata and PWA assets', layout.includes('<html lang="ko">') && layout.includes('manifest:') && layout.includes('/manifest.webmanifest') && layout.includes('/favicon.ico') && layout.includes('/apple-touch-icon.png') && layout.includes("themeColor: '#F6F7F9'")],
+  ['Public explore, map, account and report contracts', ['search', 'city-row','area-row','tag-row','list','dist-svg','d-visit','d-memo','d-save','detail'].every(id => publicPage.includes('id="'+id+'"')) && publicPage.includes('data-report-form') && explore.includes('mountExplore')],
+  ['Public page exposes published notices', ['data-home-notice', 'data-home-notice-title', 'data-home-notice-body'].every(selector => publicPage.includes(selector))],
+  ['Next pages preserve Korean interface copy', layout.includes('\uBE0C\uB8E8\uB9F5') && publicPage.includes('브루맵') && adminPage.includes('\uC6B4\uC601 \uB3C4\uAD6C') && retroPage.includes('\uAC80\uC0C9 \uC911\uC2EC')],
+  ['All static public glyphs have inline definitions', [...publicPage.matchAll(/href="#(glyph-[^"]+)"/g)].every(([, id]) => publicPage.includes('id="'+id+'"'))],
   ['Public page omits Admin workspace controls', !publicPage.includes('data-admin-cafe-form') && !publicPage.includes('data-csv-input')],
   ['Admin page preserves operations DOM contract', ['data-admin-auth-status', 'data-admin-cafe-form', 'data-admin-cafe-list', 'data-admin-tag-form', 'data-csv-input', 'data-admin-log-list'].every((selector) => adminPage.includes(selector))],
   ['Admin page exposes content management controls', ['#admin-content', 'data-admin-content-form', 'data-admin-content-page-list', 'data-admin-content-block-form', 'data-admin-content-preview'].every((selector) => adminPage.includes(selector))],

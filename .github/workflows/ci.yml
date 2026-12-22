@@ -38,5 +38,11 @@ jobs:
       - name: Check seed data
         run: npm run data:check
 
+      - name: Test guest records and database isolation
+        run: npm run test:records
+
       - name: Build Next.js app
         run: npm run build
+
+      - name: Test the production app in Chrome
+        run: npm run test:explore
