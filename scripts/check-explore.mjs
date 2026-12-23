@@ -81,6 +81,49 @@ try {
     assert.equal(await page.locator('.dist-dot-layer circle').count(), 0);
   };
   const actual = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
+  // 서울과 부산의 도시 지도는 실제 구·군 이름을 쓰고, 이름과 색의 규칙이 같다.
+  const checkDistricts = async (city) => {
+    const { districts } = JSON.parse(await readFile('src/' + city + '.json', 'utf8'));
+    const shown = await page.evaluate(() => ({
+      names: [...document.querySelectorAll('.dist-map-label')].map((e) => e.textContent),
+      visible: [...document.querySelectorAll('.dist-map-label')].filter((e) => e.style.opacity !== '0').length,
+      tiers: [...document.querySelectorAll('.dist-land')].map((e) => e.getAttribute('class')),
+    }));
+    assert.deepEqual(
+      shown.names,
+      districts.map((d) => d.name),
+    );
+    assert(shown.visible > 0 && shown.visible <= 8, city + ' ' + shown.visible);
+    assert.deepEqual(
+      shown.tiers,
+      districts.map((d) => {
+        const count = actual.filter((c) => c.city === city && c.address.split(' ').includes(d.name)).length;
+        return 'dist-land ' + (count >= 16 ? 'tier-3' : 'tier-2');
+      }),
+    );
+    const looks = [];
+    for (const colorScheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme });
+      looks.push(
+        await page.evaluate(async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          const style = (selector) => {
+            const el = document.querySelector(selector);
+            const { fill, stroke, strokeWidth, fontWeight } = getComputedStyle(el);
+            return [fill, stroke, strokeWidth, fontWeight, el.getAttribute('font-size')];
+          };
+          const label = [...document.querySelectorAll('.dist-map-label')].findIndex((e) => e.style.opacity !== '0');
+          return [
+            style('.dist-land.tier-2'),
+            style('.dist-land.tier-3'),
+            style('.dist-map-label:nth-child(' + (label + 1) + ')'),
+          ];
+        }),
+      );
+    }
+    assert.notDeepEqual(looks[0], looks[1]);
+    return looks;
+  };
   {
     const ids = new Set();
     let direct = 0;
@@ -119,7 +162,7 @@ try {
   assert.equal(await page.locator('.dist-land').count(), 17);
   await click('.dist-cluster:has-text("서울") .city-label');
   assert.equal(await page.locator('.dist-land').count(), 25);
-  assert.equal(await page.locator('.dist-land:not(.tier-2, .tier-3)').count(), 0);
+  const seoulLooks = await checkDistricts('seoul');
   assert.equal(
     await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
     'none',
@@ -146,6 +189,8 @@ try {
   await click('#map-back');
   await click('#city-row [data-key=부산]');
   assert.equal(await page.locator('.dist-land').count(), 16);
+  assert.deepEqual(await checkDistricts('busan'), seoulLooks);
+  console.log('PASS district names and colors');
   assert.equal(
     await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
     'none',
