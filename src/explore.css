@@ -1316,6 +1316,21 @@ a:focus-visible {
   font-weight: 600;
   white-space: nowrap;
 }
+.report-link {
+  flex: none;
+  padding: 0 18px;
+}
+.report-note {
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+  word-break: keep-all;
+  color: var(--quiet);
+}
+#empty-report-wrap .report-note {
+  margin-top: 6px;
+}
 .d-block {
   display: flex;
   flex-direction: column;
