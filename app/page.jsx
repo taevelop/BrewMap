@@ -202,6 +202,10 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <button id="report-this">정보 수정 요청</button>
 </div>
 </section>
+<section class="d-block" id="d-nearby" aria-labelledby="d-nearby-title" hidden>
+<h3 class="block-label" id="d-nearby-title">근처 카페 · 직선거리</h3>
+<ul class="nearby-list" id="d-nearby-list"></ul>
+</section>
 </div>
 </aside>
 </div>

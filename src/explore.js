@@ -1762,7 +1762,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function render() {
     const spot = focusSpot();
     const filter = JSON.stringify([city, view.tab, view.q, view.area, [...view.tags]]);
-    if (filter !== lastFilter) limit = 40;
+    if (filter !== lastFilter) {
+      limit = 40;
+      if (locNote.textContent === missingCafe) showNote('');
+    }
     lastFilter = filter;
     for (const [key, chip] of cityChips) {
       chip.btn.classList.toggle('is-on', key === city);
@@ -1843,8 +1846,32 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     dMemoStatus.classList.toggle('is-error', drafts.has(c.id));
     memoAlert.hidden = true;
 
+    showNearby(c);
     syncSaveBtn(c);
     syncVisitBtn(c);
+  }
+  // 필터와 상관없이 등록된 카페 전체에서 찾는다. 1km 안에 없으면 칸을 숨긴다.
+  function showNearby(c) {
+    const near = cafes
+      .filter((o) => o.id !== c.id)
+      .map((o) => ({ id: o.id, name: o.name, m: distM(c, o) }))
+      .filter((o) => o.m <= 1000)
+      .sort((a, b) => a.m - b.m)
+      .slice(0, 3);
+    $('d-nearby').hidden = !near.length;
+    $('d-nearby-list').replaceChildren(
+      ...near.map((o) => {
+        const button = el('button', 'nearby-cafe');
+        button.type = 'button';
+        button.setAttribute('aria-label', o.name + ', 직선거리 ' + fmtDist(o.m));
+        button.append(el('span', '', o.name), el('span', '', fmtDist(o.m)));
+        // 누른 버튼이 없어지므로 초점을 새 카페 이름으로 옮긴다.
+        button.onclick = () => openDetail(o.id, true);
+        const item = el('li');
+        item.append(button);
+        return item;
+      }),
+    );
   }
   function syncSaveBtn(c) {
     var on = saved.has(c.id);
@@ -1936,6 +1963,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       }
     }
   }
+  let openedFrom = null;
   function openDetail(id, byKeyboard = false) {
     if (mapExpanded) setMapExpanded(false);
     var c = byId.get(id);
@@ -1944,6 +1972,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     var isNew = activeId !== id;
     var wasHidden = detailEl.hidden;
     activeId = id;
+    if (wasHidden) openedFrom = id;
     if (isNew) {
       populateDetail(c);
       detailEl.scrollTop = 0;
@@ -1981,6 +2010,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       } catch (error) {
         // 사용자가 공유 창을 닫았거나 이미 열려 있다.
         if (['AbortError', 'InvalidStateError'].includes(error.name)) return;
+        // 공유를 기다리는 동안 다른 카페로 옮겼으면 예전 카페 주소를 복사하지 않는다.
+        if (activeId !== c.id) return;
       }
     }
     let copied = true;
@@ -2008,8 +2039,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     activeId = null;
     highlightRows();
 
-    const row = [...listEl.children].find((node) => node.dataset.id === prev);
-    (row || tabsEl.querySelector('.is-on')).focus({ preventScroll: true });
+    // 근처 카페로 옮겨 가 목록에 없는 카페면 처음 연 카페의 줄로 돌아간다.
+    const rowOf = (id) => [...listEl.children].find((node) => node.dataset.id === id);
+    (rowOf(prev) || rowOf(openedFrom) || tabsEl.querySelector('.is-on')).focus({ preventScroll: true });
     leaveOverlay();
   }
   listEl.addEventListener('click', function (e) {
