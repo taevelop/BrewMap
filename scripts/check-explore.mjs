@@ -508,6 +508,27 @@ try {
       });
     const rows = (tab) => tab.locator('#list .row');
     const param = (tab, key) => new URL(tab.url()).searchParams.get(key);
+    // 지도 안에서 버튼에 가리지 않은 곳에 마우스를 올린다.
+    const overMap = async (tab) => {
+      const at = await tab.evaluate(() => {
+        const svg = document.querySelector('#dist-svg');
+        const box = svg.getBoundingClientRect();
+        for (const [fx, fy] of [[0.3, 0.4], [0.3, 0.6], [0.5, 0.5]]) {
+          const [x, y] = [box.left + box.width * fx, box.top + box.height * fy];
+          if (svg.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
+      });
+      await tab.mouse.move(at.x - 10, at.y - 10);
+      await tab.mouse.move(at.x, at.y);
+      return at;
+    };
+    // 지도 배율, 마우스 밑의 지도 좌표, 페이지 위치
+    const wheelState = (tab, at) =>
+      tab.evaluate(({ x, y }) => {
+        const svg = document.querySelector('#dist-svg');
+        const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+        return { zoom: +(320 / svg.viewBox.baseVal.width).toFixed(3), x: p.x, y: p.y, scroll: scrollY };
+      }, at);
     const checks = {
       async 'back closes detail only'(tab) {
         await tab.goto('about:blank');
@@ -598,28 +619,108 @@ try {
         await swipe((i) => [[120, 400 - i * 15]]);
         assert.notEqual(await viewBox(), before, 'one finger moves the large map');
       },
-      async 'wheel scrolls the page over the small map'(tab) {
+      async 'wheel zooms the small map at the pointer'(tab) {
+        for (const city of ['all', '서울', '부산']) {
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+          await tab.click('#city-row [data-key="' + city + '"]');
+          const at = await overMap(tab);
+          const start = await wheelState(tab, at);
+          assert.equal(start.zoom, 1, city);
+          await tab.mouse.wheel(0, -100);
+          await tab.mouse.wheel(0, -100);
+          await settle(tab);
+          const zoomed = await wheelState(tab, at);
+          assert(Math.abs(zoomed.zoom - 1.5625) < 0.01, city + ' zoom ' + zoomed.zoom);
+          assert(Math.hypot(zoomed.x - start.x, zoomed.y - start.y) < 0.5, city + ' keeps the point under the mouse');
+          assert.equal(zoomed.scroll, 0);
+          // 트랙패드처럼 조금씩 굴리면 굴린 양만큼만 확대한다.
+          for (let i = 0; i < 10; i++) await tab.mouse.wheel(0, -10);
+          await settle(tab);
+          const smooth = await wheelState(tab, at);
+          assert(Math.abs(smooth.zoom / zoomed.zoom - 1.25) < 0.01, city + ' smooth ' + smooth.zoom);
+          for (let i = 0; i < 4; i++) await tab.mouse.wheel(0, 100);
+          await settle(tab);
+          assert.deepEqual([(await wheelState(tab, at)).zoom, (await wheelState(tab, at)).scroll], [1, 0], city);
+          // 더 축소할 수 없으면 페이지가 움직인다.
+          await tab.waitForTimeout(600);
+          await tab.mouse.wheel(0, 100);
+          await tab.waitForFunction(() => scrollY === 100);
+          assert.equal((await wheelState(tab, at)).zoom, 1);
+        }
+      },
+      async 'page wheel passes over the map'(tab) {
         await tab.goto(base);
         await rows(tab).first().waitFor();
-        const pointAtMap = async () => {
-          const box = await tab.locator('#dist-svg').boundingBox();
-          await tab.mouse.move(box.x + 100, box.y + 100);
-        };
-        await pointAtMap();
-        await tab.mouse.wheel(0, 200);
-        await tab.waitForFunction(() => scrollY === 200);
-        await pointAtMap();
+        const box = await tab.locator('#dist-svg').boundingBox();
+        const x = box.x + 100;
+        const y = box.y - 100;
+        const inMap = () => tab.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#dist-svg'), [x, y]);
+        await tab.mouse.move(x, y);
+        assert.equal(await inMap(), false);
+        for (let i = 1; i <= 4; i++) {
+          await tab.mouse.wheel(0, 80);
+          await tab.waitForFunction((top) => scrollY === top, i * 80);
+          // 쉬었다 굴려도 마우스를 움직이지 않았으면 페이지가 움직인다.
+          await tab.waitForTimeout(600);
+        }
+        assert.equal(await inMap(), true);
+        await tab.mouse.wheel(0, -80);
+        await tab.waitForFunction(() => scrollY === 240);
         assert.equal(await tab.locator('#map-zoom-badge').isVisible(), false);
+        // 마우스를 움직이면 그때부터 지도가 확대된다.
+        await tab.waitForTimeout(600);
+        await tab.mouse.move(x + 20, y + 10, { steps: 4 });
+        await tab.mouse.wheel(0, -100);
+        await tab.waitForSelector('#map-zoom-badge:not([hidden])');
+        assert.equal(await tab.evaluate(() => scrollY), 240);
+      },
+      async 'wheel leaves a district for the city map'(tab) {
+        for (const [city, district] of [
+          ['서울', '강남구'],
+          ['부산', '해운대구'],
+        ]) {
+          await tab.goto(base + '/?city=' + encodeURIComponent(city));
+          await tab.locator('.dist-cluster[data-key="' + district + '"]').dispatchEvent('click');
+          const level = () => tab.locator('#dist-map-wrap').getAttribute('data-level');
+          assert.equal(await level(), 'street', district);
+          const at = await overMap(tab);
+          await tab.mouse.wheel(0, 100);
+          await settle(tab);
+          assert.equal(await level(), 'city', district + ' to ' + city);
+          assert.equal(await tab.locator('#map-back').innerText(), '← 전국');
+          assert((await tab.locator('.dist-cluster').count()) > 1);
+          for (let i = 0; i < 30 && (await wheelState(tab, at)).zoom > 1; i++) await tab.mouse.wheel(0, 100);
+          const end = await wheelState(tab, at);
+          assert.deepEqual([end.zoom, end.scroll], [1, 0]);
+          assert.deepEqual([param(tab, 'city'), param(tab, 'area')], [city, null]);
+        }
+      },
+      async 'wheel in the large map and with ctrl'(tab) {
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        // 페이지를 굴리던 자리에서도 Ctrl + 휠은 지도를 확대한다.
+        const at = await overMap(tab);
+        await tab.mouse.wheel(0, 100);
+        await tab.waitForFunction(() => scrollY === 100);
         await tab.keyboard.down('Control');
         await tab.mouse.wheel(0, -100);
+        await settle(tab);
+        assert.equal((await wheelState(tab, at)).zoom, 1.25);
+        for (let i = 0; i < 3; i++) await tab.mouse.wheel(0, 100);
         await tab.keyboard.up('Control');
-        await tab.waitForSelector('#map-zoom-badge:not([hidden])');
+        await settle(tab);
+        assert.deepEqual([(await wheelState(tab, at)).zoom, (await wheelState(tab, at)).scroll], [1, 100]);
         await tab.click('#map-expand-btn');
-        const zoom = await tab.locator('#map-zoom-badge').innerText();
-        await tab.mouse.move(400, 400);
+        const large = await overMap(tab);
         await tab.mouse.wheel(0, -100);
         await settle(tab);
-        assert.notEqual(await tab.locator('#map-zoom-badge').innerText(), zoom);
+        assert.equal((await wheelState(tab, large)).zoom, 1.25);
+        for (let i = 0; i < 4; i++) {
+          await tab.mouse.wheel(0, 100);
+          await tab.waitForTimeout(200);
+        }
+        assert.deepEqual([(await wheelState(tab, large)).zoom, (await wheelState(tab, large)).scroll], [1, 100]);
       },
       async 'keyboard opens detail with focus'(tab) {
         await tab.goto(base);

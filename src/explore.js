@@ -1226,18 +1226,49 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         startCamY = mapCam.y;
       }
     }
+    // 페이지를 굴리다 지도가 마우스 밑으로 들어오면 페이지가 계속 움직인다.
+    // 굴리기를 멈추고 마우스를 움직이거나 지도를 누르면 그때부터 휠이 지도를 확대한다.
+    const WHEEL_PAUSE = 300;
+    let pageWheel = null;
+    let lastWheelZoom = -Infinity;
+    function releasePageWheel(e) {
+      if (!pageWheel || e.timeStamp - pageWheel.at < WHEEL_PAUSE) return;
+      if (Math.hypot(e.clientX - pageWheel.x, e.clientY - pageWheel.y) >= 5) pageWheel = null;
+    }
     distSvg.addEventListener('pointerup', endPointer);
     distSvg.addEventListener('pointercancel', endPointer);
     distSvg.addEventListener(
       'wheel',
       function (e) {
-        // 작은 지도에서는 휠이 페이지를 움직인다. 트랙패드 두 손가락 확대도 ctrlKey 로 들어온다.
-        if (!mapExpanded && !e.ctrlKey && !e.metaKey) return;
+        let factor = e.deltaY < 0 ? 1.25 : 0.8;
+        // 트랙패드 두 손가락 확대도 ctrlKey 로 들어온다.
+        if (!mapExpanded && !e.ctrlKey && !e.metaKey) {
+          releasePageWheel(e);
+          if (pageWheel || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+          if (e.deltaY > 0 && mapCam.z <= 1.001) {
+            // 끝까지 축소한 휠의 남은 움직임으로 페이지가 갑자기 밀리지 않게 잠깐 막는다.
+            if (e.timeStamp - lastWheelZoom < WHEEL_PAUSE) e.preventDefault();
+            return;
+          }
+          lastWheelZoom = e.timeStamp;
+          // 트랙패드는 조금씩 자주 들어오므로 굴린 양만큼만 확대한다. 마우스 휠 한 칸이 약 100px 이다.
+          const notches = (e.deltaY * (e.deltaMode ? 33 : 1)) / 100;
+          factor = 0.8 ** Math.max(-1, Math.min(1, notches));
+        }
         e.preventDefault();
         var pt = clientToSvg(e.clientX, e.clientY);
-        zoomAt(e.deltaY < 0 ? 1.25 : 0.8, pt[0], pt[1]);
+        zoomAt(factor, pt[0], pt[1]);
       },
       { passive: false },
+    );
+    distSvg.addEventListener('pointermove', releasePageWheel);
+    distSvg.addEventListener('pointerdown', () => (pageWheel = null));
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.defaultPrevented) pageWheel = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+      },
+      { passive: true },
     );
     // 작은 지도는 세로 밀기를 페이지에 넘기므로(touch-action: pan-y) 두 손가락 동작만 지도가 맡는다.
     for (const type of ['touchstart', 'touchmove'])
