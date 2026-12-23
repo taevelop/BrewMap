@@ -246,14 +246,25 @@ for (const id of Object.keys(changedSearches)) {
 }
 
 // 공개 목록에서 뺀 카페가 초기 데이터로 되살아나지 않게 한다.
-const publicIds = new Set(publicCafes.map((cafe) => cafe.id));
+const publicAreas = new Map(publicCafes.map((cafe) => [cafe.id, cafe.area]));
 const seedSql = await readFile('supabase/seed.sql', 'utf8');
-const seedSqlIds = [...seedSql.matchAll(/^  \('([a-z0-9-]+)', '(?:[^']|'')*', '(?:busan|seoul)', /gm)].map((match) => match[1]);
-for (const id of seenIds) {
-  if (!publicIds.has(id)) errors.push(`${id}: not in data/public-cafes.json. Remove it from ${seedPath} and run npm run supabase:seed:sql.`);
+const seedSqlCafes = [
+  ...seedSql.matchAll(/^  \('([a-z0-9-]+)', '((?:[^']|'')*)', '(busan|seoul)', '((?:[^']|'')*)', '((?:[^']|'')*)', ([\d.-]+), ([\d.-]+), /gm),
+].map((match) => match.slice(1).map((value) => value.replaceAll("''", "'")));
+for (const { id, area } of cafeRows) {
+  if (!publicAreas.has(id)) errors.push(`${id}: not in data/public-cafes.json. Remove it from ${seedPath} and run npm run supabase:seed:sql.`);
+  else if (publicAreas.get(id) !== area) errors.push(`${id}: area is ${area} in ${seedPath} but ${publicAreas.get(id)} in data/public-cafes.json.`);
 }
-if (seedSqlIds.length !== seenIds.size || seedSqlIds.some((id) => !seenIds.has(id))) {
-  errors.push(`supabase/seed.sql does not match ${seedPath}. Run npm run supabase:seed:sql.`);
+// 카페 ID만 비교하면 seed.sql의 지역이나 주소만 틀린 경우를 놓친다.
+const seedRowKey = ([id, name, city, area, address, latitude, longitude]) =>
+  JSON.stringify([id, name, city, area, address, Number(latitude), Number(longitude)]);
+const seedSqlKeys = new Set(seedSqlCafes.map(seedRowKey));
+const staleSqlIds = cafeRows
+  .filter((cafe) => !seedSqlKeys.has(seedRowKey([cafe.id, cafe.name, cafe.city, cafe.area, cafe.address, cafe.latitude, cafe.longitude])))
+  .map((cafe) => cafe.id);
+if (seedSqlCafes.length !== cafeRows.length || staleSqlIds.length) {
+  const detail = staleSqlIds.length ? ` (${staleSqlIds.slice(0, 5).join(', ')})` : '';
+  errors.push(`supabase/seed.sql does not match ${seedPath}${detail}. Run npm run supabase:seed:sql.`);
 }
 
 console.log('BrewMap seed data check');
