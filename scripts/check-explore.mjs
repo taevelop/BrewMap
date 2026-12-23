@@ -821,6 +821,35 @@ try {
           }
         }
       },
+      async 'cafe links do not move the page sideways'(tab) {
+        await tab.addInitScript(() => {
+          window.moved = 0;
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) if (!e.hadRecentInput) window.moved += e.value;
+          }).observe({ type: 'layout-shift', buffered: true });
+        });
+        await tab.setViewportSize({ width: 1440, height: 900 });
+        const left = () => tab.locator('.app-title').evaluate((e) => Math.round(e.getBoundingClientRect().left));
+        const seoul = 'city=' + encodeURIComponent('서울') + '&';
+        for (const id of [actual[0].id, 'no-such-cafe', seoul]) {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + (id === seoul ? seoul + 'cafe=' + actual[0].id : 'cafe=' + id), { waitUntil: 'commit' });
+          await tab.waitForSelector('#shell:not([inert])');
+          await settle(tab);
+          assert.equal(await tab.locator('#shell').evaluate((e) => e.classList.contains('has-detail')), true);
+          const moved = await tab.evaluate(() => window.moved);
+          assert(moved < 0.1, id + ' ' + moved);
+        }
+        await tab.goto(base + '/?cafe=no-such-cafe');
+        await tab.waitForSelector('#shell:not([inert])');
+        // 없는 카페 주소에서도 카페를 열 때 목록이 움직이지 않고, 닫으면 평소 자리로 돌아간다.
+        const before = await left();
+        await rows(tab).first().click();
+        assert.equal(await left(), before);
+        await tab.click('#d-close');
+        await settle(tab);
+        assert((await left()) - before > 100);
+      },
       async 'detail explains how it was checked'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
         await rows(tab).first().waitFor();

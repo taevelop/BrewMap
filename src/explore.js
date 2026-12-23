@@ -2436,6 +2436,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     if (overlayState()) history.replaceState({ ...history.state, brewmapOverlay: null }, '', location.href);
     // 카페 주소로 바로 들어왔다. render 가 지금 칸의 주소에서 카페를 뺐으므로, 닫거나 뒤로 가면 목록이 남는다.
     if (byId.has(linkedId)) openDetail(linkedId, true);
+    // 첫 화면부터 잡아 둔 상세 자리(has-detail)는 없는 카페여도 남겨, 화면이 옆으로 밀리지 않게 한다.
     else if (linked) showNote(missingCafe);
   }
 }
