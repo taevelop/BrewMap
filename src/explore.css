@@ -1296,6 +1296,37 @@ a:focus-visible {
   outline: 2px solid var(--key);
   outline-offset: 2px;
 }
+.nearby-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nearby-cafe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.nearby-cafe span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nearby-cafe span:last-child {
+  flex: 0 0 auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 .btn-stamp {
   width: 100%;
   background: var(--fill);
