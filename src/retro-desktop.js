@@ -575,7 +575,7 @@ export function createRetroDesktop({
         </div>
         <h2>${escapeHtml(cafe.name)}에서 마실 수 있는 커피</h2>
         <p>${escapeHtml(cafe.address)}</p>
-        <p class="zine-summary">${escapeHtml(primaryTags(cafe, tagLabel))} 중심으로 확인된 로컬 카페입니다. 별점 대신 검증 출처와 최근 확인 정보를 먼저 봅니다.</p>
+        <p class="zine-summary">${escapeHtml(primaryTags(cafe, tagLabel))} 중심으로 확인된 로컬 카페입니다. 별점 대신 검증 출처와 자료 정리 날짜를 먼저 봅니다.</p>
         <div class="retro-action-row">
           <button type="button" data-open-program="cafe-index" data-retro-select-cafe="${escapeHtml(cafe.id)}">이야기 읽기</button>
           <button type="button" data-retro-open-map="${escapeHtml(cafe.id)}">지도에서 열기</button>
@@ -606,7 +606,7 @@ export function createRetroDesktop({
       <button type="button" class="cafe-record ${selected?.id === cafe.id ? 'is-active' : ''}" data-retro-select-cafe="${escapeHtml(cafe.id)}">
         <strong>${String(index + 1).padStart(2, '0')} ${escapeHtml(cafe.name)}</strong>
         <span>${escapeHtml(primaryTags(cafe, tagLabel))}</span>
-        <small>${escapeHtml(cafe.verifiedAt || '확인일 없음')} · ${escapeHtml(cafe.area)}</small>
+        <small>${escapeHtml(cafe.verifiedAt || '자료 정리일 없음')} · ${escapeHtml(cafe.area)}</small>
       </button>
     `).join('') : '<div class="retro-empty"><h3>조건에 맞는 카페가 없습니다</h3><p>선택한 조건에 맞는 카페가 없습니다.</p><button type="button" data-retro-clear-filters>필터 초기화</button></div>';
 
@@ -638,7 +638,7 @@ export function createRetroDesktop({
       <dl class="retro-data-grid">
         <div><dt>커피</dt><dd>${escapeHtml(primaryTags(cafe, tagLabel))}</dd></div>
         <div><dt>확인 근거</dt><dd>${escapeHtml(verificationSourceLabel(cafe.source))}</dd></div>
-        <div><dt>최근 확인</dt><dd>${escapeHtml(cafe.verifiedAt || '-')}</dd></div>
+        <div><dt>자료 정리</dt><dd>${escapeHtml(cafe.verifiedAt || '-')}</dd></div>
         <div><dt>신뢰도</dt><dd>${escapeHtml(confidenceLabel(cafe.confidence))}</dd></div>
       </dl>
       <div class="retro-action-row">

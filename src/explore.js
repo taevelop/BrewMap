@@ -155,6 +155,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     }
     return (m / 1000).toFixed(1) + 'km';
   }
+  // 좁은 화면에서 날짜 중간에 줄이 바뀌지 않게 한 덩어리로 둔다.
+  function dateLabel(c) {
+    return el('span', 'date-label-text', c.verified_at ? '자료 정리 ' + c.verified_at : '');
+  }
   function orderedTags(c) {
     return (c.capabilities || []).slice().sort(function (a, b) {
       var fa = FREQ[a] || 0,
@@ -385,7 +389,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     );
     gp.setAttribute('aria-label', verified ? '메뉴 확인됨' : '메뉴 확인 대기');
     foot.appendChild(gp);
-    foot.appendChild(el('span', 'row-date', c.verified_at ? '최근 확인 ' + c.verified_at : '검증 전'));
+    foot.appendChild(el('span', 'row-date', c.verified_at ? '자료 정리 ' + c.verified_at : '검증 전'));
     b.appendChild(foot);
     var memo = memos.get(c.id);
     if (memo) {
@@ -1633,8 +1637,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       });
       if (tags.length > 4) dpTags.appendChild(el('span', 'tag-pill', '+' + (tags.length - 4)));
     }
-    dpStatus.textContent =
-      (c.confidence !== 'X' ? '메뉴 확인' : '메뉴 미확인') + (c.verified_at ? ' · ' + c.verified_at : '');
+    dpStatus.replaceChildren(
+      (c.confidence !== 'X' ? '메뉴 확인' : '메뉴 미확인') + (c.verified_at ? ' · ' : ''),
+      dateLabel(c),
+    );
     dpEl.hidden = false;
     highlightPreviewDot();
   }
@@ -1804,6 +1810,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     dSub.textContent = c.city + ' · ' + c.areaName;
     dAddress.textContent = c.address;
     dFacts.textContent = '';
+    $('d-how').open = false;
     if (c.confidence === 'X') {
       var gp = el('span', 'grade-pill grade-x', '확인 대기');
       gp.setAttribute('aria-label', '메뉴 확인 대기');
@@ -1813,12 +1820,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       var gp = el('span', 'grade-pill grade-ok', '메뉴 확인');
       gp.setAttribute('aria-label', '메뉴 확인됨');
       dFacts.appendChild(gp);
-      dFacts.appendChild(
+      dFacts.append(
         document.createTextNode(
           ' · ' +
             (SOURCE_LABEL[c.verification_source] || c.verification_source) +
-            (c.verified_at ? ' · 최근 확인 ' + c.verified_at : ''),
+            (c.verified_at ? ' · ' : ''),
         ),
+        dateLabel(c),
       );
     }
     for (const [i, key] of ['naver', 'kakao', 'google'].entries()) {
