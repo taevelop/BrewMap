@@ -1,12 +1,39 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { replacedCafes } from '../src/records.js';
 import { getMapProvider } from '../src/map-services.js';
+import { mergeStations, placeStations } from '../src/station-labels.js';
+import Pbf from 'pbf';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
+
+// 역만 들어 있는 벡터 타일. 실제 타일처럼 가장자리 바깥의 역도 담는다.
+function stationTile(places, z, x, y) {
+  const words = ['railway'];
+  const word = (w) => (words.includes(w) ? words.indexOf(w) : words.push(w) - 1);
+  const pbf = new Pbf();
+  pbf.writeMessage(3, (_, layer) => {
+    layer.writeVarintField(15, 2);
+    layer.writeStringField(1, 'poi');
+    for (const [name, kind, lng, lat] of places) {
+      const at = getMapProvider().project(lat, lng, 0);
+      const [px, py] = [at.x, at.y].map((v, i) => Math.round(((v / 256) * 2 ** z - [x, y][i]) * 4096));
+      if (Math.min(px, py) < -1024 || Math.max(px, py) > 5120) continue;
+      layer.writeMessage(2, (_, feature) => {
+        feature.writePackedVarint(2, [0, 0, 1, word(kind), 2, word(name)]);
+        feature.writeVarintField(3, 1);
+        feature.writePackedVarint(4, [9, (px << 1) ^ (px >> 31), (py << 1) ^ (py >> 31)]);
+      });
+    }
+    for (const key of ['class', 'subclass', 'name']) layer.writeStringField(3, key);
+    for (const w of words) layer.writeMessage(4, (text, value) => value.writeStringField(1, text), w);
+    layer.writeVarintField(5, 4096);
+  });
+  return Buffer.from(pbf.finish());
+}
 const port = 37182;
 const base = 'http://127.0.0.1:' + port;
 const accounts = process.env.NEXT_PUBLIC_ENABLE_ACCOUNTS === 'true';
@@ -128,6 +155,8 @@ try {
   await page.locator('#area-row button').filter({ hasText: '전포' }).click();
   if (process.env.BREWMAP_MAP_QA)
     await page.waitForSelector('.street-loaded .street-main', { timeout: 20000 });
+  if (process.env.BREWMAP_MAP_QA)
+    await page.waitForSelector('.dist-station-layer text:text-is("서면역")', { timeout: 20000 });
   await click('#map-back');
   await click('#map-expand-btn');
   await click('#map-zoom-in');
@@ -900,6 +929,112 @@ try {
         await tab.click('#d-close');
         assert.equal((await look(far))[0], 'dot-visit dot-selected');
         assert.equal(await dot(far).getAttribute('aria-label'), far.name + ', 방문, 저장, 미리보기');
+      },
+      async 'stations keep clear of cafes and buttons'(tab) {
+        const edge = (13970 / 2 ** 14) * 360 - 180;
+        const places = [
+          ['경계', 'subway', edge, 37.575],
+          ['환승', 'subway', 126.985, 37.587],
+          ['환승', 'station', 126.986, 37.587],
+          ['먼곳', 'subway', 126.98, 37.583],
+          ['먼곳', 'station', 126.992, 37.583],
+          ['서울역', 'station', 126.985, 37.58],
+          ['해변', 'tram_stop', 126.985, 37.574],
+          ['다릿돌전망대', 'station', 126.99, 37.574],
+          // 카페가 몰린 곳에도 역을 둬서 자리를 다투게 한다.
+          ...actual.filter((c) => c.id.startsWith('seochon')).map((c, i) => ['붐빔' + i, 'subway', c.longitude, c.latitude]),
+        ];
+        const outside = new Set();
+        await tab.route('https://**/*', (r) => {
+          const url = r.request().url();
+          outside.add(url.replace(/\d+\/\d+\/\d+\.pbf$/, 'tile'));
+          const tile = url.match(/test\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
+          const headers = { 'access-control-allow-origin': '*' };
+          if (tile) return r.fulfill({ headers, body: stationTile(places, ...tile.slice(1).map(Number)) });
+          return r.fulfill({ headers, json: { tiles: ['https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf'] } });
+        });
+        const loaded = async () => {
+          await tab.waitForFunction(() => {
+            const tiles = [...document.querySelectorAll('.street-layer > svg')];
+            return tiles.length && tiles.every((t) => t.classList.contains('street-loaded'));
+          });
+          await tab.waitForTimeout(150);
+        };
+        const look = () =>
+          tab.evaluate(() => {
+            const box = (e) => e.getBoundingClientRect();
+            const names = [...document.querySelectorAll('.dist-station-layer text')];
+            const dots = document.querySelector('.dist-cluster-layer').style.opacity === '0';
+            const cafes = [...document.querySelectorAll(dots ? '.dist-dot-layer circle' : '.dist-cluster-bg')].map(box);
+            const buttons = [...document.querySelectorAll('.map-ctrl-top, .map-ctrl > *, #map-back, #map-credit, #map-zoom-badge')]
+              .map(box)
+              .filter((b) => b.width);
+            const covered = names.filter((text) => {
+              const b = box(text);
+              // 글자 상자의 위아래 여백은 뺀다.
+              const [top, bottom] = [b.top + b.height * 0.18, b.bottom - b.height * 0.18];
+              return (
+                buttons.some((o) => b.left < o.right && b.right > o.left && top < o.bottom && bottom > o.top) ||
+                cafes.some((c) => {
+                  const [x, y, r] = [(c.left + c.right) / 2, (c.top + c.bottom) / 2, c.width / 2];
+                  return (
+                    Math.hypot(x - Math.max(b.left, Math.min(x, b.right)), y - Math.max(top, Math.min(y, bottom))) < r - 0.5
+                  );
+                })
+              );
+            });
+            return { names: names.map((e) => e.textContent), covered: covered.map((e) => e.textContent) };
+          });
+
+        await tab.setViewportSize({ width: 1440, height: 900 });
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+        await rows(tab).first().waitFor();
+        assert.equal(await tab.locator('.dist-station-layer > *').count(), 0);
+        await tab.locator('#area-row button').filter({ hasText: '서촌' }).click();
+        await tab.click('#map-expand-btn');
+        await loaded();
+        const wide = await look();
+        const count = (name) => wide.names.filter((n) => n === name).length;
+        assert.deepEqual(['경계역', '환승역', '먼곳역', '서울역'].map(count), [1, 1, 2, 1]);
+        assert.deepEqual(wide.names.filter((n) => /해변|다릿돌|역역/.test(n)), []);
+        assert.deepEqual(wide.covered, []);
+        const layer = tab.locator('.dist-station-layer');
+        assert.equal(await layer.getAttribute('aria-hidden'), 'true');
+        assert.equal(await layer.locator('[tabindex], [role]').count(), 0);
+        assert.equal(await layer.evaluate((e) => getComputedStyle(e).pointerEvents), 'none');
+        await tab.click('#map-expand-btn');
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 900 });
+          for (const step of ['#tag-row [data-key=decaf]', '#map-zoom-in', '#map-zoom-in', '#tag-row [data-key=decaf]', '#map-zoom-out']) {
+            await tab.click(step);
+            await loaded();
+            assert.deepEqual((await look()).covered, [], step + ' at ' + width);
+          }
+        }
+        // 끝까지 확대하면 숫자 대신 점을 피한다.
+        await tab.evaluate(() => {
+          for (let i = 0; i < 20; i++) document.querySelector('#map-zoom-in').click();
+        });
+        await loaded();
+        assert.deepEqual((await look()).covered, []);
+        await tab.click('#map-back');
+        assert.equal(await tab.locator('.dist-station-layer > *').count(), 0);
+        assert.deepEqual([...outside].sort(), [
+          'https://tiles.openfreemap.org/planet',
+          'https://tiles.openfreemap.org/test/tile',
+        ]);
+
+        const at = (name, x, y = 0) => ({ name, x, y });
+        assert.deepEqual(
+          mergeStations([at('가역', 0), at('가역', 900), at('가역', 450), at('나역', 0), at('나역', 501)], 1).map((s) => s.name + s.x),
+          ['가역450', '나역0', '나역501'],
+        );
+        const room = { width: 200, height: 200, size: 12 };
+        const place = (obstacles) => placeStations([at('가역', 100, 100)], obstacles, room);
+        assert.equal(place([]).length, 1);
+        assert.equal(place([{ x: 100, y: 100, r: 10 }]).length, 1, 'name sits beside a cafe on the station');
+        assert.equal(place([{ x: 100, y: 100, r: 60 }]).length, 0);
+        assert.equal(place([{ left: 90, right: 110, top: 90, bottom: 110 }]).length, 0, 'station behind a button');
       },
       async 'map numbers have enough contrast'(tab) {
         await tab.goto(base);
