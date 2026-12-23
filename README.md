@@ -29,6 +29,17 @@ npm run test:seo
 
 `test:explore`와 `test:seo`는 빌드한 뒤 실행합니다. `test:explore`에는 Chrome이 필요합니다.
 
+## 배포와 미리보기
+
+`main`에 병합하면 Vercel이 운영에 배포합니다. 하루 배포 한도를 아끼려고 다른 브랜치와 PR은 자동으로 배포하지 않습니다([vercel.json](vercel.json)). PR에 Vercel 상태가 없는 것이 정상입니다.
+
+미리보기가 필요하면 확인할 커밋을 `preview/`로 시작하는 브랜치에 올리고, 다 본 뒤 지웁니다. 올릴 때마다 배포 한도를 1회 씁니다.
+
+```sh
+git push origin HEAD:refs/heads/preview/<주제>
+git push origin --delete preview/<주제>
+```
+
 ## 더 알아보기
 
 - [작업 현황](docs/work-board.md)
