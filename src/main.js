@@ -2861,7 +2861,7 @@ async function startExplore(root, modules) {
   if (['expired', 'offline'].includes(authState))
     document.getElementById('sync-status').textContent =
       '계정 연결 실패. 현재 기기 기록만 표시합니다. 다시 로그인해 주세요.';
-  // 기본 목록에는 일부 카페만 있어, 검색해서 없다고 등록되지 않은 카페로 볼 수 없다.
+  // API 대신 저장해 둔 목록을 보여 줄 때는 최신이 아닐 수 있어, 검색해서 없다고 등록되지 않은 카페로 볼 수 없다.
   mountExplore({ cafes: items, records, startReport, tagLabel, partialList: Boolean(cafeLoadErrorMessage) });
   root.inert = false;
   window.addEventListener('pageshow', (event) => {

@@ -2177,6 +2177,92 @@ try {
         assert.equal(await wrap.isVisible(), false);
         assert.equal(opened.length, accounts ? 0 : 1);
       },
+      async 'top report button stays put'(tab) {
+        const form =
+          'https://docs.google.com/forms/d/e/1FAIpQLSc3xNpCwO70QV5BnW1KHpSPc2887jVRpQsELJUZuDVh4xwRxA/viewform';
+        const button = tab.locator('#top-report');
+        const layout = () =>
+          tab.evaluate(() => {
+            const box = (s) => {
+              const e = document.querySelector(s);
+              const b = e.getBoundingClientRect();
+              return b.width ? { l: b.left, r: b.right, t: b.top, b: b.bottom, cut: e.scrollWidth > e.clientWidth } : null;
+            };
+            return {
+              title: box('.app-title'),
+              count: box('#count-line'),
+              report: box('#top-report'),
+              account: box('.account-menu summary'),
+              search: box('.search-line'),
+              right: box('.title-line').r,
+              lines: document.querySelector('#count-line').getClientRects()[0].height,
+              wide: document.documentElement.scrollWidth > innerWidth,
+            };
+          });
+        let release;
+        await tab.route('**/api/cafes', async (r) => {
+          await new Promise((done) => (release = done));
+          return r.fulfill({ json: { cafes: actual } });
+        });
+        for (const records of [0, 200]) {
+          await tab.goto(base + '/robots.txt');
+          await tab.evaluate(
+            (v) => localStorage.setItem('brewmap.guest.v2', v),
+            JSON.stringify(actual.slice(0, records).map((c) => [c.id, { saved: true, visit: '2026-12-01' }])),
+          );
+          for (const width of [320, 360, 375, 390, 481, 900, 1440]) {
+            for (const query of width === 900 ? ['', '?cafe=' + actual[0].id] : ['']) {
+              const at = [width, records, query].join(' ');
+              release = null;
+              await tab.setViewportSize({ width, height: 860 });
+              await tab.goto(base + '/' + query);
+              while (!release) await tab.waitForTimeout(20);
+              const loading = await layout();
+              release();
+              await tab.waitForSelector('#shell:not([inert])');
+              const now = await layout();
+              assert.equal(
+                await tab.locator('#count-line').innerText(),
+                actual.length + '곳 · 저장 ' + records + ' · 방문 ' + records,
+              );
+              // 자료를 받은 뒤에도 제목과 버튼, 아래 검색창이 그대로다.
+              for (const key of ['title', 'report', 'account', 'search']) assert.deepEqual(now[key], loading[key], at + ' ' + key);
+              const { title, count, report, account, search } = now;
+              assert.equal(now.wide, false, at);
+              assert(!title.cut && !count.cut, at);
+              assert(now.lines < 24, at + ' count wraps');
+              assert.equal(!!report, !accounts, at);
+              assert.equal(!!account, accounts, at);
+              const last = report || account;
+              assert(Math.abs(last.r - now.right) < 1 && title.r <= last.l, at);
+              if (width < 375) assert(count.t >= title.b && count.l === title.l, at + ' count is below');
+              else assert(title.r <= count.l && count.r <= last.l && count.t >= title.t && count.b <= title.b + 1, at + ' one line');
+              if (report) {
+                assert(report.b - report.t >= 44 && report.r - report.l >= 44, at);
+                assert(report.b <= search.t, at);
+              }
+            }
+          }
+        }
+        await tab.unroute('**/api/cafes');
+        if (accounts) return;
+        assert.equal(await button.innerText(), '+ 제보');
+        assert.equal(await button.getAttribute('aria-label'), '제보 (Google 설문, 새 탭)');
+        assert.equal(await button.getAttribute('rel'), 'noopener noreferrer');
+        const opened = [];
+        await tab.context().route('https://docs.google.com/**', (r) => {
+          opened.push(r.request().url());
+          return r.fulfill({ contentType: 'text/html', body: '<title>survey</title>' });
+        });
+        await tab.goto(base + '/?q=' + encodeURIComponent('디카페인'));
+        await rows(tab).first().waitFor();
+        const [popup] = await Promise.all([tab.waitForEvent('popup'), button.click()]);
+        await popup.waitForLoadState();
+        assert.equal(await popup.evaluate(() => window.opener), null);
+        // 미리 채운 값이 하나도 없는 주소 그대로다.
+        assert.deepEqual(opened, [form]);
+        assert.equal(popup.url(), form);
+      },
       async 'total failure shows only retry'(tab) {
         await tab.route(/\/(api\/cafes|data\/.*)$/, (r) => r.fulfill({ status: 503, json: {} }));
         await tab.goto(base);
