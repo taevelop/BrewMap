@@ -1274,6 +1274,28 @@ a:focus-visible {
   background: var(--key);
   color: var(--on-key);
 }
+.detail-actions {
+  display: flex;
+  gap: 8px;
+}
+.detail-actions .btn-toggle {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.share-url {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 16px;
+}
+.share-url:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
 .btn-stamp {
   width: 100%;
   background: var(--fill);
@@ -1457,11 +1479,13 @@ a:focus-visible {
   text-align: left;
 }
 #record-status:empty,
+#share-status:empty,
 #sync-status:empty {
   display: none;
 }
 #load-state,
 #sync-status,
+#share-status,
 #record-status {
   font-size: 13px;
   color: var(--quiet);

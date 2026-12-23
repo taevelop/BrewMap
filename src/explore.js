@@ -6,6 +6,7 @@ import busan from './busan.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
 import { busanAreas } from './busan-areas.js';
+import { replacedCafes } from './records.js';
 export function mountExplore({ cafes, records, startReport, tagLabel }) {
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
@@ -1693,6 +1694,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       area: view.area === 'all' ? '' : view.area,
       coffee: [...view.tags].join(','),
       tab: view.tab === 'all' ? '' : view.tab,
+      cafe: byId.has(overlayState()) ? overlayState() : '',
     })) {
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -1868,10 +1870,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function enterOverlay(value) {
     if (leaving) return;
     const state = { ...history.state, brewmapOverlay: value };
-    if (overlayState()) return history.replaceState(state, '', location.href);
+    // 상세 창이 열린 동안만 주소에 카페를 둔다. 뒤로 가면 카페가 없는 원래 주소로 돌아간다.
+    const url = new URL(location.href);
+    if (byId.has(value)) url.searchParams.set('cafe', value);
+    else url.searchParams.delete('cafe');
+    if (overlayState()) return history.replaceState(state, '', url);
     // 창을 닫을 때 그 사이 움직인 목록 위치가 되돌아가지 않게 한다.
     history.scrollRestoration = 'manual';
-    history.pushState(state, '', location.href);
+    history.pushState(state, '', url);
   }
   function leaveOverlay() {
     if (leaving || !overlayState()) return;
@@ -1948,11 +1954,48 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     document.body.classList.add('detail-open');
     document.querySelector('.main-col').inert = isCompact();
     $('record-status').textContent = '';
+    showShare('');
+    if (locNote.textContent === missingCafe) showNote('');
     previewMap(c);
     highlightRows();
     if (byKeyboard || (wasHidden && isCompact())) dName.focus({ preventScroll: true });
     enterOverlay(id);
   }
+  const missingCafe = '이 주소의 카페는 지금 목록에 없어요. 이름으로 검색하거나 아래에서 다른 카페를 둘러보세요.';
+  function showShare(message, url) {
+    $('share-status').textContent = message;
+    $('share-url').hidden = !url;
+    $('share-url').value = url || '';
+  }
+  // 받는 사람에게는 카페만 보낸다. 지금 화면의 검색어, 필터, 탭은 넣지 않는다.
+  async function shareCafe() {
+    const c = byId.get(activeId);
+    if (!c) return;
+    const url = new URL('/', location.href);
+    url.searchParams.set('cafe', c.id);
+    const data = { title: c.name, text: c.name + ' · ' + c.city + ' ' + c.areaName, url: url.href };
+    showShare('');
+    if (navigator.share) {
+      try {
+        return await navigator.share(data);
+      } catch (error) {
+        // 사용자가 공유 창을 닫았거나 이미 열려 있다.
+        if (['AbortError', 'InvalidStateError'].includes(error.name)) return;
+      }
+    }
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(url.href);
+    } catch {
+      copied = false;
+    }
+    if (activeId !== c.id) return;
+    if (copied) return showShare('주소를 복사했어요. 원하는 곳에 붙여 넣으세요.');
+    showShare('주소를 복사하지 못했어요. 아래 주소를 직접 복사해 주세요.', url.href);
+    $('share-url').focus();
+    $('share-url').select();
+  }
+  $('d-share').onclick = shareCafe;
   function closeDetail() {
     if (detailEl.hidden) return;
     var prev = activeId;
@@ -2168,8 +2211,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   searchInput.value = view.q;
   searchClear.hidden = !view.q;
   render();
+  // 화면이 잠겨 있으면 상세 제목으로 초점을 옮기지 못한다.
+  shellEl.inert = false;
   // 상세 창을 연 채 새로고침했으면 다시 연다.
+  const linked = params.get('cafe');
+  const linkedId = byId.has(linked) ? linked : replacedCafes.get(linked);
   if (byId.has(overlayState())) openDetail(overlayState());
   else if (overlayState() === 'map') setMapExpanded(true);
-  else if (overlayState()) history.replaceState({ ...history.state, brewmapOverlay: null }, '', location.href);
+  else {
+    if (overlayState()) history.replaceState({ ...history.state, brewmapOverlay: null }, '', location.href);
+    // 카페 주소로 바로 들어왔다. render 가 지금 칸의 주소에서 카페를 뺐으므로, 닫거나 뒤로 가면 목록이 남는다.
+    if (byId.has(linkedId)) openDetail(linkedId, true);
+    else if (linked) showNote(missingCafe);
+  }
 }
