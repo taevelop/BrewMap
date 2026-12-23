@@ -1216,6 +1216,9 @@ try {
           assert.match(await tab.locator('#empty').innerText(), /조건에 맞는 카페가 없어요/);
           assert.equal(await tab.inputValue('#search'), area);
         }
+        await tab.goto(base + '/?coffee=constructor');
+        await tab.waitForSelector('#shell:not([inert])');
+        assert.deepEqual([await rows(tab).count(), param(tab, 'coffee')], [40, null], 'unknown coffee is ignored');
       },
       async 'large map keeps focus and controls'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));

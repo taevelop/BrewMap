@@ -2157,7 +2157,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     : location.hash === '#saved'
       ? 'saved'
       : 'all';
-  view.tags = new Set((params.get('coffee') || '').split(',').filter((k) => TAG_LABEL[k]));
+  view.tags = new Set((params.get('coffee') || '').split(',').filter((k) => Object.hasOwn(TAG_LABEL, k)));
   if (!records.notesReady && ['visit', 'unvisited'].includes(view.tab)) view.tab = 'all';
   buildChips();
   distSvg.setAttribute('role', 'group');
