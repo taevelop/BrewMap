@@ -1,7 +1,7 @@
 import BrewMapRuntime from './components/BrewMapRuntime';
 import '../src/explore.css';
 import { accountsEnabled } from '../src/features.js';
-import { newCafeReportUrl } from '../src/report-form.js';
+import { newCafeReportUrl, reportFormUrl } from '../src/report-form.js';
 
 const accountOnly = accountsEnabled ? '' : ' hidden';
 // 계정 기능을 켜면 앱 안의 제보를 쓰므로 설문 링크를 숨긴다.
@@ -14,8 +14,8 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <header class="top">
 <div class="title-line">
 <h1 class="app-title"><svg class="glyph" aria-hidden="true"><use href="#glyph-coffee"></use></svg>브루맵<span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></h1>
-<div style="display:flex;align-items:center;gap:8px">
 <p class="count-line" id="count-line" aria-live="polite">불러오는 중</p>
+<a class="top-report" id="top-report" href="${reportFormUrl}" target="_blank" rel="noopener noreferrer" aria-label="제보 (Google 설문, 새 탭)"${surveyOnly}>+ 제보</a>
 <details class="account-menu"${accountOnly}>
 <summary>계정</summary>
 <div class="account-panel">
@@ -26,7 +26,6 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <button id="merge" hidden>이 기기의 기록 가져오기</button>
 <p id="sync-status" role="status"></p></div>
 </details>
-</div>
 </div>
 <p style="margin:2px 0 10px;font-size:13px;color:var(--quiet);letter-spacing:-0.01em">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
 <p id="load-state" role="status">카페를 불러오는 중입니다.</p>

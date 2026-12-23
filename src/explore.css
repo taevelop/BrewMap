@@ -175,9 +175,8 @@ a:focus-visible {
 }
 .title-line {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
 }
 .app-title {
   display: inline-flex;
@@ -187,6 +186,8 @@ a:focus-visible {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
+  flex: none;
+  margin-right: auto;
 }
 .app-title .glyph {
   width: 22px;
@@ -195,7 +196,38 @@ a:focus-visible {
 .count-line {
   font-size: 13px;
   color: var(--quiet);
+  text-align: right;
+  word-break: keep-all;
+}
+/* 보이는 높이는 28px, 누르는 영역은 44px 이다. 위아래 여백과 겹쳐 제목 줄은 높아지지 않는다. */
+.top-report {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  margin-block: -10px;
+  padding: 0 10px;
+  border-block: 8px solid transparent;
+  border-radius: 999px;
+  background: var(--card);
+  background-clip: padding-box;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
+}
+/* 저장과 방문이 세 자리여도 한 줄에 들어가지 않는 폭. 숫자를 보고 정하면 불러온 뒤 줄이 바뀌므로 폭으로 정한다. */
+@media (max-width: 374.98px) {
+  .title-line {
+    flex-wrap: wrap;
+  }
+  .count-line {
+    order: 1;
+    flex-basis: 100%;
+    text-align: left;
+  }
 }
 .search-line {
   display: flex;
@@ -1596,13 +1628,10 @@ a:focus-visible {
     animation: none;
   }
 }
-.title-line,
-.account-panel {
-  flex-wrap: wrap;
-  align-items: center;
-}
 .account-panel {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 16px;
   padding: 12px;
   font-size: 14px;
@@ -1876,12 +1905,15 @@ body:has(.is-expanded) {
 .account-panel #scope {
   font-size: 12px;
 }
-@media (max-width: 440px) {
-  .app-title span {
+/* 상세를 옆에 연 900px 근처에서는 목록 쪽 폭이 휴대폰만큼 좁다. */
+@media (min-width: 900px) and (max-width: 959.98px) {
+  .shell.has-detail .app-title span {
     display: none;
   }
-  .title-line {
-    gap: 4px;
+}
+@media (max-width: 480px) {
+  .app-title span {
+    display: none;
   }
 }
 
