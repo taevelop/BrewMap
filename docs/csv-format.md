@@ -19,7 +19,7 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 | `id` | Y | `jeonpo-archive` | 카페 식별용 slug. 소문자 영문, 숫자, hyphen 권장 |
 | `name` | Y | `Archive Beans` | 카페명 |
 | `city` | Y | `busan` | 도시 코드. `busan` 또는 `seoul` |
-| `area` | Y | `jeonpo` | 부산은 아래 권역 코드, 서울은 한글 동네 이름. 예: `jeonpo`, `서촌` |
+| `area` | Y | `jeonpo` | 부산은 아래 상권 이름이나 예전 코드, 서울은 한글 동네 이름. 예: `서면·전포`, `서촌` |
 | `address` | Y | `부산 부산진구 전포대로 209` | 한글 주소 |
 | `latitude` | Y | `35.1549000` | 위도 |
 | `longitude` | Y | `129.0632000` | 경도 |
@@ -40,24 +40,28 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 
 ### `area`
 
-부산 권역 코드:
+부산은 상권 이름을 쓴다. 초기 자료인 `data/seed-cafes.csv`에는 구·군 단위의 예전 코드가 남아 있으며, 한 파일 안에서 두 형식을 섞지 않는다. 관리자 화면의 CSV 입력이 상권 이름을 받는지는 사용 전에 확인한다.
 
-- `jeonpo`
-- `gwangan`
-- `haeundae`
-- `jung`
-- `seo` (초기 자료에 카페 없음)
-- `yeongdo`
-- `dongnae`
-- `saha`
-- `gangseo`
-- `yeonje`
-- `geumjeong`
-- `buk`
-- `dong`
-- `nam`
-- `gijang`
-- `sasang`
+| 구·군 | 예전 코드 | 상권 이름 |
+| --- | --- | --- |
+| 부산진구 | `jeonpo` | `서면·전포` |
+| 강서구 | `gangseo` | `강서` |
+| 금정구 | `geumjeong` | `부산대·금정` |
+| 해운대구 | `haeundae` | `해운대·달맞이`, `센텀시티`, `송정·오시리아` |
+| 수영구 | `gwangan` | `광안리·남천`, `망미·수영` |
+| 중구 | `jung` | `남포·광복`, `중앙동` |
+| 영도구 | `yeongdo` | `영도` |
+| 기장군 | `gijang` | `기장·일광`, `정관`, `송정·오시리아` |
+| 연제구 | `yeonje` | `교대`, `연산·시청` |
+| 동구 | `dong` | `동구` |
+| 동래구 | `dongnae` | `동래` |
+| 사하구 | `saha` | `사하` |
+| 남구 | `nam` | `남구` |
+| 북구 | `buk` | `북구` |
+| 사상구 | `sasang` | `사상` |
+| 서구 | `seo` | 카페가 없어 정하지 않음 |
+
+스크립트는 `scripts/busan-areas.mjs`의 목록을 쓴다. 상권을 추가하거나 이름을 바꾸면 그 파일과 이 표를 함께 고친다.
 
 ### `capabilities`
 
