@@ -1,6 +1,8 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { replacedCafes } from '../src/records.js';
 import { getMapProvider } from '../src/map-services.js';
+import { busanAreas } from '../src/busan-areas.js';
+import { BUSAN_AREAS, BUSAN_AREA_CODES } from './busan-areas.mjs';
 import { mergeStations, placeStations } from '../src/station-labels.js';
 import Pbf from 'pbf';
 import { readFile } from 'node:fs/promises';
@@ -80,7 +82,24 @@ try {
     assert.equal(numbers.reduce((sum, n) => sum + Number(n), 0), total);
     assert.equal(await page.locator('.dist-dot-layer circle').count(), 0);
   };
-  const actual = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
+  // 부산 지역 값이 바뀌기 전(영문 구 코드)과 바뀐 뒤(한글 상권)의 목록. 어느 쪽이 저장돼 있어도 둘 다 만든다.
+  // BREWMAP_BUSAN_AREAS=old|new 를 주면 전체 검사를 그 목록으로 돌린다.
+  const catalog = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
+  const districtOf = (c) => c.address.split(' ')[1];
+  const countByDistrict = (cafes) => {
+    const counts = {};
+    for (const c of cafes) counts[districtOf(c)] = (counts[districtOf(c)] || 0) + 1;
+    return counts;
+  };
+  const busanLists = await (async () => {
+    const { districts } = JSON.parse(await readFile('src/busan.json', 'utf8'));
+    const codes = new Map(districts.map((d) => [d.name, d.area]));
+    const fixture = JSON.parse(await readFile('scripts/busan-areas-fixture.json', 'utf8'));
+    const areas = new Map(Object.entries(fixture).flatMap(([area, ids]) => ids.map((id) => [id, area])));
+    const list = (area) => catalog.map((c) => (c.city === 'busan' ? { ...c, area: area(c) } : c));
+    return { old: list((c) => codes.get(districtOf(c))), new: list((c) => areas.get(c.id) || c.area) };
+  })();
+  const actual = busanLists[process.env.BREWMAP_BUSAN_AREAS] || catalog;
   // 서울과 부산의 도시 지도는 실제 구·군 이름을 쓰고, 이름과 색의 규칙이 같다.
   const checkDistricts = async (city) => {
     const { districts } = JSON.parse(await readFile('src/' + city + '.json', 'utf8'));
@@ -93,7 +112,7 @@ try {
       shown.names,
       districts.map((d) => d.name),
     );
-    assert(shown.visible > 0 && shown.visible <= 8, city + ' ' + shown.visible);
+    assert(shown.visible > 0, city);
     assert.deepEqual(
       shown.tiers,
       districts.map((d) => {
@@ -155,6 +174,7 @@ try {
     assert.equal(await page.locator('#d-map-links a').nth(1).getAttribute('href'), sample.links.kakao);
     console.log('PASS public dataset', actual.length);
   }
+  await page.route('**/data/public-cafes.json', (r) => r.fulfill({ json: actual }));
   await page.route('**/api/cafes', (r) => r.fulfill({ status: 503, json: { error: 'test offline' } }));
   await page.goto(base);
   await ready();
@@ -685,7 +705,7 @@ try {
           );
           const sorted = [...shown].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
           assert.deepEqual(shown, sorted);
-          if (name === '부산') assert.deepEqual(shown.at(-1), ['서구', 0]);
+          assert(shown.every(([, count]) => count > 0));
         }
         await tab.click('#city-row [data-key=all]');
         assert.equal(await row.isVisible(), false);
@@ -698,7 +718,7 @@ try {
           assert.deepEqual(await chosen(), { city: '서울', area: '서울/이촌', visible: true, q: '' });
         }
         await open({ area: '부산/서구' });
-        assert.deepEqual(await chosen(), { city: '부산', area: '부산/서구', visible: true, q: '' });
+        assert.deepEqual(await chosen(), { city: '부산', area: 'all', visible: true, q: '서구' });
         await open({});
         await tab.locator('.dist-cluster[aria-label^="서울 카페"]').dispatchEvent('click');
         assert.deepEqual(await chosen(), { city: '서울', area: 'all', visible: true, q: '' });
@@ -756,13 +776,284 @@ try {
         await tab.fill('#search', '강서구');
         assert.equal(await rows(tab).count(), actual.filter((c) => / 강서구 /.test(c.address)).length);
         await tab.click('#search-clear');
-        const chip = tab.locator('#area-row [data-key="부산/서구"]');
-        assert.match(await chip.innerText(), /서구\s*0/);
-        await chip.click();
-        assert.match(await tab.locator('#empty').innerText(), /부산 서구에는/);
-        await tab.reload();
-        await tab.waitForSelector('#empty:not([hidden])');
-        assert.equal(await chip.getAttribute('aria-pressed'), 'true');
+        await tab.click('#city-row [data-key=서울]');
+        await tab.fill('#search', '도봉구');
+        assert.match(await tab.locator('#empty').innerText(), /서울 도봉구에는 아직 등록된 카페가 없어요/);
+      },
+      async 'busan areas work before and after the change'(tab) {
+        let list;
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: list } }));
+        const open = async (query) => {
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+          return {
+            city: param(tab, 'city'),
+            area: param(tab, 'area'),
+            q: param(tab, 'q'),
+            count: Number((await tab.locator('#result-count').innerText()).match(/(\d+)곳$/)?.[1]),
+          };
+        };
+        const busan = (test) => list.filter((c) => c.city === 'busan' && test(c)).length;
+        const inArea = (area) => busan((c) => c.area === area);
+        const inDistrict = (name) => busan((c) => districtOf(c) === name);
+        const chips = () =>
+          tab.locator('#area-row button').evaluateAll((all) =>
+            Object.fromEntries(
+              all.slice(1).map((b) => [b.dataset.key, Number(b.querySelector('.chip-count').textContent)]),
+            ),
+          );
+
+        list = busanLists.new;
+        await open({ city: '부산' });
+        const areas = [...new Set(list.filter((c) => c.city === 'busan').map((c) => c.area))];
+        assert.equal(areas.length, 21);
+        assert.deepEqual([...areas].sort(), [...BUSAN_AREAS].sort());
+        const split = Object.values(busanAreas).flatMap((d) => d.areas);
+        assert.deepEqual(split.filter((a) => !BUSAN_AREAS.includes(a)), []);
+        const { districts } = JSON.parse(await readFile('src/busan.json', 'utf8'));
+        for (const old of Object.values(busanAreas))
+          assert.deepEqual(old.areas, BUSAN_AREA_CODES[districts.find((d) => d.name === old.district).area]);
+        assert.deepEqual(await chips(), Object.fromEntries(areas.map((a) => ['부산/' + a, inArea(a)])));
+        for (const [before, after] of [
+          ['전포', '서면·전포'],
+          ['금정', '부산대·금정'],
+        ])
+          for (const query of [{ area: '부산/' + before }, { area: before }, { city: '부산', area: '부산/' + before }])
+            assert.deepEqual(await open(query), { city: '부산', area: '부산/' + after, q: null, count: inArea(after) });
+        for (const [before, district] of [
+          ['광안리', '수영구'],
+          ['해운대', '해운대구'],
+          ['기장', '기장군'],
+          ['중구', '중구'],
+          ['연제', '연제구'],
+          ['서구', '서구'],
+        ])
+          for (const query of [{ area: '부산/' + before }, { area: before }, { city: '부산', area: '부산/' + before }])
+            assert.deepEqual(await open(query), { city: '부산', area: null, q: district, count: inDistrict(district) });
+        assert.equal((await open({ area: '부산/영도' })).area, '부산/영도');
+        // 이제 상권 이름과 구 이름 어느 쪽으로도 찾는다.
+        for (const word of ['서면', '남포', '오시리아', '망미', '광안리'])
+          assert.equal(
+            (await open({ city: '부산', q: word })).count,
+            busan((c) => [c.area, c.name, c.address].join(' ').includes(word)),
+            word,
+          );
+
+        list = busanLists.old;
+        await open({ city: '부산' });
+        assert.deepEqual(Object.keys(await chips()).slice(0, 3), ['부산/전포', '부산/해운대', '부산/중구']);
+        for (const [name, district] of [
+          ['전포', '부산진구'],
+          ['해운대', '해운대구'],
+          ['중구', '중구'],
+        ])
+          assert.deepEqual(await open({ area: '부산/' + name }), {
+            city: '부산',
+            area: '부산/' + name,
+            q: null,
+            count: inDistrict(district),
+          });
+        assert.deepEqual(await open({ area: '부산/서구' }), { city: '부산', area: null, q: '서구', count: 0 });
+        // 새 주소를 받았는데 목록이 아직 예전 것이면 그 상권이 있던 지역을 연다.
+        for (const [after, before] of [
+          ['서면·전포', '전포'],
+          ['센텀시티', '해운대'],
+          ['정관', '기장'],
+        ])
+          assert.equal((await open({ area: '부산/' + after })).area, '부산/' + before);
+      },
+      async 'city map shows one number per district'(tab) {
+        const numbers = () =>
+          tab.evaluate(() =>
+            [...document.querySelectorAll('.dist-cluster')].map((g) => {
+              const bg = g.querySelector('.dist-cluster-bg');
+              const at = document.querySelector('#dist-svg').createSVGPoint();
+              [at.x, at.y] = [Number(bg.getAttribute('cx')), Number(bg.getAttribute('cy'))];
+              return {
+                district: g.dataset.key,
+                count: Number(g.querySelector('.dist-cluster-text').textContent),
+                label: g.getAttribute('aria-label'),
+                inside: !!document.querySelector('[data-district="' + g.dataset.key + '"]')?.isPointInFill(at),
+                at: [at.x, at.y, Number(bg.getAttribute('r'))],
+                hit: g.querySelector('.dist-cluster-hit').getBoundingClientRect().width,
+              };
+            }),
+          );
+        const check = async (cafes, message) => {
+          const shown = await numbers();
+          assert.deepEqual(Object.fromEntries(shown.map((n) => [n.district, n.count])), countByDistrict(cafes), message);
+          assert.equal(shown.reduce((sum, n) => sum + n.count, 0), cafes.length, message);
+          for (const n of shown) {
+            assert(n.inside, message + ' ' + n.district + ' is inside');
+            assert(n.label.startsWith(n.district + ', 카페 ' + n.count + '곳') && n.label.endsWith(', 확대'), n.label);
+          }
+          for (const [i, a] of shown.entries())
+            for (const b of shown.slice(i + 1))
+              assert(
+                Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) >= a.at[2] + b.at[2],
+                message + ' ' + a.district + ' covers ' + b.district,
+              );
+        };
+        for (const [city, code] of [
+          ['서울', 'seoul'],
+          ['부산', 'busan'],
+        ]) {
+          const cafes = actual.filter((c) => c.city === code);
+          const { districts } = JSON.parse(await readFile('src/' + code + '.json', 'utf8'));
+          for (const c of cafes)
+            assert.equal(districts.filter((d) => c.address.split(' ').includes(d.name)).length, 1, c.id);
+          const open = async (query = {}) => {
+            await tab.goto(base + '/?' + new URLSearchParams({ city, ...query }));
+            await tab.waitForSelector('#shell:not([inert])');
+          };
+          await open();
+          for (let step = 0; (await tab.locator('#dist-map-wrap').getAttribute('data-level')) === 'city'; step++) {
+            await check(cafes, city + ' ' + step);
+            await tab.click('#map-zoom-in');
+          }
+          const total = await tab.locator('.dist-cluster-text').allTextContents();
+          assert.equal(total.reduce((sum, n) => sum + Number(n), 0), cafes.length, 'street map keeps every cafe');
+          await open({ coffee: 'decaf' });
+          await check(cafes.filter((c) => c.capabilities.includes('decaf')), city + ' decaf');
+          const word = districts.find((d) => cafes.some((c) => districtOf(c) === d.name)).name;
+          await open({ q: word });
+          await check(cafes.filter((c) => districtOf(c) === word), city + ' ' + word);
+          // 어느 구든 숫자를 한 번 누르면 위치별 숫자가 나온다. 더 축소하면 구별 숫자로 돌아온다.
+          for (const district of Object.keys(countByDistrict(cafes))) {
+            await open();
+            await tab.locator('.dist-cluster[data-key="' + district + '"]').dispatchEvent('click');
+            assert.equal(await tab.locator('#dist-map-wrap').getAttribute('data-level'), 'street', district);
+            assert.equal(param(tab, 'q') || param(tab, 'area'), null);
+          }
+          for (let i = 0; i < 12; i++) await tab.click('#map-zoom-out');
+          await check(cafes, city + ' zoomed out');
+        }
+      },
+      async 'district names avoid the numbers'(tab) {
+        for (const list of Object.values(busanLists)) {
+          await tab.unroute('**/api/cafes');
+          await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: list } }));
+          for (const city of ['서울', '부산']) {
+            await tab.goto(base + '/?city=' + encodeURIComponent(city));
+            await tab.waitForSelector('#shell:not([inert])');
+            const seen = new Set();
+            for (let step = 0; step < 8; step++) {
+              if ((await tab.locator('#dist-map-wrap').getAttribute('data-level')) !== 'city') break;
+              const { names, bad } = await tab.evaluate(() => {
+                const svg = document.querySelector('#dist-svg');
+                const labels = [...document.querySelectorAll('.dist-map-label')].filter((e) => e.style.opacity !== '0');
+                const boxes = labels.map((e) => {
+                  const { x, y, width, height } = e.getBBox();
+                  return { x, y, r: x + width, b: y + height, name: e.textContent };
+                });
+                const numbers = [...document.querySelectorAll('.dist-cluster-bg')].map((e) =>
+                  ['cx', 'cy', 'r'].map((key) => Number(e.getAttribute(key))),
+                );
+                const bad = [];
+                labels.forEach((label, i) => {
+                  const a = boxes[i];
+                  const at = svg.createSVGPoint();
+                  [at.x, at.y] = [Number(label.getAttribute('x')), Number(label.getAttribute('y'))];
+                  if (!document.querySelector('[data-district="' + a.name + '"]').isPointInFill(at)) bad.push(a.name);
+                  for (const b of boxes.slice(i + 1))
+                    if (a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b) bad.push(a.name + ' / ' + b.name);
+                  for (const [x, y, r] of numbers)
+                    if (Math.hypot(Math.max(a.x - x, 0, x - a.r), Math.max(a.y - y, 0, y - a.b)) < r)
+                      bad.push(a.name + ' / number');
+                });
+                return { names: labels.map((e) => e.textContent), bad };
+              });
+              assert.deepEqual(bad, [], city + ' ' + step);
+              names.forEach((name) => seen.add(name));
+              await tab.click('#map-zoom-in');
+            }
+            assert(seen.has(city === '부산' ? '수영구' : '종로구'), city + ' ' + [...seen].join(' '));
+          }
+        }
+      },
+      async 'districts zoom without changing filters'(tab) {
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: busanLists.new } }));
+        const map = () =>
+          tab.evaluate(() => ({
+            view: document.querySelector('#dist-svg').getAttribute('viewBox').split(' ').map(Number),
+            caption: document.querySelector('#map-caption').textContent,
+            badge: document.querySelector('#map-zoom-badge').textContent,
+            lead: document.querySelector('#dist-lead').textContent,
+            active: [...document.querySelectorAll('.dist-land.is-active')].map((e) => e.dataset.district),
+          }));
+        // 숫자와 버튼에 가리지 않은 곳을 찾아 실제로 누른다.
+        const spot = (name) =>
+          tab.evaluate((name) => {
+            const land = document.querySelector('.dist-land[data-district="' + name + '"]');
+            const box = land.getBoundingClientRect();
+            for (let y = box.top + 2; y < box.bottom; y += 3)
+              for (let x = box.left + 2; x < box.right; x += 3)
+                if (document.elementFromPoint(x, y) === land) return { x, y };
+          }, name);
+        const press = async (name) => {
+          const { x, y } = await spot(name);
+          await tab.mouse.click(x, y);
+          const fits = await tab.evaluate((name) => {
+            const box = document.querySelector('.dist-land[data-district="' + name + '"]').getBBox();
+            const [x, y, w, h] = document.querySelector('#dist-svg').getAttribute('viewBox').split(' ').map(Number);
+            return box.x >= x && box.y >= y && box.x + box.width <= x + w && box.y + box.height <= y + h && w < 320;
+          }, name);
+          assert(fits, name + ' fits the map');
+          return map();
+        };
+        const zoomOut = async () => {
+          for (let i = 0; i < 12 && (await tab.locator('#map-zoom-out').isVisible()); i++) await tab.click('#map-zoom-out');
+        };
+        for (const [city, code, full, empty] of [
+          ['서울', 'seoul', '강남구', '도봉구'],
+          ['부산', 'busan', '수영구', '서구'],
+        ]) {
+          await tab.goto(base + '/?city=' + encodeURIComponent(city));
+          await tab.waitForSelector('#shell:not([inert])');
+          const counts = countByDistrict(busanLists.new.filter((c) => c.city === code));
+          const top = Object.values(counts).sort((a, b) => b - a).slice(0, 3);
+          const start = await map();
+          assert.deepEqual(start.lead.split(' · ').map((s) => counts[s.split(' ')[0]]), top);
+          assert.match(start.caption, /숫자를 눌러 확대/);
+          assert.equal(await tab.locator('.dist-land[tabindex]').count(), 0);
+          const result = await tab.locator('#result-count').innerText();
+          const url = tab.url();
+          // 끌면 확대하지 않는다.
+          const { x, y } = await spot(full);
+          await tab.mouse.move(x, y);
+          await tab.mouse.down();
+          await tab.mouse.move(x + 30, y, { steps: 4 });
+          await tab.mouse.up();
+          assert.deepEqual((await map()).view, start.view);
+          const opened = await press(full);
+          assert.doesNotMatch(opened.caption, /없어요/);
+          assert.equal(opened.badge, full + ' ' + counts[full] + '곳');
+          assert.equal(tab.url(), url);
+          assert.equal(await tab.locator('#result-count').innerText(), result);
+          await tab.click('#map-zoom-reset');
+          assert.deepEqual((await map()).view, start.view);
+          assert.equal((await press(empty)).caption, city + ' ' + empty + '에는 아직 등록된 카페가 없어요.');
+          assert.equal(tab.url(), url);
+        }
+        for (const [area, active, other] of [
+          ['부산/송정·오시리아', ['해운대구', '기장군'], '수영구'],
+          ['부산/서면·전포', ['부산진구'], '수영구'],
+          ['서울/압구정', ['강남구'], '마포구'],
+        ]) {
+          await tab.goto(base + '/?area=' + encodeURIComponent(area));
+          await tab.waitForSelector('#shell:not([inert])');
+          const label = area.split('/')[1];
+          assert((await map()).lead.startsWith(label + ' '), 'street view counts areas');
+          await zoomOut();
+          const seen = await map();
+          assert.deepEqual(seen.active, active);
+          assert(active.includes(seen.lead.split(' ')[0]), 'city map counts districts');
+          // 다른 구를 눌러도 필터는 남고, 비어 보이는 까닭을 알린다.
+          assert.match((await press(other)).caption, new RegExp(other + '에는 「' + label + '」 카페가 없어요'));
+          assert.equal(param(tab, 'area'), area);
+          await tab.click('#area-row [data-key=all]');
+          assert.equal((await map()).active.length, 0);
+        }
       },
       async 'renamed areas open from old links'(tab) {
         for (const [before, after] of [
@@ -844,7 +1135,10 @@ try {
         await tab.goto(base);
         const spot = () => tab.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.id);
         await tab.locator('.dist-cluster[aria-label^="서울 카페"]').press('Enter');
-        assert.match(await spot(), /^카페 \d+곳, 확대$/);
+        assert.match(await spot(), /^\S+구, 카페 \d+곳, 확대$/);
+        await tab.keyboard.press(' ');
+        assert.equal(await tab.locator('#dist-map-wrap').getAttribute('data-level'), 'street');
+        assert.match(await spot(), /^카페 \d+곳, 확대$|미리보기$/);
         for (let i = 0; i < 8 && !(await tab.locator('#dist-preview').isVisible()); i++) {
           const one = tab.locator('.dist-cluster[tabindex="0"][aria-label$="미리보기"]');
           if (await one.count()) await one.first().focus();
@@ -1129,18 +1423,18 @@ try {
         const n = ichon.length;
         const visit = { visit: '2026-12-01' };
         const all = (row) => ichon.map((id) => [id, row]);
-        assert.deepEqual(await look([]), ['', '', '카페 ' + n + '곳, 확대']);
-        assert.deepEqual(await look([[ichon[0], visit]]), ['', 'has-visit', '카페 ' + n + '곳, 방문 1곳, 확대']);
+        assert.deepEqual(await look([]), ['', '', '용산구, 카페 ' + n + '곳, 확대']);
+        assert.deepEqual(await look([[ichon[0], visit]]), ['', 'has-visit', '용산구, 카페 ' + n + '곳, 방문 1곳, 확대']);
         assert.deepEqual(await look([[ichon[0], visit], [ichon[1], { saved: true }]]), [
           '',
           'has-visit,has-saved',
-          '카페 ' + n + '곳, 방문 1곳, 저장 1곳, 확대',
+          '용산구, 카페 ' + n + '곳, 방문 1곳, 저장 1곳, 확대',
         ]);
-        assert.deepEqual(await look(all(visit)), ['has-visit', '', '카페 ' + n + '곳, 방문 ' + n + '곳, 확대']);
+        assert.deepEqual(await look(all(visit)), ['has-visit', '', '용산구, 카페 ' + n + '곳, 방문 ' + n + '곳, 확대']);
         assert.deepEqual(await look([[ichon[0], { saved: true, ...visit }], ...all({ saved: true }).slice(1)]), [
           'has-saved',
           'has-visit',
-          '카페 ' + n + '곳, 방문 1곳, 저장 ' + n + '곳, 확대',
+          '용산구, 카페 ' + n + '곳, 방문 1곳, 저장 ' + n + '곳, 확대',
         ]);
       },
       async 'total failure shows only retry'(tab) {
@@ -1161,7 +1455,7 @@ try {
         await tab.waitForSelector('#empty:not([hidden])');
         assert.match(await tab.locator('#empty').innerText(), /아직 저장한 카페가 없어요[^]*전체 카페 둘러보기/);
         await tab.click('#city-row [data-key=서울]');
-        assert.match(await tab.locator('#map-caption').innerText(), /^위 지역 버튼이나 숫자를/);
+        assert.match(await tab.locator('#map-caption').innerText(), /^구나 숫자를 눌러/);
         await tab.click('[data-tab=all]');
         await rows(tab).first().click();
         assert.equal(await tab.locator('.detail-head').evaluate((e) => getComputedStyle(e).borderTopLeftRadius), '0px');
