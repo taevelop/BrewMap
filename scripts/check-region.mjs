@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { BUSAN_AREAS, BUSAN_AREA_CODES, busanAreaName } from './busan-areas.mjs';
 import {
   SQL_NAME_KEY,
   SQL_ROAD_KEY,
@@ -123,6 +124,38 @@ const ids = (list) => list.map((item) => (item.cafe ?? item).id);
   }
   await db.close();
   console.log('PASS SQL adds every cafe once and stops on hidden duplicates or cut input');
+}
+
+{
+  // 부산은 상권 이름으로 등록한다. 여러 상권으로 나뉜 예전 코드는 추측하지 않고 멈춘다.
+  assert.equal(BUSAN_AREAS.length, 21);
+  assert.deepEqual([busanAreaName('jeonpo'), busanAreaName('정관'), busanAreaName('gwangan'), busanAreaName('seo')], ['서면·전포', '정관', null, null]);
+  const busan = (id, area, number) => ({
+    id,
+    name: `부산 ${id}`,
+    area,
+    address: `부산 수영구 시험로 ${number}`,
+    lat: 35.1 + number / 1000,
+    lng: 129.1,
+    capabilities: ['decaf'],
+    confidence: 'B',
+    verification_source: 'admin_verified',
+    verified_at: '2026-12-22',
+  });
+  const sort = (items, options) => classify(parseCafes(JSON.stringify(items)), current, { taxonomy, ...options });
+  const named = sort([busan('b-1', '망미·수영', 1), busan('b-2', 'jeonpo', 2), busan('b-3', '광안리', 3)]);
+  assert.deepEqual(named.fresh.map((cafe) => cafe.area), ['망미·수영', '서면·전포']);
+  assert.match(named.held[0].problems.join(), /상권 목록에 없는 지역\(광안리\)/);
+  const mixed = [busan('b-1', '망미·수영', 1), busan('b-4', 'gwangan', 4), busan('b-5', 'seo', 5)];
+  assert.throws(() => sort(mixed), /b-4 .*gwangan → 광안리·남천, 망미·수영\n.*b-5 .*seo → 정한 상권 없음/);
+  assert.deepEqual(ids(sort(mixed, { exclude: ['b-4', 'b-5'] }).fresh), ['b-1']);
+  assert.equal(sort([busan('b-4', 'gwangan', 4)], { areas: new Map([['gwangan', '광안리·남천']]) }).fresh[0].area, '광안리·남천');
+  // 이미 등록된 카페는 예전 코드로 와도 등록 대상이 아니므로 멈추지 않는다.
+  assert.deepEqual(ids(sort([busan('busan-one', 'jung', 6)]).existing), ['busan-one']);
+  await verifySql(buildSql(named.fresh, { name: '부산', date: '2026-12-22' }), named.fresh, current);
+  for (const cafe of catalog.filter((cafe) => cafe.city === 'busan'))
+    assert(BUSAN_AREAS.includes(cafe.area) || BUSAN_AREA_CODES[cafe.area]?.length, `${cafe.id}: ${cafe.area}`);
+  console.log('PASS Busan cafes use fixed area names and split old codes stop the run');
 }
 
 {

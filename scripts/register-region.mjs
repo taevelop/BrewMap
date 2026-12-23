@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
+import { BUSAN_AREA_CODES, busanAreaName, isBusanAreaCode } from './busan-areas.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE_API = 'https://www.brewmapkr.com/api/cafes';
@@ -217,9 +218,13 @@ function normalize(raw, { tags, coffeeTags, aliases }, areas) {
     if (cafe.lat < south || cafe.lat > north || cafe.lng < west || cafe.lng > east)
       problems.push('좌표가 도시 범위를 벗어남');
   }
-  // 부산은 기존 영문 지역 코드를, 서울은 한글 동네 이름을 쓴다.
-  if (cafe.city !== 'busan') cafe.area = areas.get(raw.area) ?? (/[가-힣]/.test(raw.area) ? raw.area : '');
-  if (!cafe.area) problems.push(`지역 이름을 모름(${raw.area})`);
+  // 부산은 정해 둔 상권 이름만 쓴다. 서울은 한글 동네 이름을 그대로 쓴다.
+  const area = areas.get(raw.area) ?? raw.area;
+  cafe.area = cafe.city === 'busan' ? busanAreaName(area) : /[가-힣]/.test(area) ? area : '';
+  if (cafe.city === 'busan' && !cafe.area) {
+    if (isBusanAreaCode(area)) cafe.areaCode = area;
+    else problems.push(`부산 상권 목록에 없는 지역(${area})`);
+  } else if (!cafe.area) problems.push(`지역 이름을 모름(${raw.area})`);
   if (!CONFIDENCE.has(cafe.confidence) || !SOURCES.has(cafe.source) || !isDate(cafe.verifiedAt))
     problems.push('등급·검증 출처·확인일이 허용값이 아님');
   if (PHONE.test(`${cafe.name} ${cafe.address}`)) problems.push('상호나 주소에 전화번호가 있음');
@@ -274,6 +279,7 @@ export function classify(rows, current, { taxonomy, areas = new Map(), include =
   for (const id of [...include, ...exclude])
     if (!ids.has(id)) throw new Error(`--include 또는 --exclude 의 ID가 자료에 없습니다: ${id}`);
   const seen = [];
+  const undecided = [];
   for (const row of rows) {
     if (decided.includes(row)) continue;
     const { cafe, problems } = normalize(row, taxonomy, areas);
@@ -292,6 +298,7 @@ export function classify(rows, current, { taxonomy, areas = new Map(), include =
       result.existing.push({ cafe, match: sameId, changed });
       continue;
     }
+    if (cafe.areaCode) undecided.push(cafe);
     if (seen.some((other) => other.id === cafe.id)) problems.push('자료 안에서 ID가 겹침');
     const suspects = [];
     if (!problems.length) {
@@ -314,6 +321,13 @@ export function classify(rows, current, { taxonomy, areas = new Map(), include =
     if (problems.length || (checks.length && !include.includes(cafe.id)))
       result.held.push({ cafe, problems, checks });
     else result.fresh.push(cafe);
+  }
+  if (undecided.length) {
+    const lines = undecided.map((cafe) => {
+      const names = BUSAN_AREA_CODES[cafe.areaCode];
+      return `  ${cafe.id} | ${cafe.address} | ${cafe.areaCode} → ${names.join(', ') || '정한 상권 없음'}`;
+    });
+    throw new Error(`부산 상권을 정할 수 없습니다. 자료의 area를 상권 이름으로 고치거나 --exclude로 빼세요.\n${lines.join('\n')}`);
   }
   return result;
 }
@@ -524,6 +538,8 @@ function printSummary(result, current) {
     console.log(`  확인한 뒤 등록하려면 해당 ID만 남겨 다시 실행: --replace --include ${confirmable.join(',')}`);
   if (!fresh.length) return;
   const cities = cityList(fresh);
+  if (cities.includes('busan') && current.some((cafe) => cafe.city === 'busan' && isBusanAreaCode(cafe.area)))
+    console.log('\n주의: 운영 목록의 부산 지역이 아직 예전 영문 코드입니다. 운영 DB를 상권 이름으로 바꾼 뒤에 등록하세요.');
   const before = areaCounts(current, cities);
   const after = areaCounts([...current, ...fresh], cities);
   console.log('\nSQL을 실행한 뒤 나와야 할 수');

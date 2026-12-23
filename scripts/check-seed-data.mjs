@@ -1,12 +1,14 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { readFile } from 'node:fs/promises';
+import { BUSAN_AREAS, BUSAN_AREA_CODES, isBusanAreaCode } from './busan-areas.mjs';
 
 const seedPath = 'data/seed-cafes.csv';
 const requiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'longitude', 'capabilities', 'confidence', 'verification_source'];
 const optionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const allowedColumns = new Set([...requiredColumns, ...optionalColumns]);
 const allowedCities = new Set(['busan', 'seoul']);
-const busanAreas = new Set(['jeonpo', 'gwangan', 'haeundae', 'jung', 'seo', 'yeongdo', 'dongnae', 'saha', 'gangseo', 'yeonje', 'geumjeong', 'buk', 'dong', 'nam', 'gijang', 'sasang']);
+// 초기 자료는 예전 코드와 상권 이름을 모두 받는다.
+const busanAreas = new Set([...Object.keys(BUSAN_AREA_CODES), ...BUSAN_AREAS]);
 const coffeeCapabilities = new Set([
   'filter_coffee',
   'cold_brew',
@@ -196,7 +198,9 @@ if (!missingHeaders.length && !duplicateHeaders.length && !unknownHeaders.length
 
 const rowCount = cafeRows.length;
 const averageCoffeeCapabilities = rowCount ? coffeeCapabilityTotal / rowCount : 0;
-const missingAreas = [...busanAreas].filter((area) => !areaCounts.has(area));
+const missingAreas = Object.entries(BUSAN_AREA_CODES)
+  .filter(([code, names]) => ![code, ...names].some((area) => areaCounts.has(area)))
+  .map(([code]) => code);
 const missingMvpFilters = [...mvpCapabilities].filter((capability) => !capabilityCounts.has(capability));
 
 if (rowCount < 150) warnings.push(`MVP target gap: ${rowCount}/150 cafes. Add ${150 - rowCount} more verified rows for closed beta readiness.`);
@@ -223,6 +227,15 @@ const changedSearches = {
   'yongsan-vaso': '서울 용산구 바소 카페',
 };
 const publicCafes = JSON.parse(await readFile('data/public-cafes.json', 'utf8'));
+// 공개 목록의 부산 지역은 모두 예전 코드이거나 모두 상권 이름이어야 한다. 섞이면 같은 곳이 필터 두 개로 나뉜다.
+const publicBusan = publicCafes.filter((cafe) => cafe.city === 'busan');
+for (const cafe of publicBusan) {
+  if (!busanAreas.has(cafe.area)) errors.push(`${cafe.id}: public Busan area is not supported (${cafe.area}).`);
+}
+const publicCodes = publicBusan.filter((cafe) => isBusanAreaCode(cafe.area)).length;
+if (publicCodes && publicCodes !== publicBusan.length) {
+  errors.push(`data/public-cafes.json mixes ${publicCodes} old Busan area codes with new area names.`);
+}
 for (const cafe of publicCafes) {
   const [, city, district] = cafe.address.match(/^(부산|서울)\S*\s+(\S+[구군])\s/) || [];
   const plain = `${city} ${district} ${cafe.name.replace(/\s*\([^)]*\)/g, '').trim()}`;

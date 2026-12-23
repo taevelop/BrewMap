@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import { BUSAN_AREAS, BUSAN_AREA_CODES, isBusanAreaCode } from './busan-areas.mjs';
 
 const seedPath = 'data/seed-cafes.csv';
 const requiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'longitude', 'capabilities', 'confidence', 'verification_source'];
 const optionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const expectedColumns = [...requiredColumns, ...optionalColumns];
-const busanAreas = ['jeonpo', 'gwangan', 'haeundae', 'jung', 'seo', 'yeongdo', 'dongnae', 'saha', 'gangseo', 'yeonje', 'geumjeong', 'buk', 'dong', 'nam', 'gijang', 'sasang'];
 const coffeeCapabilities = [
   'filter_coffee',
   'cold_brew',
@@ -112,7 +112,9 @@ const records = rows.slice(1).map((row) => {
   return { ...record, capabilities, coffeeTagCount };
 });
 
-const areaCounts = new Map(busanAreas.map((area) => [area, 0]));
+// 자료가 쓰는 지역 형식에 맞춰 빈 지역을 보여 준다.
+const usesCodes = records.some((record) => record.city === 'busan' && isBusanAreaCode(record.area));
+const areaCounts = new Map((usesCodes ? Object.keys(BUSAN_AREA_CODES) : BUSAN_AREAS).map((area) => [area, 0]));
 const capabilityCounts = new Map(allCapabilities.map((capability) => [capability, 0]));
 const confidenceCounts = new Map(['A', 'B', 'C', 'D', 'X', 'missing'].map((confidence) => [confidence, 0]));
 let coffeeTagTotal = 0;
