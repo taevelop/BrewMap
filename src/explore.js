@@ -7,7 +7,8 @@ import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
 import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
-export function mountExplore({ cafes, records, startReport, tagLabel }) {
+import { cafeReportUrl } from './report-form.js';
+export function mountExplore({ cafes, records, startReport, tagLabel, partialList }) {
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
   const params = new URLSearchParams(location.search);
@@ -411,21 +412,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     listEl.appendChild(frag);
     listCard.hidden = items.length === 0;
     emptyEl.hidden = items.length > 0;
-    var emptyReportWrap = document.getElementById('empty-report-wrap');
-    if (emptyReportWrap)
-      emptyReportWrap.hidden = !(
-        accountsEnabled &&
-        items.length === 0 &&
-        !(
-          !view.q &&
-          view.area === 'all' &&
-          view.tags.size === 0 &&
-          (view.tab === 'saved' || view.tab === 'visit' || view.tab === 'unvisited')
-        )
-      );
+    let offerReport = false;
     if (items.length === 0) {
       const plain = !view.q && view.area === 'all' && view.tags.size === 0;
       const noRecords = (view.tab === 'saved' && !saved.size) || (view.tab === 'visit' && !visits.size);
+      // 필터나 탭 때문에 안 보이는 카페는 이미 등록돼 있다. 어디에도 없는 것을 검색했을 때만 제보를 권한다.
+      offerReport = !partialList && !noRecords && view.q !== '' && !cafes.some((c) => passQuery(c, view.q));
       emptyEl.textContent = '';
       var msg = '';
       if (noRecords && view.tab === 'saved')
@@ -458,6 +450,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         emptyEl.appendChild(goAll);
       }
     }
+    $('empty-report-wrap').hidden = !offerReport;
   }
   function highlightRows() {
     var rows = listEl.children;
@@ -1934,6 +1927,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     dMemoStatus.classList.toggle('is-error', drafts.has(c.id));
     memoAlert.hidden = true;
 
+    $('d-report-link').href = cafeReportUrl(c);
+    $('d-report-link').setAttribute('aria-label', '폐업·메뉴 수정 제보: ' + c.name + ' (Google 설문, 새 탭)');
     showNearby(c);
     syncSaveBtn(c);
     syncVisitBtn(c);
