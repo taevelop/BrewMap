@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { readGuest, replacedCafes, restoreSaved, writeGuest } from '../src/records.js';
+import {
+  makeRecordsFile,
+  mergeRecords,
+  readGuest,
+  readRecordsFile,
+  replacedCafes,
+  restoreSaved,
+  writeGuest,
+} from '../src/records.js';
 const store = new Map();
 const storage = { getItem: (key) => store.get(key), setItem: (key, v) => store.set(key, v) };
 writeGuest(storage, 'one', 'memo', 'private');
@@ -116,6 +124,160 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
   const active = new Set(JSON.parse(await readFile('data/public-cafes.json', 'utf8')).map((c) => c.id));
   for (const [from, to] of pairs) assert(!active.has(from) && active.has(to), from);
   console.log('PASS old saved list restore, repeat visits, replaced cafes and damaged storage');
+}
+
+{
+  const device = (rows) => {
+    const data = new Map([['brewmap.guest.v2', typeof rows === 'string' ? rows : JSON.stringify(rows)]]);
+    let writes = 0;
+    return {
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, v) => (writes++, data.set(key, v)),
+      raw: () => data.get('brewmap.guest.v2'),
+      writes: () => writes,
+    };
+  };
+  const records = (d) => Object.fromEntries(readGuest(d));
+  const file = (value) => new Blob([typeof value === 'string' ? value : JSON.stringify(value)]);
+  const make = (rows, more) => file({ app: 'brewmap', version: 1, created: '2026-12-23', records: rows, ...more });
+  const valid = new Set(['one', 'two', 'three', ...replacedCafes.values()]);
+  const [hidden, kept] = [...replacedCafes][0];
+
+  // 저장한 파일을 빈 기기에서 불러오면 기록이 같고, 다른 값은 들어가지 않는다.
+  const memo = '<img src=x onerror=alert(1)> "따옴표"\n둘째 줄 ☕';
+  const rows = [
+    ['one', { saved: true, visit: '2026-02-28', memo }],
+    ['two', { memo: 'x'.repeat(2000) }],
+    ['gone-cafe', { visit: '2024-02-29' }],
+    ['__proto__', { saved: true }],
+  ];
+  const made = makeRecordsFile(device(rows), '2026-12-23');
+  assert.deepEqual([made.count, made.skipped], [4, 0]);
+  assert.deepEqual(Object.keys(JSON.parse(made.text)), ['app', 'version', 'created', 'records']);
+  let d = device([]);
+  const parsed = await readRecordsFile(file(made.text));
+  assert.deepEqual(mergeRecords(d, parsed, valid), {
+    added: { saved: 2, visit: 2, memo: 2 },
+    kept: { visit: 0, memo: 0 },
+    apart: { visit: 0, memo: 0 },
+    same: 0,
+    missing: 2,
+  });
+  assert.deepEqual(readGuest(d), new Map(rows));
+  assert.equal({}.saved, undefined);
+  // 두 번 불러와도 같고 다시 쓰지 않는다.
+  let before = d.raw();
+  const again = mergeRecords(d, parsed, valid);
+  assert.deepEqual([again.added, again.same, d.raw(), d.writes()], [{ saved: 0, visit: 0, memo: 0 }, 6, before, 1]);
+  assert.equal(makeRecordsFile(device([]), '2026-12-23').count, 0);
+  // 불러올 수 없는 값은 파일에 넣지 않아, 만든 파일은 언제나 불러올 수 있다.
+  const odd = makeRecordsFile(device([['one', { saved: true, visit: '202612-12-12', memo: 'x'.repeat(2001) }]]), '2026-12-23');
+  assert.deepEqual([odd.count, odd.skipped], [1, 2]);
+  assert.equal((await readRecordsFile(file(odd.text))).length, 1);
+
+  // 이 기기의 기록은 지우거나 바꾸지 않고, 없는 것만 더한다.
+  d = device([
+    ['one', { visit: '2026-12-01', memo: 'mine' }],
+    ['three', { saved: true }],
+  ]);
+  const overlap = await readRecordsFile(
+    make([{ id: 'one', saved: true, visit: '2026-12-02', memo: 'theirs' }, { id: 'three', saved: true }]),
+  );
+  assert.deepEqual(mergeRecords(d, overlap, valid), {
+    added: { saved: 1, visit: 0, memo: 0 },
+    kept: { visit: 1, memo: 1 },
+    apart: { visit: 0, memo: 0 },
+    same: 1,
+    missing: 0,
+  });
+  assert.deepEqual(records(d), {
+    one: { visit: '2026-12-01', memo: 'mine', saved: true },
+    three: { saved: true },
+  });
+
+  // 합쳐진 카페의 예전 ID 는 남긴 카페로 옮기고, 남긴 카페의 기록을 먼저 쓴다.
+  d = device([]);
+  const old = await readRecordsFile(
+    make([{ id: hidden, visit: '2026-12-01', memo: 'old' }, { id: kept, memo: 'new' }]),
+  );
+  const moved = mergeRecords(d, old, valid);
+  assert.deepEqual([moved.kept.memo, moved.apart.memo, moved.missing], [0, 1, 0]);
+  assert.deepEqual(records(d), { [kept]: { memo: 'new', visit: '2026-12-01' }, [hidden]: { memo: 'old' } });
+
+  // 예전 ID 아래 남은 기록도 빈 기기로 그대로 옮겨진다. 저장한 파일, 다시 불러오기, 다시 열기에서 모두 같다.
+  for (const leftFirst of [true, false]) {
+    const pair = [
+      [hidden, { visit: '2026-11-01', memo: 'old' }],
+      [kept, { saved: true, visit: '2026-12-01', memo: 'new' }],
+    ];
+    const source = device([['one', { memo: 'x' }], ...(leftFirst ? pair : pair.reverse())]);
+    const out = makeRecordsFile(source, '2026-12-23');
+    assert.equal(out.count, 2, 'both IDs are one cafe');
+    const list = await readRecordsFile(file(out.text));
+    d = device([]);
+    const result = mergeRecords(d, list, valid);
+    assert.deepEqual([result.kept, result.apart], [{ visit: 0, memo: 0 }, { visit: 1, memo: 1 }]);
+    assert.deepEqual(records(d), records(source));
+    assert.equal(makeRecordsFile(d, '2026-12-23').text, out.text);
+    before = d.raw();
+    const repeat = mergeRecords(d, list, valid);
+    assert.deepEqual([repeat.same, repeat.kept, repeat.apart], [6, { visit: 0, memo: 0 }, { visit: 0, memo: 0 }]);
+    restoreSaved(d);
+    assert.deepEqual([d.raw(), d.writes()], [before, 1]);
+  }
+  // 예전 ID 아래에도 다른 값이 있으면 이 기기의 것을 남긴다.
+  d = device([[hidden, { memo: 'left' }], [kept, { memo: 'mine' }]]);
+  before = d.raw();
+  const both = mergeRecords(d, old, valid);
+  assert.deepEqual([both.kept.memo, both.apart.memo, both.added.visit], [2, 0, 1]);
+  assert.deepEqual(records(d), { [hidden]: { memo: 'left' }, [kept]: { memo: 'mine', visit: '2026-12-01' } });
+
+  // 하나라도 잘못된 파일은 거절한다.
+  const good = { id: 'one', saved: true };
+  const bad = [
+    ['', /손상/],
+    ['{broken', /손상/],
+    ['null', /손상/],
+    ['[]', /손상/],
+    [{ records: [good] }, /손상/],
+    [new Blob([new Uint8Array([0x22, 0xb0, 0xa1, 0x22])]), /손상/],
+    [make([good], { app: 'other' }), /손상/],
+    [make([good], { version: '1' }), /손상/],
+    [make([good], { version: 2 }), /더 새로운/],
+    [make([good], { created: 'today' }), /손상/],
+    [make({ one: good }), /손상/],
+    [make([good, null]), /손상/],
+    [make([good, []]), /손상/],
+    [make([good, good]), /손상/],
+    [make([good, { id: 'two' }]), /손상/],
+    [make([good, { id: '', saved: true }]), /손상/],
+    [make([good, { id: 7, saved: true }]), /손상/],
+    [make([good, { id: 'two', saved: 'yes' }]), /손상/],
+    [make([good, { id: 'two', memo: { a: 1 } }]), /손상/],
+    [make([good, { id: 'two', memo: 'x'.repeat(2001) }]), /2,000자/],
+    ...['2026-02-29', '2026-13-01', '2026-1-1', '0000-01-01', '2026-12-01T00:00', 20261201, null].map((visit) => [
+      make([good, { id: 'two', visit }]),
+      /날짜/,
+    ]),
+    [{ size: 20 * 1024 * 1024 + 1, arrayBuffer: () => assert.fail('큰 파일은 읽지 않는다') }, /너무 커요/],
+    [{ size: 1, arrayBuffer: async () => { throw Error('gone'); } }, /읽지 못했어요/],
+  ];
+  for (const [value, message] of bad)
+    await assert.rejects(readRecordsFile(value.arrayBuffer ? value : file(value)), (error) => {
+      assert.match(error.message, message);
+      return error.friendly;
+    });
+
+  // 저장 공간이 부족하거나 이 기기의 기록이 손상됐으면 아무것도 바꾸지 않는다.
+  d = device([['one', { memo: 'mine' }]]);
+  before = d.raw();
+  assert.throws(() => mergeRecords({ ...d, setItem() { throw Error('full'); } }, parsed, valid));
+  assert.equal(d.raw(), before);
+  d = device('{broken');
+  assert.throws(() => mergeRecords(d, parsed, valid));
+  assert.throws(() => makeRecordsFile(d, '2026-12-23'));
+  assert.equal(d.raw(), '{broken');
+  console.log('PASS records file round trip, merge, repeat import, bad files and full storage');
 }
 
 const db = new PGlite();

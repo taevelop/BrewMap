@@ -1676,6 +1676,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       btns[i].classList.toggle('is-on', on);
       btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    // 파일로 옮기는 것은 이 기기의 기록이다. 계정 기록을 볼 때는 숨긴다.
+    $('records-file').hidden = !!records.account || !['saved', 'visit'].includes(view.tab);
   }
   function syncNearBtn() {
     mapLocateBtn.classList.toggle('is-on', nearOn);
@@ -2208,6 +2210,100 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     var delta = br.bottom - dr.bottom + 20;
     if (delta > 0) detailEl.scrollTop += delta;
   });
+
+  // 다른 탭이나 파일에서 기록이 바뀌었다. 입력하던 메모와 날짜는 그대로 둔다.
+  function reloadRecords() {
+    const visit = visits.get(activeId);
+    const memo = memos.get(activeId) ?? '';
+    records.reload();
+    render();
+    if (!activeId) return;
+    syncSaveBtn(byId.get(activeId));
+    if (visits.get(activeId) !== visit) syncVisitBtn(byId.get(activeId));
+    // 저장할 때처럼 앞뒤 빈칸은 고친 것으로 보지 않는다. 메모가 그대로면 치던 빈칸도 그대로 둔다.
+    const latest = memos.get(activeId) ?? '';
+    if (latest !== memo && dMemo.value.trim() === memo.trim()) dMemo.value = latest;
+  }
+  if (!records.account)
+    window.addEventListener('storage', (event) => {
+      if (event.key !== records.guestKey) return;
+      try {
+        reloadRecords();
+      } catch {
+        // 읽을 수 없으면 지금 화면을 그대로 둔다.
+      }
+    });
+  function showFileStatus(message, isError = false) {
+    $('records-file-status').textContent = message;
+    $('records-file-status').classList.toggle('is-error', isError);
+  }
+  $('records-export').onclick = async () => {
+    showFileStatus('');
+    // 옆에 열린 상세 창에서 쓰던 메모도 넣는다.
+    await flushMemo();
+    const day = todayStr();
+    let file;
+    try {
+      file = records.makeFile(day);
+    } catch {
+      return showFileStatus('이 기기의 기록을 읽을 수 없어 파일을 만들지 못했어요.', true);
+    }
+    const left = [
+      file.skipped && '형식이 맞지 않는 기록 ' + file.skipped + '건은 넣지 못했어요.',
+      drafts.size && '아직 저장하지 못한 메모 ' + drafts.size + '건은 들어가지 않았어요.',
+    ].filter(Boolean);
+    if (!file.count)
+      return showFileStatus(
+        ['파일로 저장할 기록이 없어요. 카페를 저장하거나 방문 도장, 메모를 남긴 뒤 이용해 주세요.', ...left].join('\n'),
+      );
+    const link = el('a');
+    link.href = URL.createObjectURL(new Blob([file.text], { type: 'application/json' }));
+    link.download = 'brewmap-records-' + day + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    showFileStatus(
+      ['카페 ' + file.count + '곳의 기록을 파일로 만들었어요. 받은 파일에서 ' + link.download + ' 을 확인해 주세요.', ...left].join('\n'),
+    );
+  };
+  $('records-import').onclick = () => {
+    // 같은 파일을 다시 골라도 불러온다.
+    $('records-input').value = '';
+    $('records-input').click();
+  };
+  $('records-input').onchange = async () => {
+    const file = $('records-input').files[0];
+    if (!file) return;
+    showFileStatus('파일을 확인하는 중…');
+    await flushMemo();
+    let result;
+    try {
+      result = await records.importFile(file);
+      reloadRecords();
+    } catch (error) {
+      const reason = error.friendly
+        ? error.message
+        : '이 기기의 저장 공간이 부족하거나 기록을 읽고 쓸 수 없어 불러오지 못했어요.';
+      return showFileStatus(reason + ' 기존 기록은 그대로예요.', true);
+    }
+    const { added, kept, apart, same, missing } = result;
+    const count = (parts) =>
+      parts.filter(([, n]) => n).map(([label, n, unit]) => label + ' ' + n + unit).join(', ');
+    const addedText = count([['저장', added.saved, '곳'], ['방문일', added.visit, '건'], ['메모', added.memo, '건']]);
+    const [keptText, apartText] = [kept, apart].map((n) =>
+      count([['방문일', n.visit, '건'], ['메모', n.memo, '건']]),
+    );
+    showFileStatus(
+      [
+        addedText ? '불러왔어요. 추가: ' + addedText : apartText ? '불러왔어요.' : '새로 추가할 기록이 없어요.',
+        same && '이미 있어 그대로 둔 기록: ' + same + '건',
+        keptText && '파일과 내용이 달라 이 기기의 것을 남긴 기록: ' + keptText,
+        apartText && '합쳐진 카페의 예전 기록은 화면에 보이지 않지만 이 기기에 보관했어요: ' + apartText,
+        missing && '지금 목록에 없는 카페 ' + missing + '곳의 기록은 화면에 보이지 않지만 이 기기에 보관했어요.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+  };
 
   const accountMenu = document.querySelector('.account-menu');
   document.addEventListener('click', (event) => {

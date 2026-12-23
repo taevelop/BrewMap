@@ -77,6 +77,111 @@ export function restoreSaved(storage) {
   if (old && storage.getItem(oldSavedKey)) storage.setItem(seenSavedKey, JSON.stringify(old));
 }
 
+// 기록 파일. 브라우저 저장 공간을 가득 채운 기록도 20MB 를 넘지 않는다.
+const fileVersion = 1;
+const maxFileSize = 20 * 1024 * 1024;
+const refuse = (message) => {
+  throw Object.assign(new Error(message), { friendly: true });
+};
+function isDate(value) {
+  if (typeof value !== 'string' || !/^(?!0000)\d{4}-\d\d-\d\d$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+const isMemo = (value) => typeof value === 'string' && value.trim() !== '' && value.length <= 2000;
+const isId = (value) => typeof value === 'string' && value !== '' && value.length <= 200;
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// 불러올 때 거절될 값은 파일에 넣지 않고 몇 건인지 센다.
+export function makeRecordsFile(storage, created) {
+  const records = [];
+  let skipped = 0;
+  for (const [id, row] of readGuest(storage)) {
+    const record = { id };
+    for (const [field, ok] of [['saved', (v) => v === true], ['visit', isDate], ['memo', isMemo]]) {
+      if (!row?.[field]) continue;
+      if (isId(id) && ok(row[field])) record[field] = row[field];
+      else skipped += 1;
+    }
+    if (Object.keys(record).length > 1) records.push(record);
+  }
+  // 불러온 기기에서 다시 저장해도 파일이 같도록 순서를 맞춘다.
+  records.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const text = JSON.stringify({ app: 'brewmap', version: fileVersion, created, records }, null, 1);
+  // 합쳐진 카페의 예전 ID 와 남긴 ID 는 한 곳으로 센다.
+  const count = new Set(records.map(({ id }) => replacedCafes.get(id) || id)).size;
+  return { text, count, skipped };
+}
+
+// 하나라도 잘못되면 오류를 내고, 저장 공간은 건드리지 않는다.
+export async function readRecordsFile(file) {
+  if (file.size > maxFileSize) refuse('파일이 너무 커요. 브루맵에서 저장한 기록 파일인지 확인해 주세요.');
+  const bytes = await file.arrayBuffer().catch(() => refuse('파일을 읽지 못했어요. 다시 선택해 주세요.'));
+  const broken = '브루맵 기록 파일이 아니거나 내용이 손상됐어요.';
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    refuse(broken);
+  }
+  if (!isObject(data) || data.app !== 'brewmap' || !Number.isInteger(data.version) || data.version < 1)
+    refuse(broken);
+  if (data.version > fileVersion)
+    refuse('더 새로운 브루맵에서 저장한 파일이에요. 화면을 새로고침한 뒤 다시 불러와 주세요.');
+  if (!isDate(data.created) || !Array.isArray(data.records)) refuse(broken);
+  const ids = new Set();
+  return data.records.map((record) => {
+    if (!isObject(record) || !isId(record.id) || ids.has(record.id)) refuse(broken);
+    ids.add(record.id);
+    const { id, saved, visit, memo } = record;
+    if (saved === undefined && visit === undefined && memo === undefined) refuse(broken);
+    if (saved !== undefined && saved !== true) refuse(broken);
+    if (visit !== undefined && !isDate(visit)) refuse('파일에 날짜가 잘못된 방문 기록이 있어 불러오지 않았어요.');
+    if (typeof memo === 'string' && memo.length > 2000)
+      refuse('파일에 2,000자가 넘는 메모가 있어 불러오지 않았어요.');
+    if (memo !== undefined && !isMemo(memo)) refuse(broken);
+    return { id, saved, visit, memo };
+  });
+}
+
+// 이 기기의 기록은 지우거나 바꾸지 않고 없는 것만 더한다. 한 번에 저장하므로 실패하면 모두 그대로 남는다.
+export function mergeRecords(storage, records, valid) {
+  const entries = readGuest(storage);
+  const result = {
+    added: { saved: 0, visit: 0, memo: 0 },
+    kept: { visit: 0, memo: 0 },
+    apart: { visit: 0, memo: 0 },
+    same: 0,
+    missing: 0,
+  };
+  const missing = new Set();
+  // 합쳐진 중복 카페의 기록이 함께 있으면 남긴 카페의 것을 먼저 쓴다.
+  // 예전 ID 의 값이 남긴 카페와 다르면 restoreSaved 처럼 예전 ID 아래에 남긴다.
+  const ordered = [...records].sort((a, b) => replacedCafes.has(a.id) - replacedCafes.has(b.id));
+  for (const record of ordered) {
+    const id = replacedCafes.get(record.id) || record.id;
+    if (!valid.has(id)) missing.add(id);
+    const row = { ...entries.get(id) };
+    const left = id === record.id ? null : { ...entries.get(record.id) };
+    for (const field of Object.keys(result.added)) {
+      if (!record[field]) continue;
+      if (!row[field]) {
+        row[field] = record[field];
+        result.added[field] += 1;
+      } else if ([row[field], left?.[field]].includes(record[field])) result.same += 1;
+      else if (left && !left[field]) {
+        left[field] = record[field];
+        result.apart[field] += 1;
+      } else result.kept[field] += 1;
+    }
+    entries.set(id, row);
+    if (left && Object.keys(left).length) entries.set(record.id, left);
+  }
+  result.missing = missing.size;
+  if ([result.added, result.apart].some((n) => Object.values(n).some(Boolean))) storage.setItem(guestKey, JSON.stringify([...entries]));
+  return result;
+}
+
 export async function createRecords({ cafes, account, savedIds, save, rest }) {
   const valid = new Set(cafes.map((c) => c.id));
   const saved = new Set(account ? savedIds : []),
@@ -125,8 +230,10 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
         .querySelectorAll('[data-tab="visit"],[data-tab="unvisited"]')
         .forEach((b) => (b.disabled = true));
     }
-  } else {
-    for (const [id, row] of guest) for (const field of Object.keys(fields)) apply(id, field, row[field]);
+  } else show(guest);
+  function show(rows) {
+    for (const values of Object.values(fields)) values.clear();
+    for (const [id, row] of rows) for (const field of Object.keys(fields)) apply(id, field, row[field]);
   }
   async function change(id, field, value, importing = false) {
     if (!valid.has(id) || !Object.hasOwn(fields, field)) throw new Error('Invalid record');
@@ -173,5 +280,17 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
       }
     };
   }
-  return { saved, visits, memos, account, change, notesReady };
+  return {
+    saved,
+    visits,
+    memos,
+    account,
+    change,
+    notesReady,
+    guestKey,
+    // 다른 탭이나 파일에서 바뀐 이 기기의 기록을 다시 읽는다.
+    reload: () => show(readGuest(localStorage)),
+    makeFile: (created) => makeRecordsFile(localStorage, created),
+    importFile: async (file) => mergeRecords(localStorage, await readRecordsFile(file), valid),
+  };
 }

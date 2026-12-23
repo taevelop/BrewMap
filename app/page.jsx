@@ -45,7 +45,21 @@ const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><sym
 <button class="tab" type="button" data-tab="visit" aria-pressed="false">방문</button>
 <button class="tab" type="button" data-tab="unvisited" aria-pressed="false">미방문</button>
 </nav>
-<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}#shell[inert] #reset-row{display:block!important;height:44px;visibility:hidden}</style>')</script>
+<details class="records-file" id="records-file" hidden>
+<summary>기록을 파일로 보관하고 옮기기</summary>
+<div class="records-file-body">
+<p>저장한 카페, 방문일, 메모를 파일로 받아 두고, 다른 기기나 브라우저에서 불러올 수 있어요.</p>
+<p>파일에는 메모가 그대로 들어 있어요. 공용 PC에서는 받은 파일을 지워 주세요.</p>
+<div class="records-file-actions">
+<button class="btn-soft" id="records-export" type="button">파일로 저장</button>
+<button class="btn-soft" id="records-import" type="button">파일 불러오기</button>
+<input id="records-input" type="file" accept=".json,application/json" aria-label="불러올 기록 파일" hidden />
+</div>
+<p id="records-file-status" role="status"></p>
+</div>
+</details>
+<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}#shell[inert] #reset-row{display:block!important;height:44px;visibility:hidden}</style>')
+if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] #records-file{display:block!important;visibility:hidden}</style>')</script>
 <section class="filters" aria-label="필터">
 <div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 필터"></div></div>
 <div class="filter-line">
