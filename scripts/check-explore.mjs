@@ -529,6 +529,37 @@ try {
         const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
         return { zoom: +(320 / svg.viewBox.baseVal.width).toFixed(3), x: p.x, y: p.y, scroll: scrollY };
       }, at);
+    // 14m 떨어진 두 곳만 두고, 숫자를 눌러 끝까지 확대한 뒤 두 점을 하나씩 누른다.
+    const openNearDots = async (tab, press) => {
+      const one = actual.find((c) => c.city === 'seoul');
+      const pair = [one, { ...one, id: 'near-by', name: '옆 카페', latitude: one.latitude + 14 / 111320 }];
+      await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: pair } }));
+      await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+      const number = tab.locator('.dist-cluster').filter({ hasText: /^2$/ });
+      const layer = (name) => tab.locator('.dist-' + name + '-layer').evaluate((e) => getComputedStyle(e).opacity);
+      for (const round of ['first', 'again']) {
+        await number.waitFor();
+        for (let i = 0; i < 10 && (await tab.locator('#map-zoom-in').isEnabled()) && (await number.isVisible()); i++) {
+          const box = await number.locator('.dist-cluster-bg').boundingBox();
+          await press(box.x + box.width / 2, box.y + box.height / 2);
+          await settle(tab);
+        }
+        await settle(tab);
+        assert.deepEqual([await layer('dot'), await layer('cluster')], ['1', '0'], round);
+        for (const cafe of pair) {
+          const dot = tab.locator('.dist-dot-layer circle[aria-label^=' + JSON.stringify(cafe.name + ',') + ']');
+          const box = await dot.boundingBox();
+          await press(box.x + box.width / 2, box.y + box.height / 2);
+          await settle(tab);
+          assert.equal(await tab.locator('#dist-preview').isVisible(), true, round + ' ' + cafe.name + ' opens');
+          assert.equal(await tab.locator('#dp-title').innerText(), cafe.name);
+          await tab.click('#dp-close');
+        }
+        // 축소하면 숫자가 다시 나오고 다시 눌린다.
+        await tab.click('#map-zoom-reset');
+        await settle(tab);
+      }
+    };
     const checks = {
       async 'back closes detail only'(tab) {
         await tab.goto('about:blank');
@@ -1958,6 +1989,12 @@ try {
         assert.equal((await look(far))[0], 'dot-visit dot-selected');
         assert.equal(await dot(far).getAttribute('aria-label'), far.name + ', 방문, 저장, 미리보기');
       },
+      async 'near dots open with the mouse'(tab) {
+        await openNearDots(tab, (x, y) => tab.mouse.click(x, y));
+      },
+      async 'near dots open with a finger'(tab) {
+        await openNearDots(tab, (x, y) => tab.touchscreen.tap(x, y));
+      },
       async 'stations keep clear of cafes and buttons'(tab) {
         const edge = (13970 / 2 ** 14) * 360 - 180;
         const places = [
@@ -2375,7 +2412,7 @@ try {
         assert.notEqual(await color(), ok);
       },
     };
-    const touch = ['area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
+    const touch = ['near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
     // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
     const queue = Object.entries(checks);
