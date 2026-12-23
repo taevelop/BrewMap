@@ -6,7 +6,7 @@ export const metadata = {
     default: '브루맵 | 부산과 서울에서 원하는 커피를 찾는 지도',
     template: '%s | 브루맵',
   },
-  description: '메뉴와 최근 확인 정보를 기준으로 부산과 서울에서 원하는 커피를 판매하는 카페를 찾아보세요.',
+  description: '메뉴와 자료 정리 날짜를 보고 부산과 서울에서 원하는 커피를 판매하는 카페를 찾아보세요.',
   // './'는 각 화면의 자기 주소가 된다. 공유 그림은 app/opengraph-image.png를 쓴다.
   alternates: { canonical: './' },
   openGraph: { type: 'website', locale: 'ko_KR', siteName: '브루맵', url: './' },

@@ -166,6 +166,16 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <div class="detail-body">
 <p class="detail-address" id="d-address"></p>
 <p class="detail-facts" id="d-facts"></p>
+<details class="how-verified" id="d-how">
+<summary>어떻게 확인했나요?</summary>
+<ul>
+<li>브루맵 운영자가 모은 자료로 상호, 주소, 커피 정보를 정리했어요.</li>
+<li>「메뉴 확인」은 화면에 나온 커피 정보가 브루맵 자료에 있다는 뜻이에요. 매장의 전체 메뉴는 아니에요.</li>
+<li>「운영자 확인」은 카페 사장님이 아니라 브루맵이 확인했다는 뜻이에요.</li>
+<li>날짜는 자료를 정리한 날이고, 매장을 방문한 날이 아니에요.</li>
+<li>정보가 틀리거나 바뀌었을 수 있으니, 가기 전에 지도나 매장에서 영업 여부와 메뉴를 확인해 주세요.</li>
+</ul>
+</details>
 <div class="map-frame" id="d-map">
 <div class="detail-tiles" aria-hidden="true"></div>
 <img class="detail-marker" src="/assets/brewmap-cafe-marker-selected.svg" width="64" height="50" alt="카페 위치" />

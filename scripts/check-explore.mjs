@@ -774,6 +774,44 @@ try {
         assert.equal(await memo(tab), '고치던 글');
         await other.close();
       },
+      async 'detail explains how it was checked'(tab) {
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+        await rows(tab).first().waitFor();
+        assert.match(await rows(tab).first().innerText(), /자료 정리 \d{4}-\d\d-\d\d/);
+        await rows(tab).first().click();
+        const how = tab.locator('#d-how');
+        const opened = () => how.evaluate((e) => e.open);
+        assert.match(await tab.locator('#d-facts').innerText(), /^메뉴 확인 · 운영자 확인 · 자료 정리 \d{4}-\d\d-\d\d$/);
+        assert.equal(await opened(), false);
+        const summary = how.locator('summary');
+        assert.equal(await summary.innerText(), '어떻게 확인했나요?');
+        await summary.press('Enter');
+        assert.deepEqual(await how.locator('li').allInnerTexts(), [
+          '브루맵 운영자가 모은 자료로 상호, 주소, 커피 정보를 정리했어요.',
+          '「메뉴 확인」은 화면에 나온 커피 정보가 브루맵 자료에 있다는 뜻이에요. 매장의 전체 메뉴는 아니에요.',
+          '「운영자 확인」은 카페 사장님이 아니라 브루맵이 확인했다는 뜻이에요.',
+          '날짜는 자료를 정리한 날이고, 매장을 방문한 날이 아니에요.',
+          '정보가 틀리거나 바뀌었을 수 있으니, 가기 전에 지도나 매장에서 영업 여부와 메뉴를 확인해 주세요.',
+        ]);
+        // 저장해도 펼친 채로 있고, 근처 카페나 목록에서 다른 카페로 옮기거나 다시 열면 접힌다.
+        await tab.click('#d-save');
+        await settle(tab);
+        assert.equal(await opened(), true);
+        const moves = ['.nearby-cafe >> nth=0', '#list .row >> nth=2', null];
+        for (const next of moves) {
+          if (next) await tab.click(next);
+          else {
+            await tab.click('#d-close');
+            await settle(tab);
+            await rows(tab).nth(2).click();
+          }
+          assert.equal(await opened(), false, String(next));
+          await summary.press(' ');
+          assert.equal(await opened(), true);
+        }
+        assert.doesNotMatch(await tab.locator('body').innerText(), /최근 확인/);
+        assert.doesNotMatch(await tab.locator('meta[name=description]').getAttribute('content'), /최근 확인/);
+      },
       async 'nearby cafes open in the same detail'(tab) {
         const at = (c) => [c.latitude, c.longitude].map((v) => (v * Math.PI) / 180);
         const meters = (a, b) => {

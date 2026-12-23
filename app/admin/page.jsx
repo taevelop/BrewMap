@@ -49,7 +49,7 @@ const adminShell = String.raw`<main class="app-shell admin-shell">
           <label>주소<input data-admin-cafe-address required /></label>
           <div class="form-pair"><label>위도<input data-admin-cafe-latitude inputmode="decimal" placeholder="35.1549000" required /></label><label>경도<input data-admin-cafe-longitude inputmode="decimal" placeholder="129.0632000" required /></label></div>
           <div class="form-pair"><label>신뢰도<select data-admin-cafe-confidence><option value="A">A 등급</option><option value="B">B 등급</option><option value="C">C 등급</option><option value="D">D 등급</option><option value="X">검증 필요</option></select></label><label>검증 출처<select data-admin-cafe-source><option value="admin_verified">관리자 확인</option><option value="owner_verified">사장님 확인</option><option value="user_report">사용자 제보</option><option value="menu_photo">메뉴 사진</option></select></label></div>
-          <label>최근 확인일<input data-admin-cafe-verified-at type="date" /></label>
+          <label>자료 정리일<input data-admin-cafe-verified-at type="date" /></label>
           <div class="capability-checklist" data-admin-cafe-capabilities></div>
           <div class="form-pair"><label>네이버 지도<input data-admin-cafe-naver placeholder="#" /></label><label>카카오맵<input data-admin-cafe-kakao placeholder="#" /></label></div>
           <label>Google Maps<input data-admin-cafe-google placeholder="#" /></label>

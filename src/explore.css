@@ -287,22 +287,24 @@ a:focus-visible {
   background: var(--card);
   font-size: 13px;
 }
-.records-file summary {
+:is(.records-file, .how-verified) summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 44px;
-  padding: 0 14px;
   border-radius: 12px;
   font-weight: 600;
   list-style: none;
   cursor: pointer;
 }
-.records-file summary::-webkit-details-marker {
+.records-file summary {
+  padding: 0 14px;
+}
+:is(.records-file, .how-verified) summary::-webkit-details-marker {
   display: none;
 }
-.records-file summary::after {
+:is(.records-file, .how-verified) summary::after {
   content: '';
   flex: none;
   width: 7px;
@@ -312,11 +314,11 @@ a:focus-visible {
   border-width: 0 1.75px 1.75px 0;
   transform: rotate(45deg);
 }
-.records-file[open] summary::after {
+:is(.records-file, .how-verified)[open] summary::after {
   margin-top: 4px;
   transform: rotate(225deg);
 }
-.records-file summary:focus-visible {
+:is(.records-file, .how-verified) summary:focus-visible {
   outline: 2px solid var(--key);
   outline-offset: 2px;
 }
@@ -726,7 +728,12 @@ a:focus-visible {
   justify-content: space-between;
   margin-top: 2px;
 }
+.date-label-text {
+  white-space: nowrap;
+}
 .dist-preview-btn {
+  flex: none;
+  white-space: nowrap;
   border: 0;
   border-radius: 999px;
   background: #6b4423;
@@ -1257,6 +1264,25 @@ a:focus-visible {
 .detail-facts .grade-pill {
   vertical-align: middle;
   margin: 0 2px;
+}
+/* 누르는 높이 44px 을 지키면서 위아래 빈 곳과 겹쳐, 아래 버튼을 덜 민다. */
+.how-verified {
+  margin: -20px 0 -14px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.how-verified summary {
+  width: fit-content;
+}
+.how-verified ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 12px 14px 12px 28px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--text);
+  line-height: 1.5;
 }
 .map-frame {
   display: block;
