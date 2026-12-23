@@ -560,12 +560,6 @@ try {
       }
     };
     const checks = {
-      async 'near dots open with the mouse'(tab) {
-        await openNearDots(tab, (x, y) => tab.mouse.click(x, y));
-      },
-      async 'near dots open with a finger'(tab) {
-        await openNearDots(tab, (x, y) => tab.touchscreen.tap(x, y));
-      },
       async 'back closes detail only'(tab) {
         await tab.goto('about:blank');
         await tab.goto(base);
@@ -1919,6 +1913,12 @@ try {
         await tab.click('#d-close');
         assert.equal((await look(far))[0], 'dot-visit dot-selected');
         assert.equal(await dot(far).getAttribute('aria-label'), far.name + ', 방문, 저장, 미리보기');
+      },
+      async 'near dots open with the mouse'(tab) {
+        await openNearDots(tab, (x, y) => tab.mouse.click(x, y));
+      },
+      async 'near dots open with a finger'(tab) {
+        await openNearDots(tab, (x, y) => tab.touchscreen.tap(x, y));
       },
       async 'stations keep clear of cafes and buttons'(tab) {
         const edge = (13970 / 2 ** 14) * 360 - 180;
