@@ -627,6 +627,72 @@ try {
         await open({ cafe: '' });
         assert.equal(await tab.locator('#loc-note').isVisible(), false);
       },
+      async 'nearby cafes open in the same detail'(tab) {
+        const at = (c) => [c.latitude, c.longitude].map((v) => (v * Math.PI) / 180);
+        const meters = (a, b) => {
+          const [[lat1, lng1], [lat2, lng2]] = [at(a), at(b)];
+          const cos = Math.sin(lat1) * Math.sin(lat2) + Math.cos(lat1) * Math.cos(lat2) * Math.cos(lng1 - lng2);
+          return 6371000 * Math.acos(Math.min(1, cos));
+        };
+        const near = (cafe, list = actual) =>
+          list
+            .filter((c) => c !== cafe && meters(cafe, c) <= 1000)
+            .sort((a, b) => meters(cafe, a) - meters(cafe, b))
+            .slice(0, 3);
+        const names = () => tab.locator('.nearby-cafe span:first-child').allTextContents();
+        const open = async (query) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+        };
+        // 세 곳의 거리가 서로 뚜렷이 다른 카페로 순서를 본다.
+        const apart = (c) => {
+          const d = near(c).map((o) => meters(c, o));
+          return d.length === 3 && d[0] > 30 && d[1] - d[0] > 20 && d[2] - d[1] > 20 && d[2] < 900;
+        };
+        const cafe = actual.find((c) => c.city === 'seoul' && c.name.length > 2 && apart(c));
+        const expected = near(cafe).map((c) => c.name);
+        // 검색어로 목록에 한 곳만 남아도 등록된 카페 전체에서 찾는다.
+        await open({ q: cafe.name });
+        await tab.locator('#list [data-id="' + cafe.id + '"]').click();
+        assert.deepEqual(await names(), expected);
+        assert.match(await tab.locator('#d-nearby-title').innerText(), /직선거리/);
+        assert.doesNotMatch(await tab.locator('#d-nearby').innerText(), /분|도보|걸어/);
+        const shown = Math.round(meters(cafe, near(cafe)[0]) / 10) * 10;
+        await tab.getByRole('button', { name: expected[0] + ', 직선거리 ' + shown + 'm', exact: true }).press('Enter');
+        const next = near(cafe)[0];
+        assert.equal(await tab.locator('#d-name').innerText(), next.name);
+        assert.deepEqual([param(tab, 'cafe'), param(tab, 'q')], [next.id, cafe.name]);
+        assert.equal(await focused(tab), 'd-name');
+        assert.equal(await tab.locator('#detail').evaluate((e) => e.scrollTop), 0);
+        assert.equal((await names()).includes(next.name), false);
+        // 옮겨 다녀도 뒤로 가기 한 번이면 목록으로 돌아가고, 초점은 처음 연 줄로 간다.
+        await tab.locator('.nearby-cafe').first().click();
+        for (const close of [() => tab.goBack(), () => tab.click('#d-close'), () => tab.keyboard.press('Escape')]) {
+          if (!(await tab.locator('#detail').isVisible())) {
+            await tab.locator('#list [data-id="' + cafe.id + '"]').click();
+            await tab.locator('.nearby-cafe').first().click();
+          }
+          await close();
+          await tab.waitForSelector('#detail', { state: 'hidden' });
+          await settle(tab);
+          assert.deepEqual([param(tab, 'cafe'), param(tab, 'q')], [null, cafe.name]);
+          assert.equal(await tab.evaluate(() => document.activeElement.dataset.id), cafe.id);
+        }
+        await tab.goBack();
+        assert.equal(tab.url(), 'about:blank');
+        // 목록에서 빠진 카페는 나오지 않고, 1km 안에 아무도 없으면 칸을 숨긴다.
+        const rest = actual.filter((c) => c !== next);
+        const serve = (cafes) => tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        await serve(rest);
+        await open({ cafe: cafe.id });
+        assert.deepEqual(await names(), near(cafe, rest).map((c) => c.name));
+        await tab.unroute('**/api/cafes');
+        const alone = actual.find((c) => !near(c).length);
+        await open({ cafe: alone.id });
+        assert.equal(await tab.locator('#d-name').innerText(), alone.name);
+        assert.equal(await tab.locator('#d-nearby').isVisible(), false);
+      },
       async 'share sends only the cafe'(tab) {
         await tab.addInitScript(() => {
           window.shared = [];
