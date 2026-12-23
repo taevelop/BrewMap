@@ -774,6 +774,53 @@ try {
         assert.equal(await memo(tab), '고치던 글');
         await other.close();
       },
+      async 'numbers stay clear of the map buttons'(tab) {
+        const covered = (district) =>
+          tab.evaluate((district) => {
+            const map = document.querySelector('#dist-map-wrap');
+            const frame = map.getBoundingClientRect();
+            const boxes = [...map.querySelectorAll('button, .map-zoom-badge, .credit')]
+              .map((e) => e.getBoundingClientRect())
+              .filter((b) => b.width);
+            const numbers = [...document.querySelectorAll('.dist-cluster')].filter(
+              (g) => !district || window.districtOf[g.dataset.key] === district,
+            );
+            const at = numbers.map((g) => {
+              const b = g.querySelector('.dist-cluster-bg').getBoundingClientRect();
+              return { name: g.getAttribute('aria-label'), x: b.left + b.width / 2, y: b.top + b.height / 2 };
+            });
+            const inside = (p, b) => p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
+            return {
+              count: at.length,
+              bad: at.filter((p) => !inside(p, frame) || boxes.some((b) => inside(p, b))).map((p) => p.name),
+            };
+          }, district);
+        for (const width of [320, 390]) {
+          await tab.setViewportSize({ width, height: 780 });
+          for (const [city, code] of [['서울', 'seoul'], ['부산', 'busan']]) {
+            const cafes = actual.filter((c) => c.city === code);
+            await tab.goto(base + '/?city=' + encodeURIComponent(city));
+            await tab.waitForSelector('#shell:not([inert])');
+            await tab.evaluate((map) => (window.districtOf = map), Object.fromEntries(cafes.map((c) => [c.id, districtOf(c)])));
+            const press = (selector) => tab.locator(selector).evaluate((e) => e.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+            const areas = await tab.locator('#area-row [data-key]').evaluateAll((all) => all.map((e) => e.dataset.key));
+            for (const area of areas.filter((a) => a !== 'all')) {
+              await press('#area-row [data-key="' + area + '"]');
+              const { count, bad } = await covered();
+              assert(count > 0, area);
+              assert.deepEqual(bad, [], width + ' ' + area);
+            }
+            for (const district of Object.keys(countByDistrict(cafes))) {
+              await press('#area-row [data-key=all]');
+              await press('.dist-land[data-district="' + district + '"]');
+              const { count, bad } = await covered(district);
+              assert(count > 0, district);
+              assert.deepEqual(bad, [], width + ' ' + district);
+              assert.match(await tab.locator('#map-zoom-badge').innerText(), new RegExp('^' + district + ' '));
+            }
+          }
+        }
+      },
       async 'detail explains how it was checked'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
         await rows(tab).first().waitFor();
