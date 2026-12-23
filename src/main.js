@@ -2677,7 +2677,8 @@ function cafeToCsvRecord(cafe) {
     cafe.id,
     cafe.name,
     cityCodes[cafe.city] || normalize(cafe.city),
-    areaCodes[cafe.area] || normalize(cafe.area),
+    // 지금은 쓰지 않는 예전 부산 이름만 코드로 내보낸다. CSV 입력이 그 이름을 받지 않기 때문이다.
+    cafe.city === '부산' && busanAreas[cafe.area] ? areaCodes[cafe.area] : cafe.area,
     cafe.address,
     Number(cafe.latitude).toFixed(7),
     Number(cafe.longitude).toFixed(7),
