@@ -20,8 +20,7 @@
     "test:seo": "node scripts/check-seo.mjs",
     "lint": "node scripts/validate.mjs",
     "region:sql": "node scripts/register-region.mjs",
-    "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs",
-    "supabase:confirmed:sql": "node scripts/generate-confirmed-cafe-upsert.mjs"
+    "supabase:seed:sql": "node scripts/generate-supabase-seed.mjs"
   },
   "dependencies": {
     "@mapbox/vector-tile": "^2.0.5",
