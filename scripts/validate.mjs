@@ -151,7 +151,7 @@ const checks = [
   ['Supabase setup doc records project and SQL editor flow', supabaseSetup.includes('tymgcvdlbpmikxriboel') && supabaseSetup.includes('SQL Editor') && supabaseSetup.includes('20260625000000_initial_schema.sql')],
   ['Generated Supabase seed SQL includes launch data', generatedSupabaseSeed.includes('insert into cafes') && generatedSupabaseSeed.includes('insert into cafe_capabilities') && generatedSupabaseSeed.includes('busan-jung-airy-coffee')],
   ['Seed CSV is UTF-8 BOM for Excel', seedBytes[0] === 0xef && seedBytes[1] === 0xbb && seedBytes[2] === 0xbf],
-  ['Seed CSV includes Busan launch area rows', seed.includes('city,area') && ['busan', 'jeonpo', 'gwangan', 'haeundae'].every((area) => seed.includes(area))],
+  ['Seed CSV includes Busan launch area rows', seed.includes('city,area') && [',busan,서면·전포,', ',busan,광안리·남천,', ',busan,해운대·달맞이,'].every((area) => seed.includes(area))],
   ['Seed data QA covers launch readiness targets', seedCheck.includes('150') && seedCheck.includes('averageCoffeeCapabilities') && seedCheck.includes('mvpCapabilities')],
   ['CSV docs explain seed data QA', csvFormat.includes('npm run data:check')],
 ];

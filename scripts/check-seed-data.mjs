@@ -7,7 +7,7 @@ const requiredColumns = ['id', 'name', 'city', 'area', 'address', 'latitude', 'l
 const optionalColumns = ['verified_at', 'naver_map_url', 'kakao_map_url', 'google_map_url'];
 const allowedColumns = new Set([...requiredColumns, ...optionalColumns]);
 const allowedCities = new Set(['busan', 'seoul']);
-// 초기 자료는 예전 코드와 상권 이름을 모두 받는다.
+// 공개 목록은 예전 코드와 상권 이름을 모두 받는다. 초기 자료는 상권 이름만 받는다.
 const busanAreas = new Set([...Object.keys(BUSAN_AREA_CODES), ...BUSAN_AREAS]);
 const coffeeCapabilities = new Set([
   'filter_coffee',
@@ -147,7 +147,7 @@ if (!missingHeaders.length && !duplicateHeaders.length && !unknownHeaders.length
     if (record.address && detailedAddressPattern.test(record.address)) errors.push(`${rowNumber}: address should stay road-level; remove floor or unit details.`);
 
     if (record.city && !allowedCities.has(record.city)) errors.push(`${rowNumber}: city must be busan or seoul.`);
-    if (record.city === 'busan' && record.area && !busanAreas.has(record.area)) errors.push(`${rowNumber}: Busan area is not supported.`);
+    if (record.city === 'busan' && record.area && !BUSAN_AREAS.includes(record.area)) errors.push(`${rowNumber}: Busan area must be a current area name (${record.area}).`);
 
     const links = { naver: record.naver_map_url, kakao: record.kakao_map_url, google: record.google_map_url };
     const resolved = cafeMapLinks({ ...record, links });
@@ -198,9 +198,7 @@ if (!missingHeaders.length && !duplicateHeaders.length && !unknownHeaders.length
 
 const rowCount = cafeRows.length;
 const averageCoffeeCapabilities = rowCount ? coffeeCapabilityTotal / rowCount : 0;
-const missingAreas = Object.entries(BUSAN_AREA_CODES)
-  .filter(([code, names]) => ![code, ...names].some((area) => areaCounts.has(area)))
-  .map(([code]) => code);
+const missingAreas = BUSAN_AREAS.filter((area) => !areaCounts.has(area));
 const missingMvpFilters = [...mvpCapabilities].filter((capability) => !capabilityCounts.has(capability));
 
 if (rowCount < 150) warnings.push(`MVP target gap: ${rowCount}/150 cafes. Add ${150 - rowCount} more verified rows for closed beta readiness.`);
