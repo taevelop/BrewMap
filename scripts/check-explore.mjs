@@ -1,5 +1,6 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { replacedCafes } from '../src/records.js';
+import { cafeReportUrl, newCafeReportUrl } from '../src/report-form.js';
 import { getMapProvider } from '../src/map-services.js';
 import { busanAreas } from '../src/busan-areas.js';
 import { BUSAN_AREAS, BUSAN_AREA_CODES } from './busan-areas.mjs';
@@ -390,9 +391,6 @@ try {
     await click('#d-memo-save');
     await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
     await click('#d-close');
-    await page.fill('#search', '없는커피XYZ');
-    await page.waitForSelector('#empty');
-    assert.equal(await page.locator('#empty-report-wrap').isVisible(), false);
     await page.goto(base + '/login');
     await ready();
     assert.equal(new URL(page.url()).pathname, '/');
@@ -2052,6 +2050,132 @@ try {
           'has-visit',
           '용산구, 카페 ' + n + '곳, 방문 1곳, 저장 ' + n + '곳, 확대',
         ]);
+      },
+      async 'reports open the survey with public cafe facts'(tab) {
+        const form =
+          'https://docs.google.com/forms/d/e/1FAIpQLSc3xNpCwO70QV5BnW1KHpSPc2887jVRpQsELJUZuDVh4xwRxA/viewform';
+        const answers = (href) => {
+          const url = new URL(href);
+          assert.equal(url.origin + url.pathname + url.hash, form);
+          return Object.fromEntries(url.searchParams);
+        };
+        const expected = (c) => ({
+          usp: 'pp_url',
+          'entry.727372910': c.name,
+          'entry.1299031188': c.address + ' · https://www.brewmapkr.com/?cafe=' + encodeURIComponent(c.id),
+        });
+        const newCafe = { usp: 'pp_url', 'entry.626320222': '새 카페 추가' };
+        const odd = { id: 'a&b#c', name: '커피 & 빵 #1 +50% "=?"', address: '서울 중구 을지로 1, 2층 #3&4' };
+        assert.deepEqual(answers(cafeReportUrl(odd)), expected(odd));
+        assert.deepEqual(answers(newCafeReportUrl), newCafe);
+        for (const c of actual) assert.deepEqual(answers(cafeReportUrl(c)), expected(c));
+
+        const opened = [];
+        await tab.context().route('https://docs.google.com/**', (r) => {
+          opened.push(r.request().method() + ' ' + r.request().url());
+          return r.fulfill({ contentType: 'text/html', body: '<title>survey</title>' });
+        });
+        const link = tab.locator('#d-report-link');
+        const wrap = tab.locator('#empty-report-wrap');
+        const goodLink = async (a) => {
+          assert.equal(await a.getAttribute('target'), '_blank');
+          assert.equal(await a.getAttribute('rel'), 'noopener noreferrer');
+          assert.match(await a.getAttribute('aria-label'), /Google 설문, 새 탭/);
+          assert((await a.boundingBox()).height >= 44);
+        };
+        const open = async (query) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+        };
+        await open({ q: '디카페인' });
+        const [first, second] = await rows(tab).evaluateAll((all) => all.map((e) => e.dataset.id));
+        const cafe = (id) => actual.find((c) => c.id === id);
+        await rows(tab).first().click();
+        await tab.click('#d-save');
+        await tab.click('#d-visit');
+        await tab.fill('#d-memo', '비밀메모');
+        await tab.click('#d-memo-save');
+        await tab.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
+        if (accounts) {
+          assert.equal(await tab.locator('#d-report').isVisible(), false);
+          assert.equal(await tab.locator('#report-this').isVisible(), true);
+        } else {
+          for (const id of [first, second]) {
+            await tab.locator('#list [data-id="' + id + '"]').click();
+            assert.equal(await tab.locator('#report-this').isVisible(), false);
+            await goodLink(link);
+            assert.match(await link.getAttribute('aria-label'), /^폐업·메뉴 수정 제보: /);
+            assert((await link.getAttribute('aria-label')).includes(cafe(id).name));
+            // 저장, 방문, 메모, 검색어가 없는 것까지 통째로 비교한다.
+            assert.deepEqual(answers(await link.getAttribute('href')), expected(cafe(id)));
+          }
+          assert.deepEqual(
+            await tab.locator('.detail-body > section').evaluateAll((all) => all.slice(-2).map((e) => e.id)),
+            ['d-report', 'd-nearby'],
+          );
+          assert.match(await tab.locator('#d-report').innerText(), /틀린 정보가 있나요\?[^]*Google 설문이 새 탭/);
+          const [popup] = await Promise.all([tab.waitForEvent('popup'), link.click()]);
+          await popup.waitForLoadState();
+          assert.equal(await popup.evaluate(() => window.opener), null);
+          assert.deepEqual(opened, ['GET ' + (await link.getAttribute('href'))]);
+          await popup.close();
+          for (const width of [320, 390, 900, 1440]) {
+            await tab.setViewportSize({ width, height: 860 });
+            await link.scrollIntoViewIfNeeded();
+            const box = await tab.locator('#d-report').evaluate((e) => {
+              const a = e.querySelector('a');
+              const b = e.getBoundingClientRect();
+              const after = document.querySelector('#d-nearby').getBoundingClientRect();
+              const before = e.previousElementSibling.getBoundingClientRect();
+              return {
+                overflow: document.documentElement.scrollWidth > innerWidth || a.scrollWidth > a.clientWidth,
+                overlap: before.bottom > b.top || (after.height > 0 && b.bottom > after.top),
+              };
+            });
+            assert.deepEqual(box, { overflow: false, overlap: false }, String(width));
+          }
+          await tab.setViewportSize({ width: 1280, height: 860 });
+        }
+
+        const offered = async (query, want) => {
+          await open(query);
+          assert.equal(await rows(tab).count(), 0, JSON.stringify(query));
+          assert.equal(await wrap.isVisible(), want, JSON.stringify(query));
+        };
+        const word = '없는커피XYZ';
+        await offered({ q: word }, true);
+        const shown = wrap.locator('.link-btn:visible');
+        assert.equal(await shown.count(), 1);
+        assert.equal(await shown.innerText(), '새 카페 제보하기');
+        assert.equal(await shown.evaluate((e) => e.tagName), accounts ? 'BUTTON' : 'A');
+        if (!accounts) {
+          await goodLink(shown);
+          assert.deepEqual(answers(await shown.getAttribute('href')), newCafe);
+          await tab.setViewportSize({ width: 320, height: 700 });
+          assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+          await tab.setViewportSize({ width: 1280, height: 860 });
+        }
+        await tab.click('#search-clear');
+        assert.equal(await wrap.isVisible(), false);
+        // 이미 등록된 카페가 탭이나 필터에 가렸을 때는 권하지 않는다.
+        const other = actual.find((c) => c.id !== first && !c.capabilities.includes('decaf_bean'));
+        await offered({ q: other.address, tab: 'saved' }, false);
+        await offered({ q: other.address, coffee: 'decaf_bean' }, false);
+        await tab.evaluate(() => localStorage.clear());
+        await offered({ tab: 'saved' }, false);
+        await offered({ tab: 'saved', q: word }, false);
+        await offered({ tab: 'visit' }, false);
+        // 최신 목록 대신 기본 목록을 보고 있으면 없는 카페인지 알 수 없다.
+        await tab.route('**/api/cafes', (r) => r.fulfill({ status: 503, json: {} }));
+        await offered({ q: word }, false);
+        // 목록을 아예 못 불러왔다.
+        await tab.route(/\/data\/.*$/, (r) => r.fulfill({ status: 503, json: {} }));
+        await tab.goto('about:blank');
+        await tab.goto(base + '/?q=' + word);
+        await tab.locator('#load-state a').waitFor();
+        assert.equal(await wrap.isVisible(), false);
+        assert.equal(opened.length, accounts ? 0 : 1);
       },
       async 'total failure shows only retry'(tab) {
         await tab.route(/\/(api\/cafes|data\/.*)$/, (r) => r.fulfill({ status: 503, json: {} }));
