@@ -1163,16 +1163,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     CAFES.forEach(function (c) {
       counts[c.area] = (counts[c.area] || 0) + 1;
     });
-    var MAJOR_AREAS = new Set([
-      'haeundae',
-      'jung',
-      'jeonpo',
-      'gwangan',
-      'gijang',
-      'gangseo',
-      'yeongdo',
-      'geumjeong',
-    ]);
+    // 확대하기 전부터 이름을 보여 줄 구·군. 나머지는 1.85배부터 보인다.
+    const majorDistricts = {
+      서울: ['마포구', '강남구', '송파구', '강서구', '관악구', '노원구', '은평구', '성동구'],
+      부산: ['해운대구', '중구', '부산진구', '수영구', '기장군', '강서구', '영도구', '금정구'],
+    }[city];
     function ringCentroid(ring) {
       var sx = 0,
         sy = 0,
@@ -1239,14 +1234,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         const nArea =
           city === 'all'
             ? CAFES.filter((c) => c.city === d.name).length
-            : city === '서울'
-              ? CAFES.filter((c) => c.address.split(' ').includes(d.name)).length
-              : counts[district] || 0;
-        // 서울은 카페가 일부 구에 몰려 있어 나머지 구도 부산과 같은 베이지색을 기본으로 쓴다.
+            : CAFES.filter((c) => c.address.split(' ').includes(d.name)).length;
+        // 색은 카페 수를 뜻한다. 도시 지도는 16곳부터 진한 베이지, 나머지는 기본 베이지다.
         var tier =
           nArea >= 16
             ? ' tier-3'
-            : nArea >= 9 || city === '서울'
+            : nArea >= 9 || city !== 'all'
               ? ' tier-2'
               : nArea >= 3
                 ? ' tier-1'
@@ -1273,7 +1266,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         }
         mapLayer.appendChild(p);
         distPaths.push(p);
-        if (bestRing && district && !nArea) {
+        if (bestRing && district && !counts[district]) {
           const points = bestRing.map(([lng, lat]) => proj(lng, lat));
           const xs = points.map((p) => p[0]);
           const ys = points.map((p) => p[1]);
@@ -1291,17 +1284,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
           txt.setAttribute('x', cxy[0].toFixed(5));
           txt.setAttribute('y', cxy[1].toFixed(5));
           txt.setAttribute('class', 'dist-map-label');
-          txt.textContent = SHORT_LABEL[d.area] || d.name;
+          txt.textContent = d.name;
           labelLayer.appendChild(txt);
           distLabelEls.push({
             el: txt,
             x: cxy[0],
             y: cxy[1],
-            major:
-              MAJOR_AREAS.has(d.area) ||
-              ['마포구', '강남구', '송파구', '강서구', '관악구', '노원구', '은평구', '성동구'].includes(
-                d.name,
-              ),
+            major: majorDistricts.includes(d.name),
           });
         }
       });
