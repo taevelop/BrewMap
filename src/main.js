@@ -2,6 +2,7 @@ import { accountsEnabled } from './features.js';
 import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
 import { restoreSaved } from './records.js';
+import { busanAreas } from './busan-areas.js';
 
 const capabilityCatalog = [
   { key: 'filter_coffee', label: '필터커피', group: '커피 종류', isMvpFilter: true },
@@ -80,6 +81,12 @@ const areaLabels = {
   sasang: '사상',
 };
 const areaCodes = Object.fromEntries(Object.entries(areaLabels).map(([code, label]) => [label, code]));
+// 부산 CSV 는 전환 중에 예전 영문 코드와 새 한글 이름을 모두 받는다.
+const busanCsvAreas = new Set([
+  ...Object.keys(areaLabels),
+  ...Object.values(areaLabels).filter((label) => !busanAreas[label]),
+  ...Object.values(busanAreas).flatMap(({ areas }) => areas),
+]);
 const statusLabels = { active: '운영중', closed: '폐업', hidden: '숨김' };
 const confidenceLabels = {
   A: 'A 등급',
@@ -132,6 +139,8 @@ const areaCuration = {
     summary: '큰 창 너머 바다와 나무 테이블의 결이 차분하게 이어지는 무드입니다.',
   },
 };
+areaCuration['서면·전포'] = areaCuration.전포;
+areaCuration['해운대·달맞이'] = areaCuration.해운대;
 const defaultCuration = {
   image: curationAssets.detail,
   label: '손때 묻은 핸드드립 도구',
@@ -2428,7 +2437,7 @@ function validateCsvImportText(text) {
     seenIds.add(record.id);
 
     if (record.city && !cityLabels[record.city]) errors.push(`${rowNumber}행: city는 busan 또는 seoul이어야 합니다.`);
-    if (record.city === 'busan' && record.area && !areaLabels[record.area]) errors.push(`${rowNumber}행: 지원하지 않는 부산 권역 코드입니다.`);
+    if (record.city === 'busan' && record.area && !busanCsvAreas.has(record.area)) errors.push(`${rowNumber}행: 지원하지 않는 부산 권역입니다.`);
 
     const latitude = Number(record.latitude);
     const longitude = Number(record.longitude);
