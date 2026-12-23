@@ -552,6 +552,130 @@ try {
         await tab.goBack();
         assert.equal(tab.url(), 'about:blank');
       },
+      async 'cafe links open the detail'(tab) {
+        const cafe = actual.find((c) => c.city === 'seoul' && c.capabilities.includes('decaf'));
+        const heading = () => tab.locator('#d-name').innerText();
+        const open = async (query) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+        };
+        // 목록에서 열면 필터 옆에 카페가 붙고, 닫으면 빠진다.
+        await open({ city: '서울', coffee: 'decaf' });
+        const list = tab.url();
+        for (const close of [() => tab.goBack(), () => tab.click('#d-close'), () => tab.keyboard.press('Escape')]) {
+          await rows(tab).nth(1).click();
+          const id = await rows(tab).nth(1).getAttribute('data-id');
+          assert.deepEqual([param(tab, 'cafe'), param(tab, 'city'), param(tab, 'coffee')], [id, '서울', 'decaf']);
+          await rows(tab).first().click();
+          assert.equal(param(tab, 'cafe'), await rows(tab).first().getAttribute('data-id'));
+          await tab.reload();
+          await tab.waitForSelector('#detail:not([hidden])');
+          await close();
+          await tab.waitForSelector('#detail', { state: 'hidden' });
+          await settle(tab);
+          assert.equal(tab.url(), list);
+        }
+        await tab.goForward();
+        await tab.waitForSelector('#detail:not([hidden])');
+        assert.equal(param(tab, 'cafe'), await rows(tab).first().getAttribute('data-id'));
+        // 상세를 연 채 저장하거나 필터를 바꿔도 카페가 주소에 남는다.
+        await tab.click('#d-save');
+        await settle(tab);
+        await tab.click('#tag-row [data-key=decaf]');
+        assert.deepEqual([!!param(tab, 'cafe'), param(tab, 'coffee')], [true, null]);
+
+        // 카페 주소로 들어오면 상세가 열리고, 닫거나 뒤로 가면 목록이 남는다.
+        for (const close of [() => tab.goBack(), () => tab.click('#d-close')]) {
+          await open({ cafe: cafe.id });
+          assert.equal(await heading(), cafe.name);
+          assert.equal(await focused(tab), 'd-name');
+          assert.equal(tab.url(), base + '/?cafe=' + cafe.id);
+          await tab.reload();
+          await tab.waitForSelector('#detail:not([hidden])');
+          await close();
+          await tab.waitForSelector('#detail', { state: 'hidden' });
+          await settle(tab);
+          assert.equal(tab.url(), base + '/');
+          assert.equal(await rows(tab).count(), 40);
+          await tab.goBack();
+          assert.equal(tab.url(), 'about:blank');
+        }
+        await open({ cafe: cafe.id, city: '부산' });
+        assert.deepEqual([await heading(), param(tab, 'city')], [cafe.name, '부산']);
+        // 합쳐진 중복 카페의 예전 주소는 남긴 카페를 연다.
+        for (const [before, after] of replacedCafes) {
+          await open({ cafe: before });
+          assert.equal(param(tab, 'cafe'), after);
+          assert.equal(await heading(), actual.find((c) => c.id === after).name);
+        }
+        for (const id of ['no-such-cafe', 'constructor', '__proto__', 'toString', 'map', '<b>x</b>']) {
+          await open({ cafe: id });
+          assert.match(await tab.locator('#loc-note').innerText(), /지금 목록에 없어요/, id);
+          assert.equal(await tab.locator('#detail').isVisible(), false);
+          assert.deepEqual([await rows(tab).count(), tab.url()], [40, base + '/']);
+        }
+        await rows(tab).first().click();
+        assert.equal(await tab.locator('#loc-note').isVisible(), false);
+        await open({ cafe: '' });
+        assert.equal(await tab.locator('#loc-note').isVisible(), false);
+      },
+      async 'share sends only the cafe'(tab) {
+        await tab.addInitScript(() => {
+          window.shared = [];
+          window.copied = [];
+          const set = (key, value) => Object.defineProperty(navigator, key, { configurable: true, value });
+          window.setShare = (name) =>
+            set('share', name === null ? undefined : async (data) => {
+              shared.push(data);
+              if (name) throw new DOMException('x', name);
+            });
+          window.setCopy = (works) =>
+            set('clipboard', works === null ? undefined : {
+              async writeText(text) {
+                if (!works) throw new DOMException('x', 'NotAllowedError');
+                copied.push(text);
+              },
+            });
+          setShare('');
+          setCopy(true);
+        });
+        await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', q: '강남구', coffee: 'decaf', tab: 'unvisited' }));
+        await rows(tab).first().click();
+        const id = await rows(tab).first().getAttribute('data-id');
+        const cafe = actual.find((c) => c.id === id);
+        const url = base + '/?cafe=' + id;
+        const button = tab.getByRole('button', { name: '공유', exact: true });
+        const press = async (share, copy) => {
+          await tab.evaluate(([share, copy]) => (setShare(share), setCopy(copy), (shared.length = copied.length = 0)), [share, copy]);
+          await button.press('Enter');
+          await settle(tab);
+          return tab.evaluate(() => ({
+            shared: window.shared,
+            copied: window.copied,
+            status: document.querySelector('#share-status').textContent,
+            shown: document.querySelector('#share-url').hidden ? '' : document.querySelector('#share-url').value,
+          }));
+        };
+        const data = { title: cafe.name, text: cafe.name + ' · 서울 ' + cafe.area, url };
+        const quiet = { shared: [data], copied: [], status: '', shown: '' };
+        assert.deepEqual(await press('', true), quiet);
+        assert.deepEqual(await press('AbortError', true), quiet, 'closing the share sheet is not an error');
+        for (const share of [null, 'NotAllowedError']) {
+          const result = await press(share, true);
+          assert.deepEqual([result.copied, result.shown], [[url], '']);
+          assert.match(result.status, /주소를 복사했어요/);
+          assert.equal(await focused(tab), 'd-share');
+        }
+        for (const copy of [false, null]) {
+          const result = await press(null, copy);
+          assert.match(result.status, /복사하지 못했어요/);
+          assert.equal(result.shown, url);
+          assert.equal(await tab.evaluate(() => getSelection().toString() || document.activeElement.value), url);
+        }
+        await rows(tab).nth(1).click();
+        assert.deepEqual([await tab.locator('#share-status').innerText(), await tab.locator('#share-url').isVisible()], ['', false]);
+      },
       async 'switching cafes keeps one entry'(tab) {
         await tab.goto('about:blank');
         await tab.goto(base);
