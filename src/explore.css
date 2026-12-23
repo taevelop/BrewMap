@@ -2019,7 +2019,7 @@ body:has(.is-expanded) {
   }
 }
 /* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
-#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .tabs, .filters, #map, #cafes) {
+#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .tabs, #records-file, .filters, #map, #cafes) {
   display: none !important;
 }
 #load-state:has(a) {

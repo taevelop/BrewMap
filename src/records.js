@@ -105,8 +105,12 @@ export function makeRecordsFile(storage, created) {
     }
     if (Object.keys(record).length > 1) records.push(record);
   }
+  // 불러온 기기에서 다시 저장해도 파일이 같도록 순서를 맞춘다.
+  records.sort((a, b) => (a.id < b.id ? -1 : 1));
   const text = JSON.stringify({ app: 'brewmap', version: fileVersion, created, records }, null, 1);
-  return { text, count: records.length, skipped };
+  // 합쳐진 카페의 예전 ID 와 남긴 ID 는 한 곳으로 센다.
+  const count = new Set(records.map(({ id }) => replacedCafes.get(id) || id)).size;
+  return { text, count, skipped };
 }
 
 // 하나라도 잘못되면 오류를 내고, 저장 공간은 건드리지 않는다.
@@ -143,26 +147,38 @@ export async function readRecordsFile(file) {
 // 이 기기의 기록은 지우거나 바꾸지 않고 없는 것만 더한다. 한 번에 저장하므로 실패하면 모두 그대로 남는다.
 export function mergeRecords(storage, records, valid) {
   const entries = readGuest(storage);
-  const result = { added: { saved: 0, visit: 0, memo: 0 }, kept: { visit: 0, memo: 0 }, same: 0, missing: 0 };
+  const result = {
+    added: { saved: 0, visit: 0, memo: 0 },
+    kept: { visit: 0, memo: 0 },
+    apart: { visit: 0, memo: 0 },
+    same: 0,
+    missing: 0,
+  };
   const missing = new Set();
   // 합쳐진 중복 카페의 기록이 함께 있으면 남긴 카페의 것을 먼저 쓴다.
+  // 예전 ID 의 값이 남긴 카페와 다르면 restoreSaved 처럼 예전 ID 아래에 남긴다.
   const ordered = [...records].sort((a, b) => replacedCafes.has(a.id) - replacedCafes.has(b.id));
   for (const record of ordered) {
     const id = replacedCafes.get(record.id) || record.id;
     if (!valid.has(id)) missing.add(id);
     const row = { ...entries.get(id) };
+    const left = id === record.id ? null : { ...entries.get(record.id) };
     for (const field of Object.keys(result.added)) {
       if (!record[field]) continue;
       if (!row[field]) {
         row[field] = record[field];
         result.added[field] += 1;
-      } else if (row[field] === record[field]) result.same += 1;
-      else result.kept[field] += 1;
+      } else if ([row[field], left?.[field]].includes(record[field])) result.same += 1;
+      else if (left && !left[field]) {
+        left[field] = record[field];
+        result.apart[field] += 1;
+      } else result.kept[field] += 1;
     }
     entries.set(id, row);
+    if (left && Object.keys(left).length) entries.set(record.id, left);
   }
   result.missing = missing.size;
-  if (Object.values(result.added).some(Boolean)) storage.setItem(guestKey, JSON.stringify([...entries]));
+  if ([result.added, result.apart].some((n) => Object.values(n).some(Boolean))) storage.setItem(guestKey, JSON.stringify([...entries]));
   return result;
 }
 

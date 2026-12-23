@@ -2220,7 +2220,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     if (!activeId) return;
     syncSaveBtn(byId.get(activeId));
     if (visits.get(activeId) !== visit) syncVisitBtn(byId.get(activeId));
-    if (dMemo.value === memo) dMemo.value = memos.get(activeId) ?? '';
+    // 저장할 때처럼 앞뒤 빈칸은 고친 것으로 보지 않는다. 메모가 그대로면 치던 빈칸도 그대로 둔다.
+    const latest = memos.get(activeId) ?? '';
+    if (latest !== memo && dMemo.value.trim() === memo.trim()) dMemo.value = latest;
   }
   if (!records.account)
     window.addEventListener('storage', (event) => {
@@ -2283,16 +2285,19 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         : '이 기기의 저장 공간이 부족하거나 기록을 읽고 쓸 수 없어 불러오지 못했어요.';
       return showFileStatus(reason + ' 기존 기록은 그대로예요.', true);
     }
-    const { added, kept, same, missing } = result;
+    const { added, kept, apart, same, missing } = result;
     const count = (parts) =>
       parts.filter(([, n]) => n).map(([label, n, unit]) => label + ' ' + n + unit).join(', ');
     const addedText = count([['저장', added.saved, '곳'], ['방문일', added.visit, '건'], ['메모', added.memo, '건']]);
-    const keptText = count([['방문일', kept.visit, '건'], ['메모', kept.memo, '건']]);
+    const [keptText, apartText] = [kept, apart].map((n) =>
+      count([['방문일', n.visit, '건'], ['메모', n.memo, '건']]),
+    );
     showFileStatus(
       [
-        addedText ? '불러왔어요. 추가: ' + addedText : '새로 추가할 기록이 없어요.',
+        addedText ? '불러왔어요. 추가: ' + addedText : apartText ? '불러왔어요.' : '새로 추가할 기록이 없어요.',
         same && '이미 있어 그대로 둔 기록: ' + same + '건',
         keptText && '파일과 내용이 달라 이 기기의 것을 남긴 기록: ' + keptText,
+        apartText && '합쳐진 카페의 예전 기록은 화면에 보이지 않지만 이 기기에 보관했어요: ' + apartText,
         missing && '지금 목록에 없는 카페 ' + missing + '곳의 기록은 화면에 보이지 않지만 이 기기에 보관했어요.',
       ]
         .filter(Boolean)

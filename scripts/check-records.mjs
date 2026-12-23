@@ -159,10 +159,11 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
   assert.deepEqual(mergeRecords(d, parsed, valid), {
     added: { saved: 2, visit: 2, memo: 2 },
     kept: { visit: 0, memo: 0 },
+    apart: { visit: 0, memo: 0 },
     same: 0,
     missing: 2,
   });
-  assert.deepEqual([...readGuest(d)], rows);
+  assert.deepEqual(readGuest(d), new Map(rows));
   assert.equal({}.saved, undefined);
   // 두 번 불러와도 같고 다시 쓰지 않는다.
   let before = d.raw();
@@ -185,6 +186,7 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
   assert.deepEqual(mergeRecords(d, overlap, valid), {
     added: { saved: 1, visit: 0, memo: 0 },
     kept: { visit: 1, memo: 1 },
+    apart: { visit: 0, memo: 0 },
     same: 1,
     missing: 0,
   });
@@ -199,8 +201,36 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
     make([{ id: hidden, visit: '2026-12-01', memo: 'old' }, { id: kept, memo: 'new' }]),
   );
   const moved = mergeRecords(d, old, valid);
-  assert.deepEqual([moved.kept.memo, moved.missing], [1, 0]);
-  assert.deepEqual(records(d), { [kept]: { memo: 'new', visit: '2026-12-01' } });
+  assert.deepEqual([moved.kept.memo, moved.apart.memo, moved.missing], [0, 1, 0]);
+  assert.deepEqual(records(d), { [kept]: { memo: 'new', visit: '2026-12-01' }, [hidden]: { memo: 'old' } });
+
+  // 예전 ID 아래 남은 기록도 빈 기기로 그대로 옮겨진다. 저장한 파일, 다시 불러오기, 다시 열기에서 모두 같다.
+  for (const leftFirst of [true, false]) {
+    const pair = [
+      [hidden, { visit: '2026-11-01', memo: 'old' }],
+      [kept, { saved: true, visit: '2026-12-01', memo: 'new' }],
+    ];
+    const source = device([['one', { memo: 'x' }], ...(leftFirst ? pair : pair.reverse())]);
+    const out = makeRecordsFile(source, '2026-12-23');
+    assert.equal(out.count, 2, 'both IDs are one cafe');
+    const list = await readRecordsFile(file(out.text));
+    d = device([]);
+    const result = mergeRecords(d, list, valid);
+    assert.deepEqual([result.kept, result.apart], [{ visit: 0, memo: 0 }, { visit: 1, memo: 1 }]);
+    assert.deepEqual(records(d), records(source));
+    assert.equal(makeRecordsFile(d, '2026-12-23').text, out.text);
+    before = d.raw();
+    const repeat = mergeRecords(d, list, valid);
+    assert.deepEqual([repeat.same, repeat.kept, repeat.apart], [6, { visit: 0, memo: 0 }, { visit: 0, memo: 0 }]);
+    restoreSaved(d);
+    assert.deepEqual([d.raw(), d.writes()], [before, 1]);
+  }
+  // 예전 ID 아래에도 다른 값이 있으면 이 기기의 것을 남긴다.
+  d = device([[hidden, { memo: 'left' }], [kept, { memo: 'mine' }]]);
+  before = d.raw();
+  const both = mergeRecords(d, old, valid);
+  assert.deepEqual([both.kept.memo, both.apart.memo, both.added.visit], [2, 0, 1]);
+  assert.deepEqual(records(d), { [hidden]: { memo: 'left' }, [kept]: { memo: 'mine', visit: '2026-12-01' } });
 
   // 하나라도 잘못된 파일은 거절한다.
   const good = { id: 'one', saved: true };

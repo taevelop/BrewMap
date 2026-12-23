@@ -708,6 +708,12 @@ try {
         await load(text, '불러왔어요');
         assert.deepEqual(new Map(JSON.parse(await raw())), new Map(JSON.parse(before)));
 
+        // 합쳐진 카페의 예전 기록은 따로 보관했다고 알린다.
+        const [from, to] = [...replacedCafes].at(-1);
+        await load(file([{ id: from, memo: '예전' }, { id: to, memo: '지금' }]), '추가: 메모 1건');
+        assert.match(await status.innerText(), /합쳐진 카페의 예전 기록은 화면에 보이지 않지만 이 기기에 보관했어요: 메모 1건/);
+        assert.doesNotMatch(await status.innerText(), /이 기기의 것을 남긴/);
+
         // 잘못된 파일과 저장 실패는 기존 기록을 바꾸지 않는다.
         before = await raw();
         const good = { id: actual.at(-1).id, saved: true };
@@ -729,6 +735,44 @@ try {
         const numbers = await count(tab);
         await load(file([good]), '저장 공간이 부족하거나');
         assert.deepEqual([await raw(), await count(tab)], [before, numbers]);
+      },
+      async 'other tabs keep the newest memo'(tab) {
+        const open = async (t) => {
+          await t.goto(base + '/?cafe=' + actual[0].id);
+          await t.waitForSelector('#detail:not([hidden])');
+        };
+        const memo = (t) => t.inputValue('#d-memo');
+        const saved = () =>
+          tab.evaluate((id) => new Map(JSON.parse(localStorage.getItem('brewmap.guest.v2'))).get(id).memo, actual[0].id);
+        const other = await tab.context().newPage();
+        const save = async (text) => {
+          await other.fill('#d-memo', text);
+          await other.click('#d-memo-save');
+          await other.waitForFunction(() => /저장했습니다/.test(document.querySelector('#d-memo-status').textContent));
+          await settle(tab);
+        };
+        await Promise.all([open(tab), open(other)]);
+        await save('처음');
+        assert.equal(await memo(tab), '처음');
+        // 빈칸이나 줄바꿈만 친 것은 고친 글이 아니다. 다른 탭의 새 메모를 옛 메모로 덮지 않는다.
+        for (const [i, extra] of [' ', '\n', '  \n'].entries()) {
+          await tab.fill('#d-memo', (await memo(tab)) + extra);
+          await save('새 메모 ' + i);
+          assert.equal(await memo(tab), '새 메모 ' + i);
+          await tab.click('#d-close');
+          await settle(tab);
+          assert.equal(await saved(), '새 메모 ' + i);
+          await open(tab);
+        }
+        // 메모가 그대로면 치던 빈칸을 지우지 않고, 실제로 고치던 글도 남긴다.
+        await tab.fill('#d-memo', '새 메모 2 ');
+        await other.click('#d-save');
+        await tab.waitForFunction(() => /저장 1 /.test(document.querySelector('#count-line').textContent));
+        assert.equal(await memo(tab), '새 메모 2 ');
+        await tab.fill('#d-memo', '고치던 글');
+        await save('다른 탭');
+        assert.equal(await memo(tab), '고치던 글');
+        await other.close();
       },
       async 'nearby cafes open in the same detail'(tab) {
         const at = (c) => [c.latitude, c.longitude].map((v) => (v * Math.PI) / 180);
