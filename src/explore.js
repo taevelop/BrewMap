@@ -1727,9 +1727,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
     if (!area) return;
     const has = (key) => cafes.some((c) => c.area === key);
     const search = (words) => (view.q = (view.q + ' ' + words).trim());
-    const seoulName = { 도산: '서울/청담', 삼각지: '서울/남영·서울역' }[area.replace(/^서울\//, '')];
+    // 주소의 이름이 constructor 같은 객체 기본 속성이면 없는 지역으로 본다.
+    const own = (names, key) => (Object.hasOwn(names, key) ? names[key] : null);
+    const seoulName = own({ 도산: '서울/청담', 삼각지: '서울/남영·서울역' }, area.replace(/^서울\//, ''));
     const name = area.replace(/^부산\//, '');
-    const old = area === name && city === '서울' ? null : busanAreas[name];
+    const old = area === name && city === '서울' ? null : own(busanAreas, name);
     if (has(area)) setArea(area);
     else if (has(seoulName)) setArea(seoulName);
     else if (old && (!old.areas.length || old.areas.some((a) => has('부산/' + a)))) {

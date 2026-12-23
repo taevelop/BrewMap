@@ -1179,6 +1179,16 @@ try {
         assert.equal(await tab.inputValue('#search'), '도산');
         assert.equal(param(tab, 'area'), null);
       },
+      async 'unknown area links show no results'(tab) {
+        // 객체의 기본 속성 이름도 없는 지역으로 다룬다.
+        for (const area of ['없는지역', 'constructor', 'toString', '__proto__', '서울/constructor', '부산/constructor']) {
+          await tab.goto(base + '/?' + new URLSearchParams({ area }));
+          await tab.waitForSelector('#shell:not([inert])');
+          assert.equal(await tab.locator('#empty').isVisible(), true, area);
+          assert.match(await tab.locator('#empty').innerText(), /조건에 맞는 카페가 없어요/);
+          assert.equal(await tab.inputValue('#search'), area);
+        }
+      },
       async 'large map keeps focus and controls'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
         await tab.click('#map-expand-btn');
