@@ -1244,7 +1244,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
         // 트랙패드 두 손가락 확대도 ctrlKey 로 들어온다.
         if (!mapExpanded && !e.ctrlKey && !e.metaKey) {
           releasePageWheel(e);
-          if (pageWheel || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+          if (pageWheel) return;
+          // 트랙패드로 밀 때 섞이는 가로 신호는 무시한다. 페이지에 넘기면 남은 움직임까지 페이지로 간다.
+          if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+            e.preventDefault();
+            return;
+          }
           if (e.deltaY > 0 && mapCam.z <= 1.001) {
             // 끝까지 축소한 휠의 남은 움직임으로 페이지가 갑자기 밀리지 않게 잠깐 막는다.
             if (e.timeStamp - lastWheelZoom < WHEEL_PAUSE) e.preventDefault();

@@ -649,6 +649,34 @@ try {
           assert.equal((await wheelState(tab, at)).zoom, 1);
         }
       },
+      async 'sideways wheel does not stop the map zoom'(tab) {
+        // 트랙패드로 밀면 가로로 조금 흔들린 신호가 섞인다. 그래도 지도가 계속 확대·축소된다.
+        const roll = async (count, dy) => {
+          for (let i = 0; i < count; i++) await tab.mouse.wheel(0, dy);
+        };
+        const shift = async () => {
+          await tab.keyboard.down('Shift');
+          await tab.mouse.wheel(0, 100);
+          await tab.keyboard.up('Shift');
+        };
+        const result = {};
+        for (const [name, wheel] of [
+          ['start', async () => (await tab.mouse.wheel(-2, -1), await roll(12, -30))],
+          ['zoom in', async () => (await roll(6, -30), await tab.mouse.wheel(-2, -1), await roll(6, -30))],
+          ['zoom out', async () => (await roll(20, -30), await tab.mouse.wheel(2, 1), await roll(8, 30))],
+          ['shift', async () => (await roll(6, -30), await shift(), await roll(6, -30))],
+        ]) {
+          await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+          await rows(tab).first().waitFor();
+          const at = await overMap(tab);
+          await wheel();
+          await settle(tab);
+          const { zoom, scroll } = await wheelState(tab, at);
+          result[name] = [zoom.toFixed(2), scroll];
+        }
+        const all = (1.25 ** 3.6).toFixed(2);
+        assert.deepEqual(result, { start: [all, 0], 'zoom in': [all, 0], 'zoom out': [all, 0], shift: [all, 0] });
+      },
       async 'page wheel passes over the map'(tab) {
         await tab.goto(base);
         await rows(tab).first().waitFor();
