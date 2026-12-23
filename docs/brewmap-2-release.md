@@ -65,7 +65,7 @@ data/public-cafes.json을 등록 후 공개 목록으로 갱신했다. 외부 �
 
 부산 카페 131곳의 지역을 구·군 단위 15개에서 상권 21개로 바꿨다. 상권과 예전 코드의 대응은 [CSV 형식 문서](csv-format.md)에 있다. 카페 수와 ID는 그대로다.
 
-data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기 자료인 data/seed-cafes.csv와 supabase/seed.sql에는 예전 코드가 남아 있다.
+data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기 자료인 data/seed-cafes.csv와 supabase/seed.sql의 부산 128곳도 같은 이름으로 바꿨다.
 
 ## 지역 추가
 
