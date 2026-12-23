@@ -489,6 +489,7 @@ try {
     if (accounts) {
       const member = await open('/?tab=saved', true);
       await member.tab.waitForSelector('#shell:not([inert])');
+      assert.equal(await member.tab.locator('#records-file').isVisible(), false);
       assert.equal(await member.tab.locator('#merge').getAttribute('hidden'), null);
       assert.equal(await member.tab.locator('#list .row').count(), 0);
       assert.deepEqual((await member.guest()).get(plain), { saved: true });
@@ -626,6 +627,108 @@ try {
         }
         await open({ cafe: '' });
         assert.equal(await tab.locator('#loc-note').isVisible(), false);
+      },
+      async 'records move through a file'(tab) {
+        const [a, b, c] = actual.filter((x) => x.city === 'busan');
+        const key = 'brewmap.guest.v2';
+        const raw = () => tab.evaluate((k) => localStorage.getItem(k), key);
+        const status = tab.locator('#records-file-status');
+        const count = (t) => t.locator('#count-line').innerText();
+        const load = async (value, message) => {
+          const buffer = Buffer.from(typeof value === 'string' ? value : JSON.stringify(value));
+          const [chooser] = await Promise.all([tab.waitForEvent('filechooser'), tab.click('#records-import')]);
+          await chooser.setFiles({ name: 'records.json', mimeType: 'application/json', buffer });
+          await tab.waitForFunction((m) => document.querySelector('#records-file-status').textContent.includes(m), message);
+        };
+        const file = (records) => ({ app: 'brewmap', version: 1, created: '2026-12-23', records });
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        const panel = tab.locator('#records-file');
+        assert.equal(await panel.isVisible(), false);
+        await tab.click('[data-tab=saved]');
+        assert.equal(await panel.isVisible(), true);
+        await tab.click('[data-tab=visit]');
+        // 키보드로 열고, 기록이 없으면 파일을 만들지 않고 안내한다.
+        await tab.locator('#records-file summary').press('Enter');
+        assert.match(await panel.innerText(), /메모가 그대로 들어 있어요. 공용 PC에서는 받은 파일을 지워 주세요/);
+        const save = tab.getByRole('button', { name: '파일로 저장', exact: true });
+        await save.press('Enter');
+        await status.filter({ hasText: '저장할 기록이 없어요' }).waitFor();
+
+        // 불러오면 목록, 지도, 숫자와 열려 있는 다른 탭에 바로 나온다. 메모는 글자로만 나온다.
+        const other = await tab.context().newPage();
+        await other.goto(base + '/?cafe=' + b.id);
+        await other.waitForSelector('#detail:not([hidden])');
+        await other.fill('#d-memo', '쓰던 메모');
+        const memo = '<img src=x onerror="window.hacked=1">';
+        const first = file([
+          { id: a.id, saved: true, visit: '2026-12-01', memo },
+          { id: b.id, visit: '2026-12-02' },
+          { id: '__proto__', memo: 'x' },
+          { id: 'gone-cafe', saved: true },
+        ]);
+        await load(first, '불러왔어요');
+        assert.deepEqual((await status.innerText()).split('\n'), [
+          '불러왔어요. 추가: 저장 2곳, 방문일 2건, 메모 2건',
+          '지금 목록에 없는 카페 2곳의 기록은 화면에 보이지 않지만 이 기기에 보관했어요.',
+        ]);
+        assert.equal(await rows(tab).count(), 2);
+        assert.match(await count(tab), /저장 1 · 방문 2$/);
+        assert.match(await tab.locator('.dist-cluster').first().getAttribute('aria-label'), /방문/);
+        assert.equal(await focused(tab), 'records-import');
+        await other.waitForFunction(() => /저장 1 · 방문 2$/.test(document.querySelector('#count-line').textContent));
+        assert.equal(await other.locator('#d-visit').getAttribute('aria-pressed'), 'true');
+        assert.equal(await other.inputValue('#d-memo'), '쓰던 메모');
+        await other.close();
+        await tab.locator('#list [data-id="' + a.id + '"]').click();
+        assert.equal(await tab.inputValue('#d-memo'), memo);
+        assert.equal(await tab.evaluate(() => window.hacked), undefined);
+
+        // 두 번 불러와도 같다. 내용이 다르면 이 기기의 것을 남긴다.
+        let before = await raw();
+        await load(first, '새로 추가할 기록이 없어요');
+        assert.match(await status.innerText(), /이미 있어 그대로 둔 기록: 6건/);
+        assert.equal(await raw(), before);
+        await load(file([{ id: a.id, visit: '2026-12-09', memo: '다른 메모' }, { id: c.id, saved: true }]), '추가: 저장 1곳');
+        assert.match(await status.innerText(), /이 기기의 것을 남긴 기록: 방문일 1건, 메모 1건/);
+        assert.equal(await tab.inputValue('#d-memo'), memo);
+
+        // 저장하면 쓰던 메모까지 들어가고, 받은 파일을 빈 기기에서 불러오면 같아진다.
+        await tab.fill('#d-memo', '고친 메모');
+        const [download] = await Promise.all([tab.waitForEvent('download'), save.click()]);
+        assert.match(download.suggestedFilename(), /^brewmap-records-\d{4}-\d\d-\d\d\.json$/);
+        assert.match(await status.innerText(), /카페 5곳의 기록을 파일로 만들었어요/);
+        const text = await readFile(await download.path(), 'utf8');
+        const data = JSON.parse(text);
+        assert.deepEqual(Object.keys(data), ['app', 'version', 'created', 'records']);
+        assert.equal(data.records.find((r) => r.id === a.id).memo, '고친 메모');
+        assert(data.records.every((r) => Object.keys(r).every((k) => ['id', 'saved', 'visit', 'memo'].includes(k))));
+        before = await raw();
+        await tab.evaluate((k) => localStorage.removeItem(k), key);
+        await load(text, '불러왔어요');
+        assert.deepEqual(new Map(JSON.parse(await raw())), new Map(JSON.parse(before)));
+
+        // 잘못된 파일과 저장 실패는 기존 기록을 바꾸지 않는다.
+        before = await raw();
+        const good = { id: actual.at(-1).id, saved: true };
+        for (const [value, message] of [
+          ['{broken', '손상됐어요'],
+          [' '.repeat(20 * 1024 * 1024 + 1), '너무 커요'],
+          [file([good, { id: 'x', visit: '2026-02-30' }]), '날짜가 잘못된'],
+          [file([good, { id: 'x', memo: 'x'.repeat(2001) }]), '2,000자가 넘는'],
+        ]) {
+          await load(value, message);
+          assert.match(await status.innerText(), /기존 기록은 그대로예요/);
+          assert.equal(await raw(), before);
+        }
+        await tab.evaluate(() => {
+          Storage.prototype.setItem = () => {
+            throw new DOMException('full', 'QuotaExceededError');
+          };
+        });
+        const numbers = await count(tab);
+        await load(file([good]), '저장 공간이 부족하거나');
+        assert.deepEqual([await raw(), await count(tab)], [before, numbers]);
       },
       async 'nearby cafes open in the same detail'(tab) {
         const at = (c) => [c.latitude, c.longitude].map((v) => (v * Math.PI) / 180);

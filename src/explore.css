@@ -282,6 +282,67 @@ a:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
+.records-file {
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+}
+.records-file summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.records-file summary::-webkit-details-marker {
+  display: none;
+}
+.records-file summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+.records-file[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.records-file summary:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+.records-file-body {
+  display: grid;
+  gap: 8px;
+  padding: 2px 14px 14px;
+  color: var(--quiet);
+  line-height: 1.5;
+}
+.records-file-actions {
+  display: flex;
+  gap: 8px;
+}
+.records-file-actions .btn-soft {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#records-file-status {
+  color: var(--text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#records-file-status:empty {
+  display: none;
+}
 .tab {
   min-height: 44px;
   padding: 0 4px;
@@ -1943,6 +2004,7 @@ body:has(.is-expanded) {
   outline-offset: 2px;
 }
 #record-status.is-error,
+#records-file-status.is-error,
 #d-memo-status.is-error {
   color: var(--red);
 }
