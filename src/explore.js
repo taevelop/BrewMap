@@ -2329,7 +2329,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   openArea(params.get('area'));
   searchInput.value = view.q;
   searchClear.hidden = !view.q;
+  // 미리 넣은 목록을 내려 보고 있었으면, 메모가 붙어 줄이 길어져도 보던 카페를 그 자리에 둔다.
+  const reading =
+    listEl.getBoundingClientRect().top < 0 &&
+    [...listEl.children].find((row) => row.getBoundingClientRect().bottom > 0);
+  const readingTop = reading && reading.getBoundingClientRect().top;
   render();
+  const kept = reading && [...listEl.children].find((row) => row.dataset.id === reading.dataset.id);
+  if (kept) scrollBy(0, kept.getBoundingClientRect().top - readingTop);
   // 화면이 잠겨 있으면 상세 제목으로 초점을 옮기지 못한다.
   shellEl.inert = false;
   // 상세 창을 연 채 새로고침했으면 다시 연다.

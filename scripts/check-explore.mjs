@@ -909,6 +909,26 @@ try {
           await finish();
         }
 
+        // 목록을 내려 보는 동안 앞 카페에 메모가 붙어도 보던 카페가 밀리지 않는다.
+        await tab.evaluate(
+          (ids) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(ids.map((id) => [id, { memo: '메모' }]))),
+          actual.slice(0, 4).map((c) => c.id),
+        );
+        const top = (id) => tab.locator('#list [data-id="' + id + '"]').evaluate((e) => e.getBoundingClientRect().top);
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          finish = await open();
+          await tab.evaluate(() => scrollTo(0, 1700));
+          const id = await tab.evaluate(
+            () => [...document.querySelectorAll('#list .row')].find((e) => e.getBoundingClientRect().bottom > 0).dataset.id,
+          );
+          const before = await top(id);
+          await finish();
+          await settle(tab);
+          assert.equal(await tab.locator('#list .memo-preview').count(), 4);
+          assert(Math.abs((await top(id)) - before) < 2, width + ' ' + before + ' ' + (await top(id)));
+        }
+
         // 이름과 메모에 든 기호는 글자로만 보인다.
         const odd = '<img src=x onerror=alert(1)> & "커피" \'집\'';
         cafes = [{ ...actual[0], name: odd, address: odd }, ...actual.slice(1)];
@@ -924,6 +944,18 @@ try {
         assert.deepEqual(await row.locator('.tag').allTextContents(), ['저장', '방문']);
         assert.equal(await row.locator('img').count(), 0);
         assert.deepEqual(errors, []);
+      },
+      async 'a silent API falls back 12 seconds after the program starts'(tab) {
+        await tab.clock.install();
+        await tab.route('**/api/cafes', () => {});
+        await tab.goto(base, { waitUntil: 'commit' });
+        await tab.waitForLoadState('load');
+        await settle(tab);
+        await tab.clock.runFor(11000);
+        assert.equal(await tab.locator('#shell').evaluate((e) => e.inert), true);
+        await tab.clock.runFor(2000);
+        await tab.waitForSelector('#shell:not([inert])');
+        assert.match(await tab.locator('#load-state').innerText(), /기본 목록/);
       },
       async 'cafe links do not move the page sideways'(tab) {
         await tab.addInitScript(() => {

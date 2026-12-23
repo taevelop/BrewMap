@@ -2565,8 +2565,12 @@ async function loadSupabaseCafes() {
   // 첫 화면은 이 파일을 받는 동안 목록을 미리 요청해 둔다(app/page.jsx). 다시 시도할 때는 새로 요청한다.
   const early = window.earlyCafes;
   delete window.earlyCafes;
-  const response = await (early ||
-    fetch('/api/cafes' + (hasAdminSurface ? '?links=full' : ''), { cache: 'no-cache', signal: AbortSignal.timeout(12000) }));
+  const response = await (early
+    ? Promise.race([
+        early,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Cafe API timed out')), 12000)),
+      ])
+    : fetch('/api/cafes' + (hasAdminSurface ? '?links=full' : ''), { cache: 'no-cache', signal: AbortSignal.timeout(12000) }));
   await assertExpectedResponse(response, 'Cafe API', ['application/json']);
 
   const payload = await response.json().catch(() => {
