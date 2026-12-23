@@ -617,6 +617,13 @@ try {
         }
         await rows(tab).first().click();
         assert.equal(await tab.locator('#loc-note').isVisible(), false);
+        // 목록을 바꿔도 안내가 사라진다.
+        for (const change of ['#city-row [data-key=서울]', '#tag-row [data-key=decaf]', '[data-tab=unvisited]']) {
+          await open({ cafe: 'no-such-cafe' });
+          assert.equal(await tab.locator('#loc-note').isVisible(), true);
+          await tab.click(change);
+          assert.equal(await tab.locator('#loc-note').isVisible(), false, change);
+        }
         await open({ cafe: '' });
         assert.equal(await tab.locator('#loc-note').isVisible(), false);
       },
@@ -675,6 +682,22 @@ try {
         }
         await rows(tab).nth(1).click();
         assert.deepEqual([await tab.locator('#share-status').innerText(), await tab.locator('#share-url').isVisible()], ['', false]);
+        // 공유가 늦게 실패하는 사이 다른 카페로 옮기거나 닫으면 예전 카페 주소를 복사하지 않는다.
+        for (const leave of ['#list .row >> nth=0', '#d-close', null]) {
+          if (!(await tab.locator('#detail').isVisible())) await rows(tab).nth(1).click();
+          await tab.evaluate(() => {
+            setCopy(true);
+            copied.length = 0;
+            const share = () => new Promise((_, fail) => (window.failShare = () => fail(new DOMException('x', 'NotAllowedError'))));
+            Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+          });
+          await button.click();
+          if (leave) await tab.click(leave);
+          await tab.evaluate(() => failShare());
+          await settle(tab);
+          assert.equal(await tab.evaluate(() => copied.length), leave ? 0 : 1);
+          assert.equal(await tab.locator('#share-status').textContent(), leave ? '' : '주소를 복사했어요. 원하는 곳에 붙여 넣으세요.');
+        }
       },
       async 'switching cafes keeps one entry'(tab) {
         await tab.goto('about:blank');

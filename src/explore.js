@@ -1762,7 +1762,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
   function render() {
     const spot = focusSpot();
     const filter = JSON.stringify([city, view.tab, view.q, view.area, [...view.tags]]);
-    if (filter !== lastFilter) limit = 40;
+    if (filter !== lastFilter) {
+      limit = 40;
+      if (locNote.textContent === missingCafe) showNote('');
+    }
     lastFilter = filter;
     for (const [key, chip] of cityChips) {
       chip.btn.classList.toggle('is-on', key === city);
@@ -1981,6 +1984,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel }) {
       } catch (error) {
         // 사용자가 공유 창을 닫았거나 이미 열려 있다.
         if (['AbortError', 'InvalidStateError'].includes(error.name)) return;
+        // 공유를 기다리는 동안 다른 카페로 옮겼으면 예전 카페 주소를 복사하지 않는다.
+        if (activeId !== c.id) return;
       }
     }
     let copied = true;
