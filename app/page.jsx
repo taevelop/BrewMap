@@ -2,12 +2,26 @@ import BrewMapRuntime from './components/BrewMapRuntime';
 import '../src/explore.css';
 import { accountsEnabled } from '../src/features.js';
 import { newCafeReportUrl, reportFormUrl } from '../src/report-form.js';
+import { cafeRowHtml, tagSorter, TAGS } from '../src/cafe-row.js';
+import catalog from '../data/public-cafes.json';
 
 const accountOnly = accountsEnabled ? '' : ' hidden';
 // 계정 기능을 켜면 앱 안의 제보를 쓰므로 설문 링크를 숨긴다.
 const surveyOnly = accountsEnabled ? ' hidden' : '';
 
-const publicShell = String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-share" viewBox="0 0 24 24" fill="none"><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='m8.6 13.5 6.8 4'/><path d='m15.4 6.5-6.8 4'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
+// 프로그램과 최신 목록을 받는 동안 볼 수 있게 첫 카페들을 미리 넣는다. 최신 목록이 오면 explore.js 가 모두 바꾼다.
+const tagLabels = new Map(TAGS);
+const orderedTags = tagSorter(catalog);
+const firstRows = catalog
+  .slice(0, 20)
+  .map((c) => cafeRowHtml({ ...c, tags: orderedTags(c).map((t) => tagLabels.get(t) || t) }))
+  .join('');
+
+// 프로그램을 기다리지 않고 카페 목록을 요청한다. 프로그램이 늦게 와도 시간 제한에 걸리지 않게 본문까지 받아 둔다.
+const earlyCafes = `<script>window.earlyCafes = fetch('/api/cafes', { cache: 'no-cache', signal: AbortSignal.timeout(20000) }).then(async (r) => new Response(await r.blob(), r))
+window.earlyCafes.catch(() => {})</script>`;
+
+const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-share" viewBox="0 0 24 24" fill="none"><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='m8.6 13.5 6.8 4'/><path d='m15.4 6.5-6.8 4'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
 <div class="shell" id="shell" inert>
 <script>if (/[?&]cafe=[^&]/.test(location.search)) document.getElementById('shell').classList.add('has-detail')</script>
 <div class="main-col">
@@ -138,7 +152,8 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </section>
 <p class="result-count" id="result-count" data-result-count aria-live="polite"></p>
 <section class="card list-card" id="cafes" aria-label="카페 목록">
-<div id="list"></div>
+<div id="list">${firstRows}</div>
+<script>if (/[?&](q|city|area|coffee|tab)=/.test(location.search) || location.hash === '#saved') document.getElementById('list').textContent = ''</script>
 </section>
 <p class="empty" id="empty" hidden></p><button class="chip" id="more" hidden>더 보기</button>
 <div id="empty-report-wrap" style="text-align:center;margin-top:10px" hidden>

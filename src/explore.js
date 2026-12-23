@@ -8,6 +8,7 @@ import { placeStations } from './station-labels.js';
 import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
+import { cafeRowHtml, tagSorter, TAGS } from './cafe-row.js';
 export function mountExplore({ cafes, records, startReport, tagLabel, partialList }) {
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
@@ -60,20 +61,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     });
   }
 
-  var TAGS = [
-    ['filter_coffee', '필터커피'],
-    ['cold_brew', '콜드브루'],
-    ['decaf', '디카페인'],
-    ['decaf_bean', '디카페인 원두'],
-    ['single_origin', '싱글오리진'],
-    ['flat_white', '플랫화이트'],
-    ['roastery', '로스터리'],
-    ['bean_sales', '원두판매'],
-    ['dripbag_sales', '드립백'],
-    ['house_blend', '하우스블렌드'],
-    ['specialty_coffee', '스페셜티'],
-    ['espresso_machine', '에스프레소'],
-  ];
   // 지역 필터는 상권이고 도시 지도는 구·군이다. 카페의 구·군은 주소에서 찾는다.
   const districts = Object.entries({ 부산: busan, 서울: seoul }).flatMap(([city, geo]) =>
     geo.districts.map((d) => ({ city, name: d.name })),
@@ -89,20 +76,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   };
   var AREA_LABEL = {};
   var TAG_LABEL = {};
-  var TAG_ORDER = {};
-  var FREQ = {};
   var byId = new Map();
 
-  TAGS.forEach(function (pair, i) {
+  TAGS.forEach(function (pair) {
     TAG_LABEL[pair[0]] = pair[1];
-    TAG_ORDER[pair[0]] = i;
   });
+  const orderedTags = tagSorter(cafes);
   cafes.forEach(function (c) {
     AREA_LABEL[c.area] = c.areaName;
     byId.set(c.id, c);
-    (c.capabilities || []).forEach(function (t) {
-      FREQ[t] = (FREQ[t] || 0) + 1;
-    });
   });
   const { saved, visits, memos } = records;
 
@@ -118,16 +100,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (cls) n.className = cls;
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
-  }
-  function glyph(name) {
-    var NS = 'http://www.w3.org/2000/svg';
-    var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'glyph');
-    svg.setAttribute('aria-hidden', 'true');
-    var use = document.createElementNS(NS, 'use');
-    use.setAttribute('href', '#glyph-' + name);
-    svg.appendChild(use);
-    return svg;
   }
   function pad2(n) {
     return n < 10 ? '0' + n : '' + n;
@@ -159,16 +131,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 좁은 화면에서 날짜 중간에 줄이 바뀌지 않게 한 덩어리로 둔다.
   function dateLabel(c) {
     return el('span', 'date-label-text', c.verified_at ? '자료 정리 ' + c.verified_at : '');
-  }
-  function orderedTags(c) {
-    return (c.capabilities || []).slice().sort(function (a, b) {
-      var fa = FREQ[a] || 0,
-        fb = FREQ[b] || 0;
-      if (fa !== fb) return fa - fb;
-      return (
-        (TAG_ORDER[a] === undefined ? 99 : TAG_ORDER[a]) - (TAG_ORDER[b] === undefined ? 99 : TAG_ORDER[b])
-      );
-    });
   }
   var TAG_SYNONYM = {
     espresso_machine: '에스프레소 아메리카노 라떼 카페라떼 카푸치노 espresso americano latte',
@@ -337,79 +299,27 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     });
     resetRow.hidden = !(city !== 'all' || view.q || view.area !== 'all' || view.tags.size > 0);
   }
-  function buildRow(c) {
-    var b = el('button', 'row');
-    b.type = 'button';
-    b.dataset.id = c.id;
-    if (c.id === activeId) {
-      b.classList.add('is-active');
-      b.setAttribute('aria-current', 'true');
-    }
-    var top = el('span', 'row-top');
-    top.appendChild(el('span', 'row-name', c.name));
-    var marks = el('span', 'row-marks');
-    if (saved.has(c.id)) {
-      var ts = el('span', 'tag tag-saved');
-      ts.appendChild(glyph('bookmark'));
-      ts.appendChild(document.createTextNode('저장'));
-      marks.appendChild(ts);
-    }
-    if (visits.has(c.id)) {
-      var tv = el('span', 'tag tag-visit');
-      tv.appendChild(glyph('check'));
-      tv.appendChild(document.createTextNode('방문'));
-      marks.appendChild(tv);
-    }
-    top.appendChild(marks);
-    b.appendChild(top);
-    var meta = el('span', 'row-meta');
-    meta.appendChild(el('span', 'row-where', (AREA_LABEL[c.area] || c.area) + ' · ' + c.address));
-    if (userPos) meta.appendChild(el('span', 'row-dist', fmtDist(distM(userPos, c))));
-    b.appendChild(meta);
-    var tags = orderedTags(c);
-    var rt = el('span', 'row-tags');
-    if (tags.length === 0) {
-      rt.appendChild(el('span', 'row-more', '메뉴 미확인'));
-    } else {
-      var shown = tags.slice(0, 4).map(function (t) {
-        return TAG_LABEL[t] || tagLabel(t);
-      });
-      rt.appendChild(document.createTextNode(shown.join(' · ')));
-      if (tags.length > 4) {
-        rt.appendChild(document.createTextNode(' '));
-        rt.appendChild(el('span', 'row-more', '+' + (tags.length - 4)));
-      }
-    }
-    b.appendChild(rt);
-    var foot = el('span', 'row-foot');
-    var verified = c.confidence !== 'X';
-    var gp = el(
-      'span',
-      'grade-pill ' + (verified ? 'grade-ok' : 'grade-x'),
-      verified ? '메뉴 확인' : '메뉴 미확인',
-    );
-    gp.setAttribute('aria-label', verified ? '메뉴 확인됨' : '메뉴 확인 대기');
-    foot.appendChild(gp);
-    foot.appendChild(el('span', 'row-date', c.verified_at ? '자료 정리 ' + c.verified_at : '검증 전'));
-    b.appendChild(foot);
-    var memo = memos.get(c.id);
-    if (memo) {
-      var mp = el('span', 'memo-preview');
-      mp.appendChild(glyph('pencil'));
-      mp.appendChild(el('span', 'memo-preview-text', memo.replace(/\s+/g, ' ')));
-      b.appendChild(mp);
-    }
-    return b;
-  }
+  const rowHtml = (c) =>
+    cafeRowHtml({
+      id: c.id,
+      name: c.name,
+      area: AREA_LABEL[c.area] || c.area,
+      address: c.address,
+      tags: orderedTags(c).map((t) => TAG_LABEL[t] || tagLabel(t)),
+      confidence: c.confidence,
+      verifiedAt: c.verified_at,
+      saved: saved.has(c.id),
+      visited: visits.has(c.id),
+      distance: userPos && fmtDist(distM(userPos, c)),
+      memo: memos.get(c.id),
+      active: c.id === activeId,
+    });
   let limit = 40;
   function renderList(items) {
-    var frag = document.createDocumentFragment();
     const visible = items.slice(0, limit);
-    for (const c of visible) frag.appendChild(buildRow(c));
     $('more').hidden = items.length <= limit;
     $('more').textContent = '더 보기 · ' + visible.length + ' / ' + items.length;
-    listEl.textContent = '';
-    listEl.appendChild(frag);
+    listEl.innerHTML = visible.map(rowHtml).join('');
     listCard.hidden = items.length === 0;
     emptyEl.hidden = items.length > 0;
     let offerReport = false;

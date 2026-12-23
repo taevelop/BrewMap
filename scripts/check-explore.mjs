@@ -72,7 +72,7 @@ try {
     await new Promise((r) => setTimeout(r, 200));
   }
   const ready = async () => {
-    await page.waitForSelector('#list .row');
+    await page.waitForSelector('#shell:not([inert]) #list .row');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   };
   const click = (s) => page.locator(s).first().click();
@@ -459,7 +459,7 @@ try {
     };
 
     const home = await open('/?tab=saved');
-    await home.tab.waitForSelector('#list .row');
+    await home.tab.waitForSelector('#shell:not([inert]) #list .row');
     assert.equal(await home.tab.locator('#list .row').count(), 2);
     assert.equal(await home.tab.locator('#list [data-id="' + kept + '"]').count(), 1);
     assert.equal(await home.read('brewmap.savedCafes.v1'), old);
@@ -467,7 +467,7 @@ try {
     await home.tab.locator('#d-save[aria-pressed=true]').click();
     await home.tab.waitForSelector('#d-save[aria-pressed=false]');
     await home.tab.goto(base + '/?tab=saved');
-    await home.tab.waitForSelector('#list .row');
+    await home.tab.waitForSelector('#shell:not([inert]) #list .row');
     assert.equal(await home.tab.locator('#list .row').count(), 1);
     assert.equal((await home.guest()).has(plain), false);
     await home.context.close();
@@ -505,7 +505,8 @@ try {
         const e = document.activeElement;
         return e.dataset.key || e.dataset.areaKey || e.id || e.dataset.id || e.dataset.tab || e.tagName;
       });
-    const rows = (tab) => tab.locator('#list .row');
+    // 서버가 미리 넣은 줄이 아니라 최신 목록으로 만든 줄.
+    const rows = (tab) => tab.locator('#shell:not([inert]) #list .row');
     const param = (tab, key) => new URL(tab.url()).searchParams.get(key);
     // 지도 안에서 버튼에 가리지 않은 곳에 마우스를 올린다.
     const overMap = async (tab) => {
@@ -818,6 +819,80 @@ try {
             }
           }
         }
+      },
+      async 'first cafes show before the program is ready'(tab) {
+        const early = tab.locator('#shell[inert] #list .row');
+        const html = () => tab.locator('#list .row').evaluateAll((all) => all.map((e) => e.outerHTML));
+        const errors = [];
+        tab.on('pageerror', (e) => errors.push(e.message));
+        let cafes = actual;
+        let asked = 0;
+        let release;
+        await tab.route('**/api/cafes', async (r) => {
+          asked++;
+          await new Promise((done) => (release = done));
+          return r.fulfill({ json: { cafes } });
+        });
+        // 프로그램을 받지 못한 동안에도 첫 목록이 보이고 최신 목록은 이미 요청했다.
+        let scripts;
+        await tab.route('**/_next/**/*.js', async (r) => {
+          await scripts;
+          return r.continue();
+        });
+        const open = async (query = '') => {
+          asked = 0;
+          release = null;
+          let start;
+          scripts = new Promise((done) => (start = done));
+          await tab.goto('about:blank');
+          await tab.goto(base + '/' + query, { waitUntil: 'commit' });
+          await tab.waitForSelector('#more', { state: 'attached' });
+          while (!release) await tab.waitForTimeout(20);
+          return async () => {
+            start();
+            release();
+            await tab.waitForSelector('#shell:not([inert])');
+            assert.equal(asked, 1, query);
+          };
+        };
+        let finish = await open();
+        assert.equal(await early.count(), 20);
+        assert(await early.first().isVisible());
+        const first = await html();
+        await finish();
+        if (actual === catalog) assert.deepEqual((await html()).slice(0, 20), first);
+
+        // 그 사이 폐업한 카페는 최신 목록이 오면 사라진다.
+        cafes = actual.slice(1);
+        finish = await open();
+        assert.equal(await early.first().getAttribute('data-id'), catalog[0].id);
+        await finish();
+        assert.equal(await tab.locator('#list [data-id="' + actual[0].id + '"]').count(), 0);
+        assert.equal(await rows(tab).first().getAttribute('data-id'), actual[1].id);
+
+        // 조건이 있는 주소에서는 조건에 맞지 않는 카페를 먼저 보여 주지 않는다.
+        cafes = actual;
+        for (const query of ['?q=서촌', '?city=서울', '?coffee=decaf', '?tab=saved', '#saved']) {
+          finish = await open(query);
+          assert.equal(await early.count(), 0, query);
+          await finish();
+        }
+
+        // 이름과 메모에 든 기호는 글자로만 보인다.
+        const odd = '<img src=x onerror=alert(1)> & "커피" \'집\'';
+        cafes = [{ ...actual[0], name: odd, address: odd }, ...actual.slice(1)];
+        await tab.evaluate(
+          ([id, memo]) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { saved: true, visit: '2026-12-01', memo }]])),
+          [actual[0].id, odd],
+        );
+        await (await open())();
+        const row = rows(tab).first();
+        assert.equal(await row.locator('.row-name').textContent(), odd);
+        assert.equal(await row.locator('.memo-preview-text').textContent(), odd);
+        assert((await row.locator('.row-where').textContent()).endsWith(odd));
+        assert.deepEqual(await row.locator('.tag').allTextContents(), ['저장', '방문']);
+        assert.equal(await row.locator('img').count(), 0);
+        assert.deepEqual(errors, []);
       },
       async 'cafe links do not move the page sideways'(tab) {
         await tab.addInitScript(() => {
@@ -1675,7 +1750,7 @@ try {
             assert.equal(await rows(tab).count(), count);
           }
         await tab.goto(base + '/?q=' + encodeURIComponent('도산'));
-        await tab.waitForSelector('#list .row');
+        await tab.waitForSelector('#shell:not([inert]) #list .row');
         assert.equal(await tab.inputValue('#search'), '도산');
         assert.equal(param(tab, 'area'), null);
       },
