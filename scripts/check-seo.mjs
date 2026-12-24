@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { createRequire } from 'node:module';
 import catalog from '../data/public-cafes.json' with { type: 'json' };
-import { shareCafe, siteDescription, siteTitle } from '../src/share-card.js';
+import { shareCafe, siteCardDescription, siteDescription, siteTitle } from '../src/share-card.js';
 import { fitName } from '../src/share-image.js';
 import { siteUrl } from '../src/site.js';
 
@@ -85,7 +85,9 @@ try {
   for (const key of ['og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description']) assert(meta[key], key);
   assert.match(home.text, new RegExp(`<title>${siteTitle.replace('|', '\\|')}</title>`));
   for (const key of ['og:title', 'twitter:title']) assert.equal(meta[key], siteTitle);
-  for (const key of ['description', 'og:description', 'twitter:description']) assert.equal(meta[key], siteDescription);
+  // 검색용 설명에는 지역 이름이 남고, 메신저 카드에는 따로 정한 문구가 나온다.
+  assert.equal(meta.description, siteDescription);
+  for (const key of ['og:description', 'twitter:description']) assert.equal(meta[key], siteCardDescription);
   assert.equal(meta['og:type'], 'website');
   assert.equal(meta['og:locale'], 'ko_KR');
   assert.equal(meta['og:site_name'], '브루맵');
@@ -125,7 +127,8 @@ try {
     const card = readHead(page.text);
     const { title, description } = shareCafe(id);
     assert(title.startsWith(name + ' · '));
-    assert(description.includes(address.split(' ')[1]));
+    // 카드에는 지번 괄호를 뺀 주소만 나온다.
+    assert.equal(description, address.replace(/ \([^()]*\)$/, '').replace('부산광역시', '부산').replace('서울특별시', '서울'));
     for (const key of ['og:title', 'twitter:title']) assert.equal(unescape(card.meta[key]), title);
     for (const key of ['og:description', 'twitter:description']) assert.equal(unescape(card.meta[key]), description);
     assert.equal(card.meta['og:url'], siteUrl + path);
@@ -152,7 +155,7 @@ try {
     assert.equal(page.status, 200, value);
     assert(!page.text.includes('<script>alert(1)'));
     const card = readHead(page.text);
-    for (const key of ['og:title', 'og:description', 'og:image', 'twitter:title', 'twitter:image']) assert.equal(card.meta[key], meta[key], value + ' ' + key);
+    for (const key of ['og:title', 'og:description', 'og:image', 'twitter:title', 'twitter:description', 'twitter:image']) assert.equal(card.meta[key], meta[key], value + ' ' + key);
     sameUrl(card.meta['og:url'], siteUrl);
   }
   // '/cafe/%'처럼 깨진 인코딩은 Vercel 이 앱에 넘기지 않고 400 으로 답한다.

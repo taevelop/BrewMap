@@ -2098,7 +2098,7 @@ body:has(.is-expanded) {
   }
 }
 /* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
-#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .tabs, #records-file, .filters, #map, #cafes) {
+#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
   display: none !important;
 }
 #load-state:has(a) {
@@ -2128,14 +2128,16 @@ body:has(.is-expanded) {
   }
 }
 
-/* 질문 3개로 찾기. 들어가는 버튼은 추천 검색 줄에 두어 아래 내용을 밀지 않는다. */
-#quick-chips .quick-open {
-  background-color: var(--key);
+/* 3문항 빠른 추천 */
+.quick-open {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--key);
   color: var(--on-key);
-}
-#quick-chips .quick-open:focus-visible {
-  outline-color: var(--on-key);
-  outline-offset: -10px;
+  font-size: 13px;
+  font-weight: 700;
 }
 .loc-line {
   display: flex;
@@ -2223,7 +2225,7 @@ body:has(.is-expanded) {
 }
 .quick {
   width: 100%;
-  max-width: 680px;
+  max-width: 560px;
   max-height: 88vh;
   max-height: 88dvh;
   margin: auto auto 0;
@@ -2235,6 +2237,12 @@ body:has(.is-expanded) {
   box-shadow: var(--sheet-shadow);
   overflow-y: auto;
   overscroll-behavior: contain;
+  word-break: keep-all;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick {
+    animation: sheet-in 180ms ease-out;
+  }
 }
 .quick::backdrop {
   background: rgb(0 0 0 / 0.34);
@@ -2245,25 +2253,29 @@ body:has(.is-expanded) {
   }
 }
 .quick-body {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-  padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px));
 }
 .quick-head {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 16px 0 6px;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  padding: 10px 0 4px;
   background: var(--card);
+}
+#quick-close {
+  grid-column: 3;
+}
+.quick-step {
+  grid-area: 1 / 2;
+  text-align: center;
 }
 .quick-step,
 .quick-hint {
   font-size: 13px;
+  line-height: 1.5;
   color: var(--quiet);
 }
 .quick-title {
@@ -2274,19 +2286,107 @@ body:has(.is-expanded) {
 #quick-options {
   display: grid;
   gap: 16px;
+  margin-top: 12px;
 }
-.quick-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.quick-group,
+.quick-cafes {
+  display: grid;
+  gap: 6px;
 }
-.quick .chip:not(.is-on) {
+/* 동네가 많아 휴대폰은 2열, 넓은 화면은 3열로 놓는다. */
+.quick-group.is-columns {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.quick-option.is-wide {
+  grid-column: 1 / -1;
+}
+.quick-option,
+.quick-cafe {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
   background: var(--fill);
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
 }
-@media (min-width: 900px) {
-  .quick {
-    max-width: 560px;
-    margin: auto;
-    border-radius: 20px;
+.quick-option {
+  padding: 8px 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.quick-option.is-on {
+  background: var(--key);
+  color: var(--on-key);
+}
+/* 손가락으로 누른 자리에 다음 질문의 버튼이 오므로, 마우스를 쓸 때만 표시한다. */
+@media (hover: hover) {
+  .quick-option:hover:not(.is-on),
+  .quick-cafe:hover {
+    box-shadow: inset 0 0 0 1px var(--quiet);
   }
+}
+:is(.quick-option, .quick-cafe):focus-visible {
+  outline-offset: -2px;
+}
+.quick-option.is-on:focus-visible {
+  outline-color: var(--on-key);
+  outline-offset: -5px;
+}
+.quick-cafes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quick-cafe {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  /* 초점이 옮겨 와도 위아래에 붙은 줄에 가려지지 않게 한다. */
+  scroll-margin-block: 64px 80px;
+}
+.quick-cafe-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+.quick-cafe-head .fit-lack {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.quick-cafe-place {
+  color: var(--quiet);
+}
+.quick-cafe-fit {
+  font-weight: 700;
+}
+.quick-cafe-fit.is-lack {
+  color: var(--amber);
+}
+.quick-actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  padding: 12px 0 calc(18px + env(safe-area-inset-bottom, 0px));
+  margin-bottom: calc(-18px - env(safe-area-inset-bottom, 0px));
+  background: var(--card);
+}
+.quick-actions .btn-soft {
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.quick-actions .quick-map {
+  background: var(--key);
+  color: var(--on-key);
 }
