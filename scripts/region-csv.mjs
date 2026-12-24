@@ -1,6 +1,12 @@
 // 검증을 마친 카페 CSV를 읽는다. 아래에 적은 칸만 읽고, 전화번호 같은 다른 칸은 버린다.
 const REQUIRED = ['앱', '지역', 'ID', '상호', '주소', '위도', '경도', '태그', '분류'];
-const READY = /^문제 없음(\(.*\))?$/;
+// 분류에 쓸 수 있는 말. 여기에 없는 말은 등록하지 않는다.
+const GROUPS = new Map([
+  ['문제 없음', 'register'],
+  ['문제 없음(출처만 없음)', 'register'],
+  ['확인 필요', 'hold'],
+  ['제외 추천', 'exclude'],
+]);
 
 export function decodeCsv(bytes) {
   try {
@@ -55,9 +61,11 @@ export function readRegionCsv(text, { verified = new Map() } = {}) {
   return rows.map((cells, index) => {
     if (cells.length !== names.length)
       throw new Error(`CSV의 ${index + 1}번째 카페는 칸이 ${cells.length}개입니다. 제목은 ${names.length}개입니다. 쉼표가 든 값은 따옴표로 묶으세요.`);
-    const get = (name) => (cells[names.indexOf(name)] ?? '').trim();
+    // Excel이 수식으로 읽지 않게 앞에 붙인 작은따옴표는 뺀다.
+    const get = (name) => (cells[names.indexOf(name)] ?? '').trim().replace(/^'(?=[=+@])/, '');
     const number = (name) => (get(name) ? Number(get(name)) : null);
-    const group = get('분류');
+    const written = get('분류');
+    const group = GROUPS.has(written) ? written : written ? '정해 두지 않은 말' : '비어 있음';
     const label = get('앱');
     return {
       id: get('ID'),
@@ -70,8 +78,9 @@ export function readRegionCsv(text, { verified = new Map() } = {}) {
       confidence: get('등급') || 'B',
       source: 'admin_verified',
       verifiedAt: get('확인일') || verified.get(label) || verified.get(''),
-      decision: READY.test(group) ? 'register' : group.startsWith('제외') ? 'exclude' : 'hold',
-      holdReasons: [group || '분류 없음', get('확인할 점')].filter(Boolean),
+      decision: GROUPS.get(group) ?? 'hold',
+      // 「확인할 점」은 사람이 쓴 글이라 읽지 않는다. 까닭은 CSV에서 본다.
+      holdReasons: [`분류: ${group}`],
       surveyed: false,
       sources: [],
       evidence: [],

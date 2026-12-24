@@ -252,8 +252,12 @@ export function updatePublicList(text, cafes, current, inputIds) {
     const ids = [...new Set(different.map((item) => JSON.parse(item)[0]))];
     throw new Error(`공개 목록과 운영 목록이 ${ids.length}곳 다릅니다. 최신 main 인지, 먼저 병합할 등록 PR 이 있는지 확인하세요: ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ' 등' : ''}`);
   }
+  // 태그와 좌표는 SQL의 시작 확인에 쓰지 않으므로 멈추지 않고 다른 곳만 돌려준다.
+  const detail = (cafe) => JSON.stringify([[...(cafe.capabilities ?? [])].sort(), Number(cafe.latitude), Number(cafe.longitude)]);
+  const details = new Map(current.map((cafe) => [cafe.id, detail(cafe)]));
+  const changed = kept.filter(({ cafe }) => detail(cafe) !== details.get(cafe.id)).map(({ cafe }) => cafe.id);
   const rows = [...kept.map(({ line }) => line), ...cafes.map((cafe) => JSON.stringify(publicRow(cafe)))];
-  return `[${eol}${rows.join(`,${eol}`)}${eol}]${eol}`;
+  return { text: `[${eol}${rows.join(`,${eol}`)}${eol}]${eol}`, changed };
 }
 
 // db: 등록 전 목록을 넣은 임시 DB. 실행 순서대로 돌려 표가 모두 맞는지, 다시 실행해도 그대로인지 본다.
