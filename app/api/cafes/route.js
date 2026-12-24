@@ -1,3 +1,4 @@
+import { sortCafes } from '../../../src/cafe-order.js';
 import { placeUrl } from '../../../src/place-links.js';
 import { publicJson } from '../public-cache.js';
 
@@ -86,7 +87,7 @@ export async function GET(request) {
     const fullLinks = new URL(request.url).searchParams.get('links') === 'full';
     // 메뉴 특성은 공개 카페에 딸린 것만 같은 요청으로 읽는다.
     const cafeRows = await readSupabase('cafes?select=id,name,city,area,address,latitude,longitude,naver_map_url,kakao_map_url,google_map_url,status,cafe_capabilities(capability_id,confidence,verification_source,verified_at)&status=eq.active&order=city.asc,area.asc,name.asc,id.asc&cafe_capabilities.order=capability_id.asc');
-    const cafes = cafeRows.map((row) => mapCafe(row, fullLinks));
+    const cafes = sortCafes(cafeRows.map((row) => mapCafe(row, fullLinks)));
 
     const payload = { source: 'supabase', cafes };
     // 빈 목록은 정상 상태가 아니므로 남겨 두지 않는다.

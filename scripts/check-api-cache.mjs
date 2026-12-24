@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { sortCafes } from '../src/cafe-order.js';
 import { cafeMapLinks, placeUrl } from '../src/place-links.js';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.test';
@@ -22,7 +23,7 @@ const cafeRow = (cafe) => ({
   })),
 });
 // 한 번에 500행씩 읽으므로 다음 쪽까지 읽는지도 본다.
-const rows = [...catalog, ...catalog.map((cafe) => ({ ...cafe, id: cafe.id + '-2' }))].map(cafeRow);
+const rows = [...catalog, ...catalog.map((cafe) => ({ ...cafe, id: cafe.id + '-copy' }))].map(cafeRow);
 
 let requests = [];
 let reply;
@@ -65,6 +66,11 @@ assert(rows.length > 500);
 assert.equal(requests.length, Math.floor(rows.length / 500) + 1);
 assert(requests.every((url) => url.pathname === '/rest/v1/cafes' && url.searchParams.get('status') === 'eq.active'));
 assert.equal(cafes.body.cafes.length, rows.length);
+// DB 가 어떤 순서로 주든 첫 화면(app/page.jsx)과 같은 순서로 내보낸다.
+const ids = (list) => list.map((cafe) => cafe.id);
+assert.deepEqual(ids(cafes.body.cafes), ids(sortCafes(rows)));
+rows.reverse();
+assert.deepEqual(ids((await call(getCafes, '/api/cafes')).body.cafes), ids(cafes.body.cafes));
 const first = catalog.find((cafe) => cafe.capabilities.length > 1 && cafe.links.naver);
 assert.deepEqual(cafes.body.cafes.find((cafe) => cafe.id === first.id), {
   id: first.id,
@@ -104,8 +110,9 @@ const slim = (await call(getCafes, '/api/cafes')).body.cafes;
 const full = await call(getCafes, '/api/cafes?links=full');
 assertCached(full.response);
 let placeLinks = 0;
+const rowById = new Map(rows.map((row) => [row.id, row]));
 full.body.cafes.forEach((cafe, index) => {
-  const row = rows[index];
+  const row = rowById.get(cafe.id);
   assert.deepEqual(cafe.links, { naver: row.naver_map_url, kakao: row.kakao_map_url, google: row.google_map_url });
   assert.deepEqual({ ...slim[index], links: null }, { ...cafe, links: null });
   assert.deepEqual(cafeMapLinks(slim[index]), cafeMapLinks(cafe));

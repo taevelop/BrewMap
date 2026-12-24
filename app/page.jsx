@@ -3,6 +3,7 @@ import '../src/explore.css';
 import { accountsEnabled } from '../src/features.js';
 import { newCafeReportUrl, reportFormUrl } from '../src/report-form.js';
 import { cafeRowHtml, tagSorter, TAGS } from '../src/cafe-row.js';
+import { sortCafes } from '../src/cafe-order.js';
 import catalog from '../data/public-cafes.json';
 
 const accountOnly = accountsEnabled ? '' : ' hidden';
@@ -12,7 +13,7 @@ const surveyOnly = accountsEnabled ? ' hidden' : '';
 // 프로그램과 최신 목록을 받는 동안 볼 수 있게 첫 카페들을 미리 넣는다. 최신 목록이 오면 explore.js 가 모두 바꾼다.
 const tagLabels = new Map(TAGS);
 const orderedTags = tagSorter(catalog);
-const firstRows = catalog
+const firstRows = sortCafes(catalog)
   .slice(0, 20)
   .map((c) => cafeRowHtml({ ...c, tags: orderedTags(c).map((t) => tagLabels.get(t) || t) }))
   .join('');
