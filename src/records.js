@@ -17,7 +17,7 @@ export function writeGuest(storage, id, field, value) {
 
 const oldSavedKey = 'brewmap.savedCafes.v1';
 const seenSavedKey = 'brewmap.savedCafesSeen.v1';
-// 숨긴 중복 카페와 남긴 카페의 ID. artifacts/busan-duplicates-2026-12-22-hide.sql 과 같아야 한다.
+// 숨긴 중복 카페와 남긴 카페의 ID. 부산 18쌍은 artifacts/busan-duplicates-2026-12-22-hide.sql 과 같아야 한다.
 export const replacedCafes = new Map([
   ['busan-dong-permit-3270000-104-2016-00006', 'dong-brown-hands'],
   ['busan-dongnae-permit-3300000-104-2018-00027', 'dongnae-suan-coffee-company'],
@@ -37,6 +37,8 @@ export const replacedCafes = new Map([
   ['busan-yeongdo-permit-3280000-101-2016-00068', 'yeongdo-kakao-1905406624'],
   ['busan-yeonje-permit-3370000-104-2017-00085', 'yeonje-monoscope'],
   ['busan-yeonje-permit-3370000-104-2011-00037', 'yeonje-coffee-geeks'],
+  // 서울 이촌의 앳로스트웍스와 커피앳웍스 동부이촌동점 (2026-12-23)
+  ['ichon-at-roast-works', 'ichon-coffee-at-works-dongbuichon'],
 ]);
 
 function readIds(storage, key) {

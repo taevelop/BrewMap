@@ -42,7 +42,6 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
     return { data, getItem: (key) => data.get(key) ?? null, setItem: (key, v) => data.set(key, v) };
   };
   const records = (d) => Object.fromEntries(readGuest(d));
-  const [hidden, kept] = [...replacedCafes][0];
 
   // 이전 목록은 그대로 두고, 이미 있는 방문일과 메모를 유지하며, 목록에 없는 카페도 보존한다.
   let d = device(['one', 'two', 'gone-cafe'], [['one', { visit: '2026-12-01', memo: 'keep' }]]);
@@ -68,24 +67,26 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
   assert.deepEqual(records(d).three, { saved: true });
 
   // 숨긴 중복 카페는 남긴 카페로 옮긴다. 서로 다른 메모는 덮어쓰지 않는다.
-  d = device([hidden]);
-  restoreSaved(d);
-  assert.deepEqual(records(d), { [kept]: { saved: true } });
-  d = device([hidden, kept]);
-  restoreSaved(d);
-  assert.deepEqual(records(d), { [kept]: { saved: true } });
-  d = device(undefined, [
-    [hidden, { saved: true, visit: '2026-12-22', memo: 'old' }],
-    [kept, { memo: 'new' }],
-  ]);
-  restoreSaved(d);
-  assert.deepEqual(records(d), {
-    [hidden]: { memo: 'old' },
-    [kept]: { memo: 'new', saved: true, visit: '2026-12-22' },
-  });
-  snapshot = JSON.stringify([...d.data]);
-  restoreSaved(d);
-  assert.equal(JSON.stringify([...d.data]), snapshot);
+  for (const [hidden, kept] of replacedCafes) {
+    d = device([hidden]);
+    restoreSaved(d);
+    assert.deepEqual(records(d), { [kept]: { saved: true } });
+    d = device([hidden, kept]);
+    restoreSaved(d);
+    assert.deepEqual(records(d), { [kept]: { saved: true } });
+    d = device(undefined, [
+      [hidden, { saved: true, visit: '2026-12-22', memo: 'old' }],
+      [kept, { memo: 'new' }],
+    ]);
+    restoreSaved(d);
+    assert.deepEqual(records(d), {
+      [hidden]: { memo: 'old' },
+      [kept]: { memo: 'new', saved: true, visit: '2026-12-22' },
+    });
+    snapshot = JSON.stringify([...d.data]);
+    restoreSaved(d);
+    assert.equal(JSON.stringify([...d.data]), snapshot);
+  }
 
   // 이전 목록이 없거나 손상되면 아무것도 바꾸지 않는다.
   for (const broken of [undefined, '{broken', '{"one":true}', 'null']) {
@@ -120,6 +121,7 @@ assert.equal(readGuest(storage).get('one').memo, 'private');
   const sql = await readFile('artifacts/busan-duplicates-2026-12-22-hide.sql', 'utf8');
   const pairs = [...sql.matchAll(/\('([^']+)', '([^']+)'\)/g)].map((m) => [m[1], m[2]]);
   assert.equal(pairs.length, 18);
+  pairs.push(['ichon-at-roast-works', 'ichon-coffee-at-works-dongbuichon']);
   assert.deepEqual([...replacedCafes], pairs);
   const active = new Set(JSON.parse(await readFile('data/public-cafes.json', 'utf8')).map((c) => c.id));
   for (const [from, to] of pairs) assert(!active.has(from) && active.has(to), from);
