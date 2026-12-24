@@ -53,9 +53,13 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <button id="near-btn" class="near-btn" type="button" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#glyph-target"></use></svg><span>가까운 순</span></button>
 </div>
 <div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
+<button class="chip quick-open" id="quick-open" type="button" aria-haspopup="dialog">질문 3개로 찾기</button>
 <span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
 </div>
+<div class="loc-line">
 <p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
+<button class="chip" id="loc-area" type="button" aria-haspopup="dialog" hidden>지역 고르기</button>
+</div>
 </header>
 <nav class="tabs" id="tabs" aria-label="카페 보기">
 <button class="tab is-on" type="button" data-tab="all" aria-pressed="true">전체</button>
@@ -94,7 +98,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </section>
 <section class="card dist-card" id="map" aria-label="지역 분포">
 <div class="dist-head">
-<h2 class="dist-title">카페 분포</h2>
+<h2 class="dist-title" tabindex="-1">카페 분포</h2>
 <div class="legend" aria-hidden="true">
 <span class="legend-item"><i class="lg-dot lg-visit"></i>방문</span>
 <span class="legend-item"><i class="lg-dot lg-saved"></i>저장</span>
@@ -113,6 +117,10 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </button>
 </div>
 <button type="button" class="map-btn" id="map-back" hidden>← 전국</button>
+<div class="map-note" id="map-note" hidden>
+<p id="map-note-text" role="status"></p>
+<button class="chip" id="map-note-area" type="button" aria-haspopup="dialog">지역 고르기</button>
+</div>
 <span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="district-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · 서울 구 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">©&nbsp;OpenStreetMap</a></span> · 경계 단순화</span>
 <span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
 <span class="map-zoom-badge" id="map-zoom-badge" hidden>1.0x</span>
@@ -151,7 +159,17 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 </div>
 </section>
-<p class="result-count" id="result-count" data-result-count aria-live="polite"></p>
+<p class="result-count" id="result-count" tabindex="-1" data-result-count aria-live="polite"></p>
+<section class="pick" id="pick" aria-labelledby="pick-title" hidden>
+<p class="pick-answers" id="pick-answers"></p>
+<h2 class="pick-title" id="pick-title" tabindex="-1"></h2>
+<p class="pick-how" id="pick-how"></p>
+<div class="pick-actions">
+<button class="chip" id="pick-all" type="button"></button>
+<button class="chip" id="pick-again" type="button" aria-haspopup="dialog">다시 고르기</button>
+<button class="chip" id="pick-map" type="button">지도에서 보기</button>
+</div>
+</section>
 <section class="card list-card" id="cafes" aria-label="카페 목록">
 <div id="list">${firstRows}</div>
 <script>if (/[?&](q|city|area|coffee|tab)=/.test(location.search) || location.hash === '#saved') document.getElementById('list').textContent = ''</script>
@@ -261,7 +279,21 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 </aside>
 </div>
-<div class="backdrop" id="backdrop" hidden></div>`;
+<div class="backdrop" id="backdrop" hidden></div>
+<dialog class="quick" id="quick" aria-labelledby="quick-title">
+<div class="quick-body">
+<div class="quick-head">
+<div>
+<p class="quick-step" id="quick-step"></p>
+<h2 class="quick-title" id="quick-title" tabindex="-1"></h2>
+</div>
+<button class="icon-btn" id="quick-close" type="button" aria-label="닫기"><svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg></button>
+</div>
+<div id="quick-options"></div>
+<p class="quick-hint" id="quick-hint"></p>
+<button class="chip" id="quick-prev" type="button">이전 질문</button>
+</div>
+</dialog>`;
 
 export default function Page() {
   return <>
