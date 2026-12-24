@@ -2459,6 +2459,7 @@ try {
         await tab.goto(base);
         const cafes = placed;
         const reversed = [...cafes].reverse();
+        const far = (c) => Math.hypot(c.lat - 37.5, c.lng - 127.03);
         const cities = [...new Set(cafes.map((c) => c.city))];
         const places = cities.flatMap((city) => [
           [city, 'all'],
@@ -2478,6 +2479,18 @@ try {
                 (c) => c.city === city && (area === 'all' || c.area === area) && tags.every((t) => c.capabilities.includes(t)),
               );
               assert.equal(pick.total, exact.length, at);
+              // 위치가 있으면 같은 조건에서 가까운 곳부터. 고르지 않은 후보가 고른 곳보다 가까우면 안 된다.
+              const near = pickCafes(cafes, { city, area, tags }, far);
+              assert.equal(near.total, pick.total, at);
+              const pool = exact.length
+                ? exact
+                : cafes.filter((c) => {
+                    const lacking = tags.filter((t) => !c.capabilities.includes(t)).length;
+                    const away = area !== 'all' && c.area !== area;
+                    return c.city === city && lacking + away === 1 && lacking < tags.length;
+                  });
+              const nearest = pool.map(far).sort((a, b) => a - b).slice(0, 5);
+              assert.deepEqual(near.picks.map(far), nearest, at + ' near');
               assert.equal(new Set(pick.picks).size, pick.picks.length, at);
               if (exact.length) {
                 seen.exact++;
@@ -2590,6 +2603,76 @@ try {
         await kept.click();
         await settle(tab);
         assert.deepEqual([param(tab, 'area'), param(tab, 'pick'), await rows(tab).count()], [area, '1', 5]);
+      },
+      async 'quick pick follows the nearby switch'(tab) {
+        const here = { latitude: 37.4979, longitude: 127.0276 };
+        const sent = [];
+        await tab.context().grantPermissions(['geolocation'], { origin: base });
+        await tab.context().setGeolocation(here);
+        tab.on('request', (r) => sent.push(r.url() + (r.postData() || '')));
+        const rad = Math.PI / 180;
+        const far = (c) => {
+          const s =
+            Math.sin(((c.lat - here.latitude) * rad) / 2) ** 2 +
+            Math.cos(c.lat * rad) * Math.cos(here.latitude * rad) * Math.sin(((c.lng - here.longitude) * rad) / 2) ** 2;
+          return Math.asin(Math.sqrt(s));
+        };
+        const ids = () => rows(tab).evaluateAll((list) => list.map((row) => row.dataset.id));
+        const how = () => tab.locator('#pick-how').innerText();
+        const nearest = (list) => [...list].sort((a, b) => far(a) - far(b)).slice(0, 5).map((c) => c.id);
+        const matched = placed.filter((c) => c.city === '서울' && c.capabilities.includes('decaf'));
+
+        // 켠 채 답하면 가까운 5곳, 끄면 원래 5곳, 다시 켜면 가까운 5곳.
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        await tab.click('#near-btn');
+        await tab.waitForSelector('#near-btn[aria-pressed=true]');
+        await tab.click('#quick-open');
+        await tab.click('#quick-options [data-key=decaf]');
+        await tab.click('#quick-options [data-key=""]');
+        await tab.click('#quick-options [data-key=서울]');
+        const names = await tab.locator('#quick-options [aria-label=동네] .chip-label').allTextContents();
+        assert.equal(names[0], '서울 전체');
+        assert.deepEqual(names.slice(1), [...names.slice(1)].sort((a, b) => a.localeCompare(b, 'ko')));
+        await tab.click('#quick-options [data-key=all]');
+        await settle(tab);
+        assert.deepEqual(await ids(), nearest(matched));
+        assert.match(await how(), /가까운 곳부터/);
+        const link = tab.url();
+        await tab.click('#near-btn');
+        const plain = await ids();
+        assert.notDeepEqual(plain, nearest(matched));
+        assert.doesNotMatch(await how(), /가까운/);
+        await tab.click('#near-btn');
+        await tab.waitForSelector('#near-btn[aria-pressed=true]');
+        assert.deepEqual(await ids(), nearest(matched));
+
+        // 위치는 주소, 저장소, 요청에 남지 않고, 주소를 연 사람은 위치 없이 고른 5곳을 본다.
+        assert.equal(tab.url(), link);
+        const kept = await tab.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, document.cookie]));
+        assert.doesNotMatch([kept, link, ...sent].join(' '), /37\.4979|127\.0276/);
+        await tab.goto(link);
+        await rows(tab).first().waitFor();
+        assert.deepEqual(await ids(), plain);
+
+        // 모두 맞는 곳이 없으면 하나만 빠진 카페 중 가까운 곳부터.
+        let query;
+        for (const { city, area } of placed.filter((c) => c.city === '서울'))
+          for (const coffee of COFFEES)
+            for (const extra of EXTRAS)
+              if (!pickCafes(placed, { city, area, tags: [coffee, extra] }).total) query ??= { city, area, coffee: coffee + ',' + extra };
+        await tab.goto(base + '/?' + new URLSearchParams({ ...query, pick: 1 }));
+        await rows(tab).first().waitFor();
+        await tab.click('#near-btn');
+        await tab.waitForSelector('#near-btn[aria-pressed=true]');
+        const tags = query.coffee.split(',');
+        const almost = placed.filter((c) => {
+          const lacking = tags.filter((t) => !c.capabilities.includes(t)).length;
+          return c.city === '서울' && lacking + (c.area !== query.area) === 1;
+        });
+        assert.deepEqual(await ids(), nearest(almost));
+        assert.equal(await tab.locator('.row-fit').count(), 5);
+        assert.match(await how(), /하나만 빠진 카페 5곳을 지금 위치에서 가까운 곳부터/);
       },
       async 'quick pick marks partial matches'(tab) {
         const cafes = placed;

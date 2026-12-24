@@ -187,15 +187,26 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 질문에 답해 고른 카페. 필터가 하나라도 바뀌면 끝나고 보통 목록으로 돌아간다.
   let pickFor = null;
   let picked = null;
+  let pickedFrom = null;
+  let pickOnMap = null;
   const filterKey = () => JSON.stringify([city, view.tab, view.q, view.area, [...view.tags]]);
-  const currentPick = () => (pickFor !== null && pickFor === filterKey() ? picked : null);
+  function currentPick() {
+    if (pickFor === null || pickFor !== filterKey()) return null;
+    // 「가까운 순」을 켜거나 끄면 다시 고른다. 위치는 이 계산에만 쓴다.
+    const from = nearOn ? userPos : null;
+    if (!picked || pickedFrom !== from) {
+      picked = pickCafes(cafes, { city, area: view.area, tags: view.tags }, from && ((c) => distM(from, c)));
+      pickedFrom = from;
+    }
+    return picked;
+  }
   function getMatched() {
     return CAFES.filter(function (c) {
       return passQuery(c, view.q) && passView(c) && passArea(c, view.area) && passTags(c, view.tags);
     });
   }
   function getVisible() {
-    var out = currentPick() ? [...picked.picks] : getMatched();
+    var out = currentPick() ? [...currentPick().picks] : getMatched();
     if (nearOn && userPos) {
       out.sort(function (a, b) {
         return distM(userPos, a) - distM(userPos, b);
@@ -1820,6 +1831,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       items.length + '곳',
     ].join(' ');
     distMatch.textContent = items.length + '곳';
+    showPickOnMap();
     restoreFocus(spot);
   }
   function renderPick() {
@@ -1836,27 +1848,38 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         : picks.length
           ? '모두 맞는 카페는 없어요'
           : '맞는 카페가 없어요';
+    const others = '주소를 공유하면 받는 사람에게는 다른 카페가 나올 수 있어요.';
     $('pick-how').textContent = more
-      ? '순위가 아니에요. 답에 따라 정해진 방식으로 섞어서 골라요. 같은 답이면 같은 카페가 나와요.'
+      ? pickedFrom
+        ? '조건에 맞는 카페 중 지금 위치에서 가까운 곳부터 골랐어요. ' + others
+        : '순위가 아니에요. 답에 따라 정해진 방식으로 섞어서 골라요. 같은 답이면 같은 카페가 나와요.'
       : total
-        ? '조건에 모두 맞는 카페를 빠짐없이 보여 줘요. 순위가 아니에요.'
+        ? '조건에 모두 맞는 카페를 ' + (pickedFrom ? '가까운 곳부터 ' : '') + '빠짐없이 보여 줘요. 순위가 아니에요.'
         : picks.length
           ? '대신 조건이 하나만 빠진 카페 ' +
             picks.length +
-            '곳을 보여 줘요. ' +
-            ([...lacks.values()].includes('area') ? '다른 동네는 고른 동네에서 가까운 곳부터예요.' : '순위가 아니에요.')
+            '곳을 ' +
+            (pickedFrom
+              ? '지금 위치에서 가까운 곳부터 보여 줘요. ' + others
+              : '보여 줘요. ' +
+                ([...lacks.values()].includes('area') ? '다른 동네는 고른 동네에서 가까운 곳부터예요.' : '순위가 아니에요.'))
           : '조건이 하나만 빠진 카페도 없어요. 다시 고르기를 눌러 조건을 바꿔 보세요.';
     $('pick-all').hidden = !more;
     $('pick-all').textContent = total + '곳 모두 보기';
     $('pick-map').hidden = !picks.length;
   }
   function startPick() {
-    picked = pickCafes(cafes, { city, area: view.area, tags: view.tags });
+    picked = pickOnMap = null;
     pickFor = filterKey();
     render();
-    // 다른 동네 카페가 섞이면 고른 동네만 비추던 지도를 넓힌다.
-    if (view.area === 'all' || !picked.picks.some((c) => c.area !== view.area)) return;
-    const spots = picked.picks.map((c) => cafeCoords[c.id]);
+  }
+  // 다른 동네 카페가 섞이면 고른 동네만 비추던 지도를 넓힌다. 새로 골랐을 때만 옮겨, 보던 지도를 건드리지 않는다.
+  function showPickOnMap() {
+    const pick = currentPick();
+    if (!pick || pick === pickOnMap) return;
+    pickOnMap = pick;
+    if (view.area === 'all' || !pick.picks.some((c) => c.area !== view.area)) return;
+    const spots = pick.picks.map((c) => cafeCoords[c.id]);
     const [xs, ys] = [0, 1].map((i) => spots.map((spot) => spot[i]));
     fitBounds({ minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) });
   }
@@ -2108,7 +2131,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         false,
         () => finishQuick('all'),
       );
-      const areas = areasOf(cafes.filter((c) => c.city === quick.city)).map(([key, label]) => [
+      // 이름을 아는 동네를 찾기 쉽게 가나다순으로 둔다.
+      const names = areasOf(cafes.filter((c) => c.city === quick.city)).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
+      const areas = names.map(([key, label]) => [
         key,
         quickButton(label, key, cafes.filter((c) => quickMatches(c, key)).length, quick.area === key, () =>
           finishQuick(key),

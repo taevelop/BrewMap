@@ -19,23 +19,28 @@ function shuffled(cafes, seed) {
   return [...cafes].sort((a, b) => at.get(a.id) - at.get(b.id) || (a.id < b.id ? -1 : 1));
 }
 
+const nearestFirst = (cafes, far) => [...cafes].sort((a, b) => far(a) - far(b) || (a.id < b.id ? -1 : 1));
+
 function nearestTo(cafes, spot) {
   const mean = (key) => spot.reduce((sum, c) => sum + c[key], 0) / spot.length;
   const [lat, lng] = [mean('lat'), mean('lng')];
   const squeeze = Math.cos((lat * Math.PI) / 180);
-  const far = (c) => Math.hypot(c.lat - lat, (c.lng - lng) * squeeze);
-  return [...cafes].sort((a, b) => far(a) - far(b) || (a.id < b.id ? -1 : 1));
+  return nearestFirst(cafes, (c) => Math.hypot(c.lat - lat, (c.lng - lng) * squeeze));
 }
 
 // total 은 모두 맞는 카페 수. 0 이면 picks 는 조건이 하나만 빠진 카페이고, 무엇이 빠졌는지 lacks 에 담는다('area' 는 동네).
-export function pickCafes(cafes, { city, area, tags }) {
+// far 는 현재 위치에서 카페까지의 거리. 「가까운 순」을 켰을 때만 받고, 그때는 빠진 조건 수가 같은 카페 중 가까운 곳부터 고른다.
+export function pickCafes(cafes, { city, area, tags }, far = null) {
   const wanted = [...tags].sort();
   const seed = [area === 'all' ? city : area, ...wanted].join('|');
   const missing = (c) => wanted.filter((t) => !c.capabilities.includes(t));
   const inCity = cafes.filter((c) => c.city === city);
   const inArea = inCity.filter((c) => area === 'all' || c.area === area);
   const exact = inArea.filter((c) => !missing(c).length);
-  if (exact.length) return { picks: shuffled(exact, seed).slice(0, SIZE), total: exact.length, lacks: new Map() };
+  if (exact.length) {
+    const order = far ? nearestFirst(exact, far) : shuffled(exact, seed);
+    return { picks: order.slice(0, SIZE), total: exact.length, lacks: new Map() };
+  }
 
   // 마시려는 커피가 있는 곳을 먼저 두고, 모자라면 가까운 다른 동네에서 채운다.
   const close = wanted.length > 1 ? shuffled(inArea, seed).filter((c) => missing(c).length === 1) : [];
@@ -44,6 +49,7 @@ export function pickCafes(cafes, { city, area, tags }) {
   const elsewhere = inArea.length
     ? nearestTo(inCity.filter((c) => !inArea.includes(c) && !missing(c).length), inArea)
     : [];
-  const picks = [...close, ...elsewhere].slice(0, SIZE);
+  const almost = [...close, ...elsewhere];
+  const picks = (far ? nearestFirst(almost, far) : almost).slice(0, SIZE);
   return { picks, total: 0, lacks: new Map(picks.map((c) => [c.id, missing(c)[0] || 'area'])) };
 }
