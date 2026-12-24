@@ -206,7 +206,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     });
   }
   function getVisible() {
-    var out = currentPick() ? [...currentPick().picks] : getMatched();
+    // 고른 카페는 이미 보여 줄 순서대로다. 거리로 다시 놓으면 고른 동네가 뒤로 밀릴 수 있다.
+    if (currentPick()) return [...currentPick().picks];
+    var out = getMatched();
     if (nearOn && userPos) {
       out.sort(function (a, b) {
         return distM(userPos, a) - distM(userPos, b);
@@ -1860,7 +1862,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
             picks.length +
             '곳을 ' +
             (pickedFrom
-              ? '지금 위치에서 가까운 곳부터 보여 줘요. ' + others
+              ? (view.area !== 'all' && picks.some((c) => c.area === view.area)
+                  ? '고른 동네부터, 그 안에서는 지금 위치에서 가까운 순서로 보여 줘요. '
+                  : '지금 위치에서 가까운 곳부터 보여 줘요. ') + others
               : '보여 줘요. ' +
                 ([...lacks.values()].includes('area') ? '다른 동네는 고른 동네에서 가까운 곳부터예요.' : '순위가 아니에요.'))
           : '조건이 하나만 빠진 카페도 없어요. 다시 고르기를 눌러 조건을 바꿔 보세요.';

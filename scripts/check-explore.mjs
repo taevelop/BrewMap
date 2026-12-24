@@ -2489,8 +2489,10 @@ try {
                     const away = area !== 'all' && c.area !== area;
                     return c.city === city && lacking + away === 1 && lacking < tags.length;
                   });
-              const nearest = pool.map(far).sort((a, b) => a - b).slice(0, 5);
-              assert.deepEqual(near.picks.map(far), nearest, at + ' near');
+              // 일부 일치는 거리보다 고른 동네가 먼저다.
+              const away = (c) => Number(area !== 'all' && c.area !== area);
+              const nearest = [...pool].sort((a, b) => away(a) - away(b) || far(a) - far(b)).slice(0, 5);
+              assert.deepEqual(near.picks.map(far), nearest.map(far), at + ' near');
               assert.equal(new Set(pick.picks).size, pick.picks.length, at);
               if (exact.length) {
                 seen.exact++;
@@ -2655,12 +2657,22 @@ try {
         await rows(tab).first().waitFor();
         assert.deepEqual(await ids(), plain);
 
-        // 모두 맞는 곳이 없으면 하나만 빠진 카페 중 가까운 곳부터.
+        // 모두 맞는 곳이 없으면 고른 동네의 하나만 빠진 카페를 먼저, 모자라면 다른 동네를 가까운 곳부터.
+        // 고른 동네에 하나만 빠진 카페가 있고, 다른 동네에 그보다 가까운 카페가 있는 답.
         let query;
-        for (const { city, area } of placed.filter((c) => c.city === '서울'))
+        const lackIn = (tags, c) => tags.filter((t) => !c.capabilities.includes(t)).length;
+        const seoul = placed.filter((c) => c.city === '서울');
+        for (const area of new Set(seoul.map((c) => c.area)))
           for (const coffee of COFFEES)
-            for (const extra of EXTRAS)
-              if (!pickCafes(placed, { city, area, tags: [coffee, extra] }).total) query ??= { city, area, coffee: coffee + ',' + extra };
+            for (const extra of EXTRAS) {
+              const tags = [coffee, extra];
+              const { total, picks } = pickCafes(placed, { city: '서울', area, tags });
+              const inside = seoul.filter((c) => c.area === area && lackIn(tags, c) === 1);
+              if (total || inside.length < 2 || picks.every((c) => c.area === area)) continue;
+              const closer = seoul.some((c) => c.area !== area && !lackIn(tags, c) && inside.every((i) => far(c) < far(i)));
+              if (closer) query ??= { city: '서울', area, coffee: tags.join(',') };
+            }
+        assert(query);
         await tab.goto(base + '/?' + new URLSearchParams({ ...query, pick: 1 }));
         await rows(tab).first().waitFor();
         await tab.click('#near-btn');
@@ -2670,9 +2682,12 @@ try {
           const lacking = tags.filter((t) => !c.capabilities.includes(t)).length;
           return c.city === '서울' && lacking + (c.area !== query.area) === 1;
         });
-        assert.deepEqual(await ids(), nearest(almost));
+        const inside = almost.filter((c) => c.area === query.area);
+        const expected = [...nearest(inside), ...nearest(almost.filter((c) => c.area !== query.area))].slice(0, 5);
+        assert.deepEqual(await ids(), expected);
+        assert.notDeepEqual(expected, nearest(almost));
         assert.equal(await tab.locator('.row-fit').count(), 5);
-        assert.match(await how(), /하나만 빠진 카페 5곳을 지금 위치에서 가까운 곳부터/);
+        assert.match(await how(), /하나만 빠진 카페 5곳을 고른 동네부터, 그 안에서는 지금 위치에서 가까운 순서로/);
       },
       async 'quick pick marks partial matches'(tab) {
         const cafes = placed;

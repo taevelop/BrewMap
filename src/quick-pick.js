@@ -29,7 +29,8 @@ function nearestTo(cafes, spot) {
 }
 
 // total 은 모두 맞는 카페 수. 0 이면 picks 는 조건이 하나만 빠진 카페이고, 무엇이 빠졌는지 lacks 에 담는다('area' 는 동네).
-// far 는 현재 위치에서 카페까지의 거리. 「가까운 순」을 켰을 때만 받고, 그때는 빠진 조건 수가 같은 카페 중 가까운 곳부터 고른다.
+// far 는 현재 위치에서 카페까지의 거리. 「가까운 순」을 켰을 때만 받고, 그때는 가까운 곳부터 고른다.
+// 모두 맞는 곳이 없으면 거리보다 고른 동네가 먼저다.
 export function pickCafes(cafes, { city, area, tags }, far = null) {
   const wanted = [...tags].sort();
   const seed = [area === 'all' ? city : area, ...wanted].join('|');
@@ -49,7 +50,7 @@ export function pickCafes(cafes, { city, area, tags }, far = null) {
   const elsewhere = inArea.length
     ? nearestTo(inCity.filter((c) => !inArea.includes(c) && !missing(c).length), inArea)
     : [];
-  const almost = [...close, ...elsewhere];
-  const picks = (far ? nearestFirst(almost, far) : almost).slice(0, SIZE);
+  const order = (list) => (far ? nearestFirst(list, far) : list);
+  const picks = [...order(close), ...order(elsewhere)].slice(0, SIZE);
   return { picks, total: 0, lacks: new Map(picks.map((c) => [c.id, missing(c)[0] || 'area'])) };
 }
