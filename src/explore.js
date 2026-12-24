@@ -2300,9 +2300,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   async function shareCafe() {
     const c = byId.get(activeId);
     if (!c) return;
-    const url = new URL('/', location.href);
-    url.searchParams.set('cafe', c.id);
-    const data = { title: c.name, text: c.name + ' · ' + c.city + ' ' + c.areaName, url: url.href };
+    // 이 주소에서 메신저가 카페 카드를 읽는다(app/cafe/[id]/page.jsx).
+    const url = new URL('/cafe/' + encodeURIComponent(c.id), location.href);
+    // text 를 넣으면 iPhone 카카오톡이 카드와 같은 말을 따로 한 번 더 보낸다. 이름과 지역은 카드에 나온다.
+    const data = { title: c.name + ' · ' + c.city + ' ' + c.areaName, url: url.href };
     showShare('');
     if (navigator.share) {
       try {

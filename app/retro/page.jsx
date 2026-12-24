@@ -4,7 +4,6 @@ import BrewMapRuntime from '../components/BrewMapRuntime';
 
 export const metadata = {
   title: '브루맵 Retro Desktop',
-  description: '메뉴와 자료 정리 날짜를 보고 부산에서 원하는 커피를 판매하는 카페를 찾아보세요.',
   // 검색 로봇이 이 값을 읽어야 하므로 robots.txt에서는 /retro를 막지 않는다.
   robots: { index: false },
 };
