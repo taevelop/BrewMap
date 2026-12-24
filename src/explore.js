@@ -189,6 +189,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   let picked = null;
   let pickedFrom = null;
   let pickOnMap = null;
+  // 고른 카페에 맞춘 지도의 자리. 지금 지도가 여기와 다르면 사용자가 움직인 것이다.
+  let pickCam = null;
+  let pickFitted = false;
   const filterKey = () => JSON.stringify([city, view.tab, view.q, view.area, [...view.tags]]);
   function currentPick() {
     if (pickFor === null || pickFor !== filterKey()) return null;
@@ -506,7 +509,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 옮기는 것만으로 안 되면 조금 덜 확대한다. 고른 곳은 지도 안에 남긴다.
   const mapOverlays =
     '#map-back, #map-expand-btn, #map-locate-btn, .map-zoom-pill, #map-zoom-reset, #map-zoom-badge, #map-credit';
-  function uncoverNumbers(bounds, inside, shown) {
+  function uncoverNumbers(bounds, inside, shown, spot = null) {
     const frame = distSvg.getBoundingClientRect();
     const px = Math.min(frame.width / mapW, frame.height / mapH);
     if (!px || !streetView) return;
@@ -547,6 +550,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
             return { x, y, r: numberRadius(g.n) * px + 2 };
           }),
       );
+      // 내 위치도 버튼에 가리지 않게 한다.
+      if (spot) {
+        const [x, y] = at(...spot);
+        numbers.push({ x, y, r: 6 * px });
+      }
       const [left, top] = at(bounds.minX, bounds.minY);
       const [right, bottom] = at(bounds.maxX, bounds.maxY);
       const [halfW, halfH] = [(mapW * px) / 2, (mapH * px) / 2];
@@ -1874,18 +1882,41 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   function startPick() {
     picked = pickOnMap = null;
+    pickFitted = false;
     pickFor = filterKey();
     render();
   }
-  // 다른 동네 카페가 섞이면 고른 동네만 비추던 지도를 넓힌다. 새로 골랐을 때만 옮겨, 보던 지도를 건드리지 않는다.
+  // 지도를 고른 카페에 맞춘다. 새로 골랐을 때만 옮기고, 그 뒤에 사용자가 움직인 지도는 건드리지 않는다.
   function showPickOnMap() {
     const pick = currentPick();
-    if (!pick || pick === pickOnMap) return;
+    if (pick && pick === pickOnMap) return;
+    const camNow = () => distSvg.getAttribute('viewBox');
+    const untouched = pickOnMap === null || camNow() === pickCam;
+    if (untouched && pickOnMap && pickFitted) {
+      pickFitted = false;
+      fitAreaBounds(view.area);
+    }
     pickOnMap = pick;
-    if (view.area === 'all' || !pick.picks.some((c) => c.area !== view.area)) return;
-    const spots = pick.picks.map((c) => cafeCoords[c.id]);
-    const [xs, ys] = [0, 1].map((i) => spots.map((spot) => spot[i]));
-    fitBounds({ minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) });
+    if (!pick || !untouched) return;
+    pickFitted = fitPick(pick.picks);
+    pickCam = camNow();
+  }
+  function fitPick(picks) {
+    // 도시 전체에서 가까운 곳을 골랐거나 다른 동네 카페가 섞였을 때만 원래 범위에서 옮긴다.
+    const whole = view.area === 'all';
+    if (!picks.length || (whole ? !pickedFrom : picks.every((c) => c.area === view.area))) return false;
+    const spots = picks.map((c) => cafeCoords[c.id]);
+    // 내 위치도 함께 비춘다. 5km 넘게 떨어져 있으면 카페가 다시 뭉치므로 카페만 비춘다.
+    const me = whole && Math.min(...picks.map((c) => distM(pickedFrom, c))) <= 5000 ? mapProj(pickedFrom.lng, pickedFrom.lat) : null;
+    const [xs, ys] = [0, 1].map((i) => [...spots, ...(me ? [me] : [])].map((spot) => spot[i]));
+    const bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    if (whole) districtZoom = 1;
+    fitBounds(bounds);
+    if (!whole) return true;
+    // 구를 눌렀을 때처럼 이 배율부터 동네 지도로 보여 준다.
+    uncoverNumbers(bounds, (c) => picks.includes(c), picks, me);
+    districtZoom = mapCam.z;
+    return true;
   }
   function populateDetail(c) {
     dName.textContent = c.name;

@@ -2689,6 +2689,84 @@ try {
         assert.equal(await tab.locator('.row-fit').count(), 5);
         assert.match(await how(), /하나만 빠진 카페 5곳을 고른 동네부터, 그 안에서는 지금 위치에서 가까운 순서로/);
       },
+      async 'quick pick zooms to nearby cafes'(tab) {
+        await tab.context().grantPermissions(['geolocation'], { origin: base });
+        const cam = () => tab.locator('#dist-svg').getAttribute('viewBox');
+        const near = async (on) => {
+          await tab.click('#near-btn');
+          await tab.waitForSelector('#near-btn[aria-pressed=' + on + ']');
+          await settle(tab);
+        };
+        const city = '/?' + new URLSearchParams({ city: '서울', coffee: 'decaf' });
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 860 });
+          // 잠실, 강남역, 연남동, 노원, 과천(서울 밖).
+          for (const [latitude, longitude] of [[37.5133, 127.1001], [37.4979, 127.0276], [37.5627, 126.9236], [37.6542, 127.0568], [37.4292, 126.9877]]) {
+            const at = [width, latitude, longitude].join(' ');
+            await tab.context().setGeolocation({ latitude, longitude });
+            await tab.goto(base + city);
+            await rows(tab).first().waitFor();
+            const usual = await cam();
+            // 질문 결과가 아니면 가까운 순을 켜도 지도가 그대로다.
+            await near(true);
+            assert.equal(await cam(), usual, at);
+            await tab.click('#quick-open');
+            await tab.click('#quick-options [data-key=decaf]');
+            await tab.click('#quick-options [data-key=""]');
+            await tab.click('#quick-options [data-key=all]');
+            await settle(tab);
+            const fitted = await cam();
+            assert.notEqual(fitted, usual, at);
+            const seen = await tab.evaluate(() => {
+              const middle = (e) => {
+                const b = e.getBoundingClientRect();
+                return [b.left + b.width / 2, b.top + b.height / 2];
+              };
+              const frame = document.querySelector('#dist-svg').getBoundingClientRect();
+              const inFrame = ([x, y]) => x > frame.left && x < frame.right && y > frame.top && y < frame.bottom;
+              const numbers = [...document.querySelectorAll('.dist-cluster-bg')].map(middle);
+              const me = document.querySelector('.user-loc-dot');
+              const covers = [...document.querySelectorAll('#map-back, .map-ctrl button, .map-ctrl-top button')]
+                .filter((e) => e.getClientRects().length)
+                .map((e) => e.getBoundingClientRect());
+              const under = ([x, y]) => covers.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom);
+              return {
+                sum: [...document.querySelectorAll('.dist-cluster-text')].reduce((sum, n) => sum + Number(n.textContent), 0),
+                groups: numbers.length,
+                inside: numbers.every(inFrame),
+                covered: numbers.filter(under).length,
+                me: inFrame(middle(me)) && !under(middle(me)),
+                gap: Math.min(...numbers.map(([x, y]) => Math.hypot(x - middle(me)[0], y - middle(me)[1]))),
+              };
+            });
+            console.log('nearby map', at, JSON.stringify(seen));
+            assert.deepEqual([seen.sum, seen.inside, seen.covered], [5, true, 0], at);
+            assert(seen.groups > 1, at);
+            if (latitude === 37.5133) assert(seen.me, at);
+            // 끄면 원래 범위, 다시 켜면 확대, 모두 보기로 나가면 원래 범위.
+            await near(false);
+            assert.equal(await cam(), usual, at);
+            await near(true);
+            assert.equal(await cam(), fitted, at);
+            await tab.click('#pick-all');
+            await settle(tab);
+            assert.equal(await cam(), usual, at);
+          }
+          // 직접 움직인 지도는 끄거나 나가도 그대로다.
+          await tab.goto(base + city + '&pick=1');
+          await rows(tab).first().waitFor();
+          await near(true);
+          await tab.click('#map-zoom-in');
+          const moved = await cam();
+          await near(false);
+          assert.equal(await cam(), moved);
+          await near(true);
+          assert.equal(await cam(), moved);
+          await tab.click('#pick-all');
+          await settle(tab);
+          assert.equal(await cam(), moved);
+        }
+      },
       async 'quick pick marks partial matches'(tab) {
         const cafes = placed;
         // 동네 안에서 찾은 경우와 가까운 동네에서 채운 경우를 하나씩 본다.
