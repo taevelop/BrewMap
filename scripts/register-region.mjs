@@ -1,11 +1,16 @@
 // 피클 지역 자료를 읽어 카페 등록 SQL을 만든다. 운영 DB에는 접속하지 않는다.
 // 사용법: docs/region-registration.md
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
 import { BUSAN_AREA_CODES, busanAreaName, isBusanAreaCode } from './busan-areas.mjs';
+import { buildBundle, groupCounts, updatePublicList, verifyBundle } from './region-bundle.mjs';
+import { decodeCsv, readRegionCsv } from './region-csv.mjs';
+import { PHONE, SQL_NAME_KEY, SQL_ROAD_KEY, hasPhone, maskPhone, nameKey, roadKey } from './region-keys.mjs';
+
+export { SQL_NAME_KEY, SQL_ROAD_KEY, nameKey, roadKey };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE_API = 'https://www.brewmapkr.com/api/cafes';
@@ -18,14 +23,6 @@ const CONFIDENCE = new Set(['A', 'B', 'C', 'D', 'X']);
 const SOURCES = new Set(['owner_verified', 'admin_verified', 'user_report', 'menu_photo']);
 // 태그에는 A·B·C 근거만 쓴다. 앞에 있을수록 좋은 등급이다.
 const TAG_GRADES = ['A', 'B', 'C'];
-const PHONE = /(?<!\d)(?:\+82[-\s.]?|0)\d{1,3}[-\s.)]\s?\d{3,4}[-\s.]\d{4}(?!\d)/;
-
-// 같은 계산을 SQL에서도 한다. 한쪽만 고치면 숨긴 카페와의 중복을 놓친다.
-const ROAD = String.raw`(\S+[로길])\s*(\d+(?:-\d+)?)(?![\d번길-])`;
-export const nameKey = (name) => name.toLowerCase().replace(/[^a-z0-9가-힣]/g, '') || name.toLowerCase();
-export const roadKey = (address) => address.match(new RegExp(ROAD))?.slice(1, 3).join(' ') ?? address;
-export const SQL_NAME_KEY = `coalesce(nullif(regexp_replace(lower(c.name), '[^a-z0-9가-힣]', '', 'g'), ''), lower(c.name))`;
-export const SQL_ROAD_KEY = `coalesce(array_to_string(regexp_match(c.address, '${ROAD}'), ' '), c.address)`;
 
 export function parseTaxonomy(markdown) {
   const section = (title) => markdown.split(/^## /m).find((part) => part.startsWith(title)) ?? '';
@@ -133,10 +130,11 @@ export function parsePage(html, link) {
   const base = shell && JSON.parse(shell[1]).base;
   if (!base?.startsWith(`${link}/f/`)) throw new Error('피클 페이지에서 cafes.js 위치를 찾지 못했습니다.');
   const text = html.replaceAll('\\n', '\n');
-  const areas = text.match(/var AREAS = \[([\s\S]*?)\];/)?.[1] ?? '';
+  // 앱마다 공백과 따옴표가 다르다: var AREAS = [ ['guro', '구로'] ]; 또는 var AREAS=[['guro','구로']];
+  const areas = text.match(/\bAREAS\s*=\s*\[(\s*\[[\s\S]*?\]\s*,?\s*)\]/)?.[1] ?? '';
   return {
     cafesUrl: new URL('cafes.js', base).href,
-    areas: new Map([...areas.matchAll(/\['([^']+)',\s*'([^']+)'\]/g)].map(([, code, label]) => [code, label])),
+    areas: new Map([...areas.matchAll(/\[\s*(['"])(.+?)\1\s*,\s*(['"])(.+?)\3\s*\]/g)].map((match) => [match[2], match[4]])),
   };
 }
 
@@ -214,6 +212,8 @@ function normalize(raw, { tags, coffeeTags, aliases }, areas) {
   if (![cafe.lat, cafe.lng].every((value) => typeof value === 'number' && Number.isFinite(value)))
     problems.push('좌표 없음');
   else if (cafe.city) {
+    // DB는 소수 7자리까지 저장한다. 그대로 두면 등록 뒤 비교에서 다르다고 나온다.
+    for (const key of ['lat', 'lng']) cafe[key] = Number(cafe[key].toFixed(7));
     const [south, north, west, east] = CITIES[cafe.city].bounds;
     if (cafe.lat < south || cafe.lat > north || cafe.lng < west || cafe.lng > east)
       problems.push('좌표가 도시 범위를 벗어남');
@@ -227,7 +227,8 @@ function normalize(raw, { tags, coffeeTags, aliases }, areas) {
   } else if (!cafe.area) problems.push(`지역 이름을 모름(${raw.area})`);
   if (!CONFIDENCE.has(cafe.confidence) || !SOURCES.has(cafe.source) || !isDate(cafe.verifiedAt))
     problems.push('등급·검증 출처·확인일이 허용값이 아님');
-  if (PHONE.test(`${cafe.name} ${cafe.address}`)) problems.push('상호나 주소에 전화번호가 있음');
+  if ([cafe.id, cafe.name, cafe.address, cafe.area].some((value) => hasPhone(value ?? '')))
+    problems.push('ID·상호·주소·지역에 전화번호가 있음');
   // 근거가 있는 새 형식은 커피 태그만 받는다.
   const allowed = raw.surveyed ? coffeeTags : tags;
   const toTag = (tag) => {
@@ -244,6 +245,28 @@ function normalize(raw, { tags, coffeeTags, aliases }, areas) {
   delete cafe.evidence;
   if (raw.surveyed) problems.push(...checkEvidence(cafe, raw, toTag));
   return { cafe, problems };
+}
+
+const guOf = (address) => address.match(/^\S+\s+(\S+구)(?=\s)/)?.[1] ?? null;
+
+// 서울의 지역 이름이 이미 있으면 같은 구여야 한다. 띄어쓰기만 다른 이름도 필터가 둘로 나뉘므로 멈춘다.
+export function checkAreas(cafes, current) {
+  const known = new Map();
+  for (const { city, area, address } of current)
+    if (city === 'seoul') known.set(area, (known.get(area) ?? new Set()).add(guOf(address)));
+  const names = new Map([...known.keys()].map((area) => [nameKey(area), area]));
+  const wrong = [];
+  for (const cafe of cafes) {
+    if (cafe.city !== 'seoul' || !cafe.area) continue;
+    const name = names.get(nameKey(cafe.area));
+    const gu = guOf(cafe.address);
+    if (!name) names.set(nameKey(cafe.area), cafe.area);
+    else if (name !== cafe.area) wrong.push(`  ${cafe.id} | 지역 「${cafe.area}」 → 이미 쓰는 이름은 「${name}」`);
+    else if (known.has(name) && !known.get(name).has(gu))
+      wrong.push(`  ${cafe.id} | 지역 「${name}」 은 ${[...known.get(name)].join(', ')} 인데 주소는 ${gu ?? '구 이름 없음'}`);
+  }
+  if (wrong.length)
+    throw new Error(`이미 있는 지역 이름과 맞지 않습니다. 자료의 지역이나 주소를 고치거나 --exclude 로 빼세요.\n${wrong.join('\n')}`);
 }
 
 function similarity(cafe, other) {
@@ -500,55 +523,65 @@ async function readCurrent(file) {
   return data.cafes;
 }
 
-async function save(file, text, replace) {
-  const old = await readFile(file, 'utf8').catch((error) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (old !== null && old !== text && !replace)
-    throw new Error(`내용이 다른 파일이 이미 있습니다. 아직 실행하지 않은 SQL이면 --replace 를 붙여 바꾸세요: ${file}`);
-  if (old !== text) await writeFile(file, text);
+// 모두 확인한 뒤에 쓴다. 하나라도 내용이 다른 파일이 있으면 아무것도 쓰지 않는다.
+async function saveAll(files, replace) {
+  const changed = [];
+  for (const { file, text, overwrite } of files) {
+    const old = await readFile(file, 'utf8').catch((error) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (old !== null && old !== text && !replace && !overwrite)
+      throw new Error(`내용이 다른 파일이 이미 있습니다. 아직 실행하지 않은 SQL이면 --replace 를 붙여 바꾸세요: ${file}`);
+    if (old !== text) changed.push({ file, text });
+  }
+  for (const { file, text } of changed) {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, text);
+  }
 }
 
+// 화면에 나가는 글은 모두 전화번호를 가린다.
+const print = (text) => console.log(maskPhone(text));
 const describe = (cafe) => `${cafe.name} | ${cafe.address} | ${cafe.id}`;
 
 function printSummary(result, current) {
   const { total, fresh, existing, held, excluded, surveyHeld, surveyExcluded, unknownTags } = result;
   const suspects = held.filter(({ checks }) => checks.some((check) => check.startsWith('중복 의심')));
   const incomplete = held.filter(({ problems }) => problems.some((problem) => /주소|좌표/.test(problem)));
-  console.log(`\n자료 ${total}곳 = 신규 ${fresh.length} + 이미 있음 ${existing.length} + 보류 ${held.length} + 제외 ${excluded.length} + 조사 보류 ${surveyHeld.length} + 조사 제외 ${surveyExcluded.length}`);
-  console.log(`중복 의심 ${suspects.length}곳, 주소·좌표 문제 ${incomplete.length}곳, 모르는 태그 ${unknownTags.size}종`);
-  for (const [tag, ids] of unknownTags) console.log(`  모르는 태그 「${tag}」: ${ids.length}곳 (${ids.join(', ')})`);
+  print(`\n자료 ${total}곳 = 신규 ${fresh.length} + 이미 있음 ${existing.length} + 보류 ${held.length} + 제외 ${excluded.length} + 조사 보류 ${surveyHeld.length} + 조사 제외 ${surveyExcluded.length}`);
+  print(`중복 의심 ${suspects.length}곳, 주소·좌표 문제 ${incomplete.length}곳, 모르는 태그 ${unknownTags.size}종`);
+  for (const [tag, ids] of unknownTags) print(`  모르는 태그 「${tag}」: ${ids.length}곳 (${ids.join(', ')})`);
   const changed = existing.filter((item) => item.changed.length);
-  if (changed.length) console.log('\n이미 있지만 정보가 다른 곳 (SQL에 넣지 않음)');
+  if (changed.length) print('\n이미 있지만 정보가 다른 곳 (SQL에 넣지 않음)');
   for (const item of changed)
-    console.log(`  ${item.changed.join('·')} 다름: ${describe(item.cafe)}\n    운영: ${describe(item.match)}`);
+    print(`  ${item.changed.join('·')} 다름: ${describe(item.cafe)}\n    운영: ${describe(item.match)}`);
   for (const [title, list] of [['보류', surveyHeld], ['제외', surveyExcluded]]) {
-    if (list.length) console.log(`\n조사에서 ${title}한 곳 (SQL에 넣지 않음)`);
+    if (list.length) print(`\n조사에서 ${title}한 곳 (SQL에 넣지 않음)`);
     for (const cafe of list) {
       const reasons = cafe.holdReasons.length ? ` - ${cafe.holdReasons.join(', ')}` : '';
-      console.log(`  ${cafe.name ?? '상호 없음'} | ${cafe.address ?? '주소 없음'} | ${cafe.id ?? 'ID 없음'}${reasons}`);
+      print(`  ${cafe.name ?? '상호 없음'} | ${cafe.address ?? '주소 없음'} | ${cafe.id ?? 'ID 없음'}${reasons}`);
     }
   }
-  if (held.length) console.log('\n보류한 곳 (SQL에 넣지 않음)');
+  if (held.length) print('\n보류한 곳 (SQL에 넣지 않음)');
   for (const { cafe, problems, checks } of held)
-    console.log([`  ${describe(cafe)}`, ...[...problems, ...checks].map((line) => `    ${line}`)].join('\n'));
+    print([`  ${describe(cafe)}`, ...[...problems, ...checks].map((line) => `    ${line}`)].join('\n'));
   const confirmable = held.filter(({ problems }) => !problems.length).map(({ cafe }) => cafe.id);
   if (confirmable.length)
-    console.log(`  확인한 뒤 등록하려면 해당 ID만 남겨 다시 실행: --replace --include ${confirmable.join(',')}`);
+    print(`  확인한 뒤 등록하려면 해당 ID만 남겨 다시 실행: --replace --include ${confirmable.join(',')}`);
   if (!fresh.length) return;
   const cities = cityList(fresh);
   if (cities.includes('busan') && current.some((cafe) => cafe.city === 'busan' && isBusanAreaCode(cafe.area)))
-    console.log('\n주의: 운영 목록의 부산 지역이 아직 예전 영문 코드입니다. 운영 DB를 상권 이름으로 바꾼 뒤에 등록하세요.');
+    print('\n주의: 운영 목록의 부산 지역이 아직 예전 영문 코드입니다. 운영 DB를 상권 이름으로 바꾼 뒤에 등록하세요.');
   const before = areaCounts(current, cities);
   const after = areaCounts([...current, ...fresh], cities);
-  console.log('\nSQL을 실행한 뒤 나와야 할 수');
+  print('\nSQL을 실행한 뒤 나와야 할 수');
   for (const city of cities) {
     const count = (list) => list.filter((cafe) => cafe.city === city).length;
-    console.log(`  ${CITIES[city].label} ${count(current)} → ${count([...current, ...fresh])}`);
+    print(`  ${CITIES[city].label} ${count(current)} → ${count([...current, ...fresh])}`);
     for (const [key, number] of [...after].filter(([key]) => key.startsWith(`${city} `)).sort()) {
       const old = before.get(key) ?? 0;
-      console.log(`    ${key.slice(city.length + 1)} ${number}${old === number ? '' : ` (${old ? `+${number - old}` : '새 지역'})`}`);
+      print(`    ${key.slice(city.length + 1)} ${number}${old === number ? '' : ` (${old ? `+${number - old}` : '새 지역'})`}`);
     }
   }
 }
@@ -565,18 +598,29 @@ async function main() {
       exclude: { type: 'string', default: '' },
       current: { type: 'string' },
       replace: { type: 'boolean', default: false },
+      bundle: { type: 'boolean', default: false },
+      verified: { type: 'string', default: '' },
+      list: { type: 'string', default: path.join(root, 'data/public-cafes.json') },
     },
   });
-  if (positionals.length !== 1 || !/^[\p{L}\p{N}·-]+$/u.test(values.name ?? ''))
-    throw new Error('사용법: npm run region:sql -- <피클 링크 또는 cafes.js·조사 JSON 경로> --name <지역 이름>');
+  const csv = positionals.length > 0 && positionals.every((input) => /\.csv$/i.test(input));
+  if ((!csv && positionals.length !== 1) || !/^[\p{L}\p{N}·-]+$/u.test(values.name ?? ''))
+    throw new Error('사용법: npm run region:sql -- <피클 링크, cafes.js·조사 JSON 경로 또는 CSV 경로(여러 개 가능)> --name <지역 이름>');
   const date = values.date ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw new Error('--date 는 YYYY-MM-DD 로 적으세요.');
   const out = path.resolve(values.out ?? path.join(root, '..', '관리', '자료'));
   if (!(await stat(out).catch(() => null))?.isDirectory()) throw new Error(`저장할 폴더가 없습니다: ${out}`);
   const list = (text) => text.split(',').map((item) => item.trim()).filter(Boolean);
 
+  const verified = new Map(
+    list(values.verified).map((item) => {
+      const [label, day] = item.includes('=') ? item.split('=').map((part) => part.trim()) : ['', item];
+      if (!isDate(day)) throw new Error('--verified 는 2026-12-24 또는 앱이름=2026-12-24 로 적으세요.');
+      return [label, day];
+    }),
+  );
   const [{ text, areas }, current, taxonomy] = await Promise.all([
-    readInput(positionals[0]),
+    csv ? { areas: new Map() } : readInput(positionals[0]),
     readCurrent(values.current),
     readFile(path.join(root, 'docs/taxonomy.md'), 'utf8').then(parseTaxonomy),
   ]);
@@ -585,31 +629,66 @@ async function main() {
     if (!code || !label) throw new Error('--areas 는 yongsan=용산,ichon=이촌 처럼 적으세요.');
     areas.set(code, label);
   }
-  const result = classify(parseCafes(text), current, {
+  const rows = csv
+    ? (await Promise.all(positionals.map((file) => readFile(file)))).flatMap((bytes) => readRegionCsv(decodeCsv(bytes), { verified }))
+    : parseCafes(text).map((row) => ({ ...row, label: values.name }));
+  if (csv) {
+    print('CSV의 분류');
+    for (const [group, number] of groupCounts(rows, 'group'))
+      print(`  ${group || '분류 없음'}: ${number}곳${rows.some((row) => row.group === group && row.decision === 'register') ? '' : ' (SQL에 넣지 않음)'}`);
+    const labels = new Set(rows.map((row) => row.label));
+    for (const label of verified.keys())
+      if (label && !labels.has(label)) throw new Error(`--verified 의 앱 이름이 자료에 없습니다: ${label}`);
+    const noDate = rows.filter((row) => row.decision === 'register' && !row.verifiedAt);
+    if (noDate.length)
+      throw new Error(`확인일이 없는 카페가 ${noDate.length}곳 있습니다. CSV에 「확인일」 칸을 넣거나 --verified 로 적으세요.`);
+  }
+  const result = classify(rows, current, {
     taxonomy,
     areas,
     include: list(values.include),
     exclude: list(values.exclude),
   });
   printSummary(result, current);
+  checkAreas([...result.fresh, ...result.held.map(({ cafe }) => cafe)], current);
 
   const file = (suffix) => path.join(out, `${values.name}-${date}-${suffix}`);
   if (!result.fresh.length) {
-    console.log('\n등록할 새 카페가 없어 SQL을 만들지 않았습니다.');
+    print('\n등록할 새 카페가 없어 SQL을 만들지 않았습니다.');
+    return;
+  }
+  if (csv || values.bundle) {
+    const { files, guide } = buildBundle(result.fresh, current, { date });
+    const listText = updatePublicList(await readFile(values.list, 'utf8'), result.fresh, current, rows.map((row) => row.id));
+    const db = await openTestDb(current);
+    try {
+      await verifyBundle(db, files, result.fresh);
+    } finally {
+      await db.close();
+    }
+    const folder = path.join(out, `새카페-${values.name}-${date.replaceAll('-', '')}`);
+    await saveAll(
+      [
+        ...Object.entries({ ...files, '안내.md': guide }).map(([name, body]) => ({ file: path.join(folder, name), text: body })),
+        { file: values.list, text: listText, overwrite: true },
+      ],
+      values.replace,
+    );
+    print(`\n임시 DB 검증 통과: 새 카페 ${result.fresh.length}곳. 확인, 등록, 재실행, 되돌리기, 다시 등록이 모두 「맞음」`);
+    print(`SQL과 안내: ${folder}\n공개 목록: ${values.list}\n운영 DB에는 아무것도 적용하지 않았습니다.`);
     return;
   }
   const sql = buildSql(result.fresh, { name: values.name, date });
   const check = await verifySql(sql, result.fresh, current);
   // 조사 JSON을 직접 읽었을 때도 받은 그대로 남긴다.
   const source = file(/\.json$/i.test(positionals[0]) ? 'cafes.json' : 'cafes.js');
-  await save(source, text, values.replace);
-  await save(file('insert.sql'), sql, values.replace);
-  console.log(`\n임시 DB 검증 통과: 카페 ${check.before.cafes} → ${check.after.cafes}, 태그 ${check.after.tags - check.before.tags}건, 근거 ${check.after.evidences - check.before.evidences}건 추가, 재실행은 중단됨`);
-  console.log(`SQL: ${file('insert.sql')}\n받은 자료: ${source}\n운영 DB에는 아무것도 적용하지 않았습니다.`);
+  await saveAll([{ file: source, text }, { file: file('insert.sql'), text: sql }], values.replace);
+  print(`\n임시 DB 검증 통과: 카페 ${check.before.cafes} → ${check.after.cafes}, 태그 ${check.after.tags - check.before.tags}건, 근거 ${check.after.evidences - check.before.evidences}건 추가, 재실행은 중단됨`);
+  print(`SQL: ${file('insert.sql')}\n받은 자료: ${source}\n운영 DB에는 아무것도 적용하지 않았습니다.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
   main().catch((error) => {
-    console.error(`중단: ${error.message}`);
+    console.error(maskPhone(`중단: ${error.message}`));
     process.exitCode = 1;
   });
