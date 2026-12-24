@@ -30,7 +30,7 @@ const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const esc = (text) => String(text).replace(/[&<>"']/g, (char) => escapes[char]);
 const glyph = (name) => `<svg class="glyph" aria-hidden="true"><use href="#glyph-${name}"></use></svg>`;
 
-export function cafeRowHtml({ id, name, area, address, tags, confidence, verifiedAt, saved, visited, distance, memo, active }) {
+export function cafeRowHtml({ id, name, area, address, tags, confidence, verifiedAt, saved, visited, distance, memo, active, fit }) {
   const marks =
     (saved ? `<span class="tag tag-saved">${glyph('bookmark')}저장</span>` : '') +
     (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '');
@@ -48,6 +48,9 @@ export function cafeRowHtml({ id, name, area, address, tags, confidence, verifie
     `<span class="row-meta"><span class="row-where">${esc(area + ' · ' + address)}</span>` +
     (distance ? `<span class="row-dist">${esc(distance)}</span>` : '') +
     `</span><span class="row-tags">${menu}</span>` +
+    (fit
+      ? `<span class="row-fit"><span class="fit-has">맞는 조건 <b>${esc(fit.has.join(', '))}</b></span> <span class="fit-lack">빠진 조건 <b>${esc(fit.lack)}</b></span></span>`
+      : '') +
     `<span class="row-foot">${pill}<span class="row-date">${verifiedAt ? '자료 정리 ' + esc(verifiedAt) : '검증 전'}</span></span>` +
     (memo
       ? `<span class="memo-preview">${glyph('pencil')}<span class="memo-preview-text">${esc(memo.replace(/\s+/g, ' '))}</span></span>`

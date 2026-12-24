@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { BUSAN_AREAS, BUSAN_AREA_CODES, busanAreaName } from './busan-areas.mjs';
+import { BUNDLE_FILES } from './region-bundle.mjs';
+import { decodeCsv, readRegionCsv } from './region-csv.mjs';
+import { hasPhone, hasPhoneId, maskPhone, oneLine } from './region-keys.mjs';
 import {
   SQL_NAME_KEY,
   SQL_ROAD_KEY,
   buildSql,
+  checkAreas,
   classify,
   dbCounts,
   nameKey,
@@ -13,6 +20,7 @@ import {
   parsePage,
   parseTaxonomy,
   roadKey,
+  saveAll,
   verifySql,
 } from './register-region.mjs';
 
@@ -55,6 +63,9 @@ const ids = (list) => list.map((item) => (item.cafe ?? item).id);
   const page = parsePage(html(`${link}/f/1/`), link);
   assert.equal(page.cafesUrl, `${link}/f/1/cafes.js`);
   assert.equal(page.areas.get('insa'), '인사·안국');
+  // 새 앱은 공백 없이 줄여 쓴다. 뒤에 나오는 다른 AREAS 와 TAGS 는 읽지 않는다.
+  const short = html(`${link}/f/1/`).replace(/var AREAS[\s\S]*$/, `var AREAS=[['konkuk','건대'],["hwayang","화양"]];var TAGS=[['decaf','디카페인']];AREAS=new Set(['konkuk']);`);
+  assert.deepEqual([...parsePage(short, link).areas], [['konkuk', '건대'], ['hwayang', '화양']]);
   assert.throws(() => parsePage(html('https://example.com/f/1/'), link), /위치/);
   console.log('PASS pickle page and cafes.js are read as data only');
 }
@@ -173,7 +184,7 @@ const ids = (list) => list.map((item) => (item.cafe ?? item).id);
     name: `카페 ${id}`,
     area: 'guro',
     address: `서울 구로구 오리로 ${number}`,
-    lat: 37.45 + number / 1000,
+    lat: 37.49 + number / 1000,
     lng: 126.85,
     capabilities: ['filter_coffee', 'decaf'],
     confidence: 'C',
@@ -295,4 +306,177 @@ order by cafe_id, capability_id nulls first, content, evidence_type`),
   assert.equal(roadKey('부산 동구 중앙대로180번길'), '부산 동구 중앙대로180번길');
   assert.equal(roadKey('서울 용산구 한강대로84길 5-8 데일리루틴'), '한강대로84길 5-8');
   console.log('PASS duplicate keys match between JS and SQL for', rows.length, 'cafes');
+}
+
+{
+  // 검증을 마친 CSV
+  const head = '앱,지역,ID,상호,주소,위도,경도,태그,분류,확인할 점,전화번호,확인일';
+  const line = (id, change = {}) => {
+    const cafe = {
+      app: '건대·화양', area: '건대', id, name: `카페 ${id}`, address: `서울 광진구 ${id}로 1`, lat: 37.54, lng: 127.07,
+      tags: 'espresso_machine decaf', group: '문제 없음(출처만 없음)', check: '', phone: '02-123-4567', day: '2026-12-24', ...change,
+    };
+    return Object.values(cafe).map((value) => (/[",\n]/.test(value) ? `"${String(value).replaceAll('"', '""')}"` : value)).join(',');
+  };
+  const csv = (...lines) => `\uFEFF${[head, ...lines].join('\r\n')}\r\n`;
+  const [quoted] = readRegionCsv(csv(line('q', { address: '서울 광진구 능동로 1, 2층', name: '"따옴표" 카페' })));
+  assert.deepEqual([quoted.address, quoted.name, quoted.tags], ['서울 광진구 능동로 1, 2층', '"따옴표" 카페', ['espresso_machine', 'decaf']]);
+  assert(!JSON.stringify(quoted).includes('123-4567'));
+  assert.deepEqual(
+    ['문제 없음', '문제 없음(출처만 없음)', '문제 없음(폐업)', '문제 없음 아님', '확인 필요', '제외 추천', ''].map((group) => readRegionCsv(csv(line('g', { group })))[0].decision),
+    ['register', 'register', 'hold', 'hold', 'hold', 'exclude', 'hold'],
+  );
+  assert.throws(() => readRegionCsv(csv(line('x')).replace('위도', '위 도')), /칸이 없습니다: 위도/);
+  assert.throws(() => readRegionCsv(csv(line('x')).replace('확인할 점', '상호')), /같은 이름의 칸/);
+  assert.throws(() => readRegionCsv(csv('건대·화양,건대,x')), /1번째 카페는 칸이 3개/);
+  assert.throws(() => readRegionCsv(csv(line('x')) + '건대·화양,"잘린'), /따옴표가 닫히지/);
+  assert.throws(() => readRegionCsv(csv()), /카페가 없습니다/);
+  assert.throws(() => decodeCsv(Buffer.from([0xb0, 0xa1])), /UTF-8/);
+  const phones = [
+    ...['02-123-4567', '0212345678', '02-9876543', '050713987654', '0507-1398-7654', '1588-1234', '15889876', '010 1234 5678'],
+    ...['+821098765432', '+82 10-9876-5432', '821098765432', '02–123–4567', '010—1234—5678', '０２－１２３－４５６７', '02 - 123 - 4567'],
+    ...['02/123/4567', '010·1234·5678', '010-1234\n-5678', '02)123-4567', '(031) 123.4567', '010\u200b1234\u200b5678', '123-4567'],
+  ];
+  for (const phone of phones) {
+    assert(hasPhone(`가 ${phone}`) && hasPhone(`서울 광진구 능동로 1 ${phone}`), phone);
+    assert(!/\d{4}/.test(oneLine(`가 ${phone}`)), phone);
+  }
+  for (const text of ['서울 송파구 백제고분로48나길 3-31 1층', '서울 송파구 올림픽로 240 1층 1023호, 1024호', '2026-12-24', '2026-12-24 1024 → 1135'])
+    assert(!hasPhone(text), text);
+  assert(!hasPhoneId('buk-kakao-1617612165') && hasPhoneId('cafe-010-1234-5678') && hasPhoneId('cafe-0212345678'));
+  assert.equal(maskPhone('문의 02-123-4567'), '문의 (전화번호 뺌)');
+  for (const { id, name, address } of catalog) {
+    assert(!hasPhone(name) && !hasPhone(address) && !hasPhoneId(id), id);
+    const shown = `${name} | ${address} | ${id}`;
+    assert.equal(maskPhone(shown), shown);
+  }
+
+  const near = (area, address) => [{ id: 'z', city: 'seoul', area, address }];
+  assert.throws(() => checkAreas(near('건대', '서울 광진구 능동로 1'), current), /--new-areas "건대"\n새 지역\n  건대 \| 광진구 \| 1곳/);
+  assert.deepEqual(checkAreas(near('건대', '서울 광진구 능동로 1'), current, ['건대']), [{ area: '건대', gu: '광진구', count: 1, mixed: false }]);
+  assert.throws(() => checkAreas(near('구로', '서울 구로구 새말로 1'), current, ['구로']), /새 지역이 아닙니다: 구로/);
+  assert.throws(
+    () => checkAreas([...near('건대', '서울 광진구 능동로 1'), ...near('건대', '서울 성동구 능동로 1')], current, ['건대']),
+    /구가 둘 이상임: 광진구 1, 성동구 1/,
+  );
+  for (const address of ['서울 능동로 1', '서울 광진귀구 능동로 1'])
+    assert.throws(() => checkAreas(near('건대', address), current, ['건대']), /구를 읽을 수 없음/);
+  checkAreas(near('구로', '서울 구로구 새말로 1'), current);
+  assert.throws(() => checkAreas(near('구로', '서울 금천구 새말로 1'), current), /「구로」 은 구로구 인데 주소는 금천구/);
+  assert.throws(() => checkAreas(near('구 로', '서울 구로구 새말로 1'), current), /이미 쓰는 이름은 「구로」/);
+
+  // 뺀 곳과 같은 매장, 지역 가운데에서 먼 좌표는 보류하고 --include 로만 넣는다.
+  const sort = (lines, include = []) => classify(readRegionCsv(csv(...lines)), current, { taxonomy, include });
+  const spot = (id, lat, change) => line(id, { lat, ...change });
+  const twin = { name: '같은 카페', address: '서울 광진구 능동로 9 2층' };
+  const twins = [spot('t-1', 37.54, twin), spot('t-1', 37.54, { ...twin, group: '제외 추천' }), spot('t-2', 37.55, { ...twin, name: '같은카페', group: '확인 필요' })];
+  assert.deepEqual(sort(twins).held[0].checks, ['조사에서 보류한 곳과 상호·주소가 같음: t-2', '조사에서 제외한 곳과 상호·주소가 같음: t-1']);
+  assert.deepEqual(ids(sort(twins, ['t-1']).fresh), ['t-1']);
+  const spread = [spot('s-1', 37.54), spot('s-2', 37.541), spot('s-3', 37.542), spot('s-4', 37.543), spot('s-5', 37.6)];
+  assert.deepEqual(ids(sort(spread).fresh), ['s-1', 's-2', 's-3', 's-4']);
+  assert.match(sort(spread).held[0].checks[0], /「건대」 의 가운데에서 6\.\dkm/);
+  assert.equal(sort(spread, ['s-5']).fresh.length, 5);
+
+  const folder = await mkdtemp(path.join(tmpdir(), 'brewmap-region-'));
+  const at = (name) => path.join(folder, name);
+  const list = `[\r\n${current.map((cafe) => JSON.stringify(cafe)).join(',\r\n')}\r\n]\r\n`;
+  await writeFile(at('current.json'), JSON.stringify(current));
+  await writeFile(at('list.json'), list);
+  await mkdir(at('out'));
+  const cli = async (text, ...options) => {
+    await writeFile(at('in.csv'), text);
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      ['scripts/register-region.mjs', at('in.csv'), '--name', '건대', '--date', '2026-12-24', '--current', at('current.json'), '--out', at('out'), '--list', at('list.json'), ...options],
+      { encoding: 'utf8' },
+    );
+    return { status, text: stdout + stderr };
+  };
+  const stops = async (text, reason, ...options) => {
+    const before = [await readdir(at('out')), await readFile(at('list.json'), 'utf8')];
+    const result = await cli(text, ...options);
+    assert.match(result.text, reason);
+    assert(!result.text.includes('123-4567'), result.text);
+    assert.deepEqual([await readdir(at('out')), await readFile(at('list.json'), 'utf8')], before);
+  };
+  try {
+    await stops(csv(line('a', { day: '' })), /확인일이 없는 카페가 1곳/);
+    await stops(csv(line('a', { area: '구로' })), /「구로」 은 구로구 인데 주소는 광진구/);
+    await stops(csv(line('a', { app: "건대'" })), /앱 이름을 쓸 수 없습니다/, '--new-areas', '건대');
+    await stops(csv(line('a', { day: '2999-01-01' })), /오늘\(.*\)보다 뒤인 카페가 1곳 있습니다: a/);
+    await stops(csv(line('a', { day: '' })), /--verified 의 확인일이 오늘/, '--verified', '2999-01-01');
+    await stops(csv(line('a')), /허용하지 않은 새 지역이 있습니다/);
+    await stops(csv(line('a', { area: '건데' })), /새 지역이 아닙니다: 건대[\s\S]*건데 \| 광진구/, '--new-areas', '건대');
+    await stops(csv(line('a', { group: '확인 필요', check: '문의 02-123-4567' })), /조사에서 보류한 곳[\s\S]*카페 a[\s\S]*등록할 새 카페가 없어/);
+    await stops(csv(`${line('a')},더 있는 칸`), /칸이 13개입니다/);
+    await stops(csv(line('a')).replace('확인일', '등급').replace('2026-12-24', 'C'), /등급 B/, '--verified', '2026-12-24', '--new-areas', '건대');
+    await stops(
+      csv(line('a', { name: '카페 02-123-4567' }), line('b', { lat: '' }), line('c', { lat: '삼십칠' }), line('d', { tags: '' }), line('e', { day: '2026.12.24' }), line('f', { area: '' }), line('g', { id: 'G 1' }), line('h', { name: '줄\n바꿈' }), line('i', { name: '숨은\u200b글자' }), line('j', { address: '서울 광진구 j로 1 [전화번호 삭제]' })),
+      /신규 0 \+ 이미 있음 0 \+ 보류 10/,
+    );
+    await writeFile(at('list.json'), list.replace('기존 카페', '이름이 다름'));
+    await stops(csv(line('a')), /공개 목록과 운영 목록이 1곳 다릅니다.*old-one/, '--new-areas', '건대');
+    await writeFile(at('list.json'), list);
+
+    // 하나는 중복 의심으로 빠진다. 확인하고 다시 실행하면 목록에 겹치지 않게 들어간다.
+    const good = csv(line('a'), line('b', { address: '서울 광진구 b로 1', lat: 37.5400123456, area: '화양' }), line('c', { lat: 37.6, group: '제외 추천' }), line('old-one', { name: '기존 카페', address: current[0].address, area: '구로' }));
+    const allow = ['--new-areas', '건대,화양'];
+    const first = await cli(good, ...allow);
+    assert.equal(first.status, 0, first.text);
+    assert.match(first.text, /신규 1 \+ 이미 있음 1 \+ 보류 1 [\s\S]*조사 제외 1/);
+    await stops(good, /--replace 를 붙여/, '--include', 'b', ...allow);
+    const second = await cli(good, '--include', 'b', '--replace', ...allow);
+    assert.equal(second.status, 0, second.text);
+    const text = await readFile(at('list.json'), 'utf8');
+    assert(text.startsWith(list.slice(0, -5)) && text.endsWith('}\r\n]\r\n'));
+    assert.deepEqual(JSON.parse(text).map((cafe) => cafe.id), ['old-one', 'busan-one', 'a', 'b']);
+    assert.equal(JSON.parse(text)[3].latitude, 37.5400123);
+    const [made] = await readdir(at('out'));
+    assert.equal(made, '새카페-건대-20261224');
+    assert.deepEqual((await readdir(at(`out/${made}`))).sort(), [...BUNDLE_FILES, '안내.md'].sort());
+    for (const name of await readdir(at(`out/${made}`))) assert(!(await readFile(at(`out/${made}/${name}`), 'utf8')).includes('123-4567'), name);
+    assert(!text.includes('123-4567') && !(first.text + second.text).includes('123-4567'));
+
+    // 앞에서 만든 공개 목록을 --current 로 주면 이어서 만든다. 태그가 다른 곳은 수만 알린다.
+    await writeFile(at('after.json'), text.replace('["decaf","espresso_machine"]', '["decaf"]'));
+    const next = await cli(csv(line('n', { app: '여의도', lat: 37.52, area: '화양' })), '--name', '여의도', '--current', at('after.json'));
+    assert.equal(next.status, 0, next.text);
+    assert.match(next.text, /태그나 좌표가 1곳 다릅니다[^\n]*: a\n/);
+    assert.match(await readFile(at('out/새카페-여의도-20261224/2-등록.sql'), 'utf8'), /시작 수가 4 \/ 3 \/ 1 이/);
+
+    // 쓰다가 실패하면 앞의 파일을 그대로 두고, 일부가 바뀌었으면 쓰지 말라고 알린다.
+    const pair = ['x', 'y'].map((name) => ({ file: at(`save/${name}.sql`), text: 'new' }));
+    await saveAll(pair.map((entry) => ({ ...entry, text: 'old' })));
+    const failAt = (number, work) => {
+      let calls = 0;
+      return (...args) => ((calls += 1) === number ? Promise.reject(new Error('막힘')) : work(...args));
+    };
+    const saved = () => Promise.all(pair.map(({ file }) => readFile(file, 'utf8')));
+    await assert.rejects(saveAll(pair, true, { write: failAt(2, writeFile) }), /바뀐 파일은 없습니다/);
+    await assert.rejects(saveAll(pair, true, { move: failAt(1, rename) }), /바뀐 파일은 없습니다/);
+    assert.deepEqual(await saved(), ['old', 'old']);
+    await assert.rejects(saveAll(pair, true, { move: failAt(2, rename) }), /SQL은 쓰지 말고 --replace/);
+    assert.deepEqual((await readdir(at('save'))).sort(), ['x.sql', 'y.sql']);
+    await saveAll(pair, true);
+    assert.deepEqual(await saved(), ['new', 'new']);
+
+    // 2번은 시작 수가 다르거나, 숨긴 카페와 겹치거나, 잘린 입력이면 아무것도 바꾸지 않는다.
+    const sql = await readFile(at(`out/${made}/${BUNDLE_FILES[1]}`), 'utf8');
+    const hidden = { ...current[0], id: 'hidden-a', name: '카페 A', address: '서울특별시 광진구 a로 1 3층', status: 'hidden' };
+    for (const [cafes, input, reason] of [
+      [current.slice(1), sql, /시작 수가 예상과 달라/],
+      [[...current, hidden], sql, /이미 등록된 카페가 있어 중단했습니다: a ↔ hidden-a \(hidden\)/],
+      [current, sql.replace(/\{"id":"a".*\n/, ''), /입력 자료가 잘렸습니다/],
+    ]) {
+      const db = await openTestDb(cafes);
+      const before = await dbCounts(db);
+      await assert.rejects(db.exec(input), reason);
+      await db.exec('rollback');
+      assert.deepEqual(await dbCounts(db), before);
+      await db.close();
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+  console.log('PASS verified CSV makes four SQL files and the public list, and wrong input changes nothing');
 }
