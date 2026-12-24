@@ -241,6 +241,14 @@ for (const cafe of publicCafes) {
   const actual = cafeSearchQuery(cafe);
   if (actual !== expected) errors.push(`${cafe.id}: map search is "${actual}", expected "${expected}".`);
 }
+// 상호 전체가 흔한 낱말일 때만 「카페」를 붙인다.
+for (const [name, term] of [
+  ...['이즈', '블랭크', '모퉁이', '빈방', '셰이커'].map((word) => [word, word + ' 카페']),
+  ['네임이즈마빈 망원한강점', '네임이즈마빈 망원한강점'],
+]) {
+  const actual = cafeSearchQuery({ name, address: '서울 마포구 망원로 24' });
+  if (actual !== '서울 마포구 ' + term) errors.push(`${name}: map search is "${actual}".`);
+}
 for (const id of Object.keys(changedSearches)) {
   if (!publicCafes.some((cafe) => cafe.id === id)) errors.push(`${id}: map search rule has no cafe.`);
 }
