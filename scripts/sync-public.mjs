@@ -15,6 +15,9 @@ const fileCopies = [
   ['android-chrome-192x192.png', 'android-chrome-192x192.png'],
   ['android-chrome-512x512.png', 'android-chrome-512x512.png'],
   ['manifest.webmanifest', 'manifest.webmanifest'],
+  ['assets/share/site-20261224.png', 'share/site-20261224.png'],
+  // 이미 공유된 카드가 쓰는 예전 그림 주소도 계속 열려야 한다.
+  ['assets/share/opengraph-image.png', 'opengraph-image.png'],
   ['data/public-cafes.json', 'data/public-cafes.json'],
   ['data/seed-cafes.csv', 'data/seed-cafes.csv'],
   ['assets/brewmap-brand-icon.svg', 'assets/brewmap-brand-icon.svg'],

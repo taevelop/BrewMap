@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { createRequire } from 'node:module';
+import catalog from '../data/public-cafes.json' with { type: 'json' };
+import { shareCafe, siteDescription, siteTitle } from '../src/share-card.js';
+import { fitName } from '../src/share-image.js';
 import { siteUrl } from '../src/site.js';
 
 const require = createRequire(import.meta.url);
@@ -13,8 +16,8 @@ const server = spawn(
   { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true },
 );
 
-const get = (path, host = 'www.brewmapkr.com') => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port, path, headers: { host }, timeout: 5000 }, (res) => {
+const get = (path, host = 'www.brewmapkr.com', userAgent = 'check-seo') => new Promise((resolve, reject) => {
+  const req = request({ host: '127.0.0.1', port, path, headers: { host, 'user-agent': userAgent }, timeout: 5000 }, (res) => {
     const chunks = [];
     res.on('data', (chunk) => chunks.push(chunk));
     res.on('error', reject);
@@ -80,22 +83,88 @@ try {
   sameUrl(canonical[0], siteUrl);
   sameUrl(meta['og:url'], siteUrl);
   for (const key of ['og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description']) assert(meta[key], key);
+  assert.match(home.text, new RegExp(`<title>${siteTitle.replace('|', '\\|')}</title>`));
+  for (const key of ['og:title', 'twitter:title']) assert.equal(meta[key], siteTitle);
+  for (const key of ['description', 'og:description', 'twitter:description']) assert.equal(meta[key], siteDescription);
   assert.equal(meta['og:type'], 'website');
   assert.equal(meta['og:locale'], 'ko_KR');
   assert.equal(meta['og:site_name'], '브루맵');
   assert.equal(meta['twitter:card'], 'summary_large_image');
   console.log('PASS home metadata');
 
-  for (const key of ['og:image', 'twitter:image']) {
-    const url = new URL(meta[key]);
+  const readImage = async (address) => {
+    const url = new URL(address);
     assert.equal(url.origin, siteUrl);
     const image = await get(url.pathname + url.search);
     assert.equal(image.status, 200);
     assert.equal(image.headers['content-type'], 'image/png');
     assert.deepEqual([image.body.readUInt32BE(16), image.body.readUInt32BE(20)], [1200, 630]);
     assert(image.body.length < 1024 * 1024);
-  }
+    return image;
+  };
+  const siteImage = await readImage(meta['og:image']);
+  assert.equal(meta['twitter:image'], meta['og:image']);
+  await readImage(siteUrl + '/opengraph-image.png'); // 이미 공유된 카드의 그림
   console.log('PASS share image 1200x630');
+
+  // 공유 주소는 그 카페의 카드를 보여 주고 상세로 보낸다.
+  const unescape = (text) => text.replace(/&(amp|lt|gt|quot|#x27);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'" })[name]);
+  const byLength = [...catalog].sort((a, b) => b.name.length - a.name.length);
+  const samples = new Set([
+    catalog.find((c) => c.city === 'busan'),
+    catalog.find((c) => c.city === 'seoul'),
+    byLength[0],
+    byLength.find((c) => /^[\x20-\x7e]+$/.test(c.name)),
+    catalog.find((c) => c.name.includes('&')),
+    catalog.find((c) => /[一-龥]/.test(c.name)),
+  ].filter(Boolean));
+  for (const { id, name, address } of samples) {
+    const path = '/cafe/' + id;
+    const page = await get(path);
+    assert.equal(page.status, 200);
+    const card = readHead(page.text);
+    const { title, description } = shareCafe(id);
+    assert(title.startsWith(name + ' · '));
+    assert(description.includes(address.split(' ')[1]));
+    for (const key of ['og:title', 'twitter:title']) assert.equal(unescape(card.meta[key]), title);
+    for (const key of ['og:description', 'twitter:description']) assert.equal(unescape(card.meta[key]), description);
+    assert.equal(card.meta['og:url'], siteUrl + path);
+    assert.equal(card.meta['og:site_name'], '브루맵');
+    assert.equal(card.meta['twitter:card'], 'summary_large_image');
+    assert.deepEqual([card.meta['og:image:width'], card.meta['og:image:height']], ['1200', '630']);
+    assert.equal(card.canonical.length, 1);
+    sameUrl(card.canonical[0], siteUrl + path);
+    assert.equal(card.meta.robots, 'noindex');
+    assert.match(page.text, /location\.replace\('\/\?cafe='/);
+    assert.doesNotMatch(page.text, /http-equiv="refresh"/i);
+    assert.deepEqual(readHead((await get('/?cafe=' + id)).text).meta, meta);
+    const image = await readImage(card.meta['og:image']);
+    assert.equal(card.meta['twitter:image'], card.meta['og:image']);
+    assert.match(image.headers['cache-control'], /s-maxage/);
+    assert(!image.body.equals(siteImage.body), '카페 그림 대신 공통 그림이 나옴: ' + name);
+    for (const agent of ['facebookexternalhit/1.1; kakaotalk-scrap/1.0; +https://devtalk.kakao.com/t/scrap/33984', 'facebookexternalhit/1.1']) {
+      assert.deepEqual(readHead((await get(path, undefined, agent)).text), card);
+    }
+  }
+  assert(!robots.text.includes('/cafe'));
+  for (const value of ['no-such-cafe', '%3Cscript%3Ealert(1)%3C%2Fscript%3E', '%EC%B9%B4%ED%8E%98', 'a'.repeat(200), '__proto__', 'constructor']) {
+    const page = await get('/cafe/' + value);
+    assert.equal(page.status, 200, value);
+    assert(!page.text.includes('<script>alert(1)'));
+    const card = readHead(page.text);
+    for (const key of ['og:title', 'og:description', 'og:image', 'twitter:title', 'twitter:image']) assert.equal(card.meta[key], meta[key], value + ' ' + key);
+    sameUrl(card.meta['og:url'], siteUrl);
+  }
+  // '/cafe/%'처럼 깨진 인코딩은 Vercel 이 앱에 넘기지 않고 400 으로 답한다.
+  for (const path of ['/cafe/%2e%2e%2fadmin', '/cafe/' + 'a'.repeat(3000), '/cafe', '/cafe/a/b']) {
+    const { status } = await get(path);
+    assert(status < 500, `${status} ${path.slice(0, 40)}`);
+  }
+  assert((await get('/cafe/no-such-cafe/card.png')).body.equals(siteImage.body));
+  assert(catalog.every(({ id }) => /^[\w-]+$/.test(id)), '주소에 그대로 쓸 수 없는 id');
+  assert.deepEqual(catalog.filter(({ name }) => fitName(name).lines.join('').replace(/\s/g, '') !== name.replace(/\s/g, '')).map((c) => c.name), []);
+  assert.deepEqual(fitName('가'.repeat(80)).lines.length, 3);
+  console.log('PASS cafe share cards', samples.size);
 
   const retro = readHead((await get('/retro')).text);
   assert.equal(retro.meta.robots, 'noindex');

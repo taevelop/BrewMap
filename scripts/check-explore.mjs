@@ -670,6 +670,22 @@ try {
           await tab.goBack();
           assert.equal(tab.url(), 'about:blank');
         }
+        // 공유 주소는 상세로 바로 넘어가고 방문 기록에 남지 않는다.
+        for (const [id, name] of [[cafe.id, cafe.name], ['no-such-cafe', null]]) {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/cafe/' + id);
+          await tab.waitForURL((url) => url.pathname === '/');
+          await tab.waitForSelector('#shell:not([inert])');
+          assert.equal(tab.url(), base + (name ? '/?cafe=' + id : '/'));
+          if (name) {
+            assert.equal(await heading(), name);
+            await tab.goBack();
+            await tab.waitForSelector('#detail', { state: 'hidden' });
+            await settle(tab);
+          } else assert.match(await tab.locator('#loc-note').innerText(), /지금 목록에 없어요/);
+          await tab.goBack();
+          assert.equal(tab.url(), 'about:blank');
+        }
         await open({ cafe: cafe.id, city: '부산' });
         assert.deepEqual([await heading(), param(tab, 'city')], [cafe.name, '부산']);
         // 합쳐진 중복 카페의 예전 주소는 남긴 카페를 연다.
@@ -1161,7 +1177,7 @@ try {
         await rows(tab).first().click();
         const id = await rows(tab).first().getAttribute('data-id');
         const cafe = actual.find((c) => c.id === id);
-        const url = base + '/?cafe=' + id;
+        const url = base + '/cafe/' + id;
         const button = tab.getByRole('button', { name: '공유', exact: true });
         const press = async (share, copy) => {
           await tab.evaluate(([share, copy]) => (setShare(share), setCopy(copy), (shared.length = copied.length = 0)), [share, copy]);
@@ -1174,7 +1190,7 @@ try {
             shown: document.querySelector('#share-url').hidden ? '' : document.querySelector('#share-url').value,
           }));
         };
-        const data = { title: cafe.name, text: cafe.name + ' · 서울 ' + cafe.area, url };
+        const data = { title: cafe.name + ' · 서울 ' + cafe.area, url };
         const quiet = { shared: [data], copied: [], status: '', shown: '' };
         assert.deepEqual(await press('', true), quiet);
         assert.deepEqual(await press('AbortError', true), quiet, 'closing the share sheet is not an error');
