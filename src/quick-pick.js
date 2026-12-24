@@ -1,5 +1,5 @@
-// 「질문 3개로 찾기」에서 보여 줄 카페를 정한다. 화면을 다루지 않아 답 조합을 모두 검사할 수 있다.
-export const COFFEES = ['filter_coffee', 'cold_brew', 'decaf', 'flat_white'];
+// 「3문항 빠른 추천」에서 보여 줄 카페를 정한다. 화면을 다루지 않아 답 조합을 모두 검사할 수 있다.
+export const COFFEES = ['filter_coffee', 'decaf', 'cold_brew'];
 export const EXTRAS = ['single_origin', 'specialty_coffee', 'roastery', 'bean_sales'];
 const SIZE = 5;
 
@@ -45,7 +45,7 @@ export function pickCafes(cafes, { city, area, tags }, far = null) {
 
   // 마시려는 커피가 있는 곳을 먼저 두고, 모자라면 가까운 다른 동네에서 채운다.
   const close = wanted.length > 1 ? shuffled(inArea, seed).filter((c) => missing(c).length === 1) : [];
-  const lacksCoffee = (c) => Number(COFFEES.includes(missing(c)[0]));
+  const lacksCoffee = (c) => Number(!EXTRAS.includes(missing(c)[0]));
   close.sort((a, b) => lacksCoffee(a) - lacksCoffee(b));
   const elsewhere = inArea.length
     ? nearestTo(inCity.filter((c) => !inArea.includes(c) && !missing(c).length), inArea)

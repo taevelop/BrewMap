@@ -22,7 +22,7 @@ const firstRows = sortCafes(catalog)
 const earlyCafes = `<script>window.earlyCafes = fetch('/api/cafes', { cache: 'no-cache' }).then(async (r) => new Response(await r.blob(), r))
 window.earlyCafes.catch(() => {})</script>`;
 
-const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-share" viewBox="0 0 24 24" fill="none"><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='m8.6 13.5 6.8 4'/><path d='m15.4 6.5-6.8 4'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
+const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-left" viewBox="0 0 24 24" fill="none"><path d='m15 18-6-6 6-6'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-share" viewBox="0 0 24 24" fill="none"><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='m8.6 13.5 6.8 4'/><path d='m15.4 6.5-6.8 4'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
 <div class="shell" id="shell" inert>
 <script>if (/[?&]cafe=[^&]/.test(location.search)) document.getElementById('shell').classList.add('has-detail')</script>
 <div class="main-col">
@@ -53,9 +53,9 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <button id="near-btn" class="near-btn" type="button" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#glyph-target"></use></svg><span>가까운 순</span></button>
 </div>
 <div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
-<button class="chip quick-open" id="quick-open" type="button" aria-haspopup="dialog">질문 3개로 찾기</button>
 <span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
 </div>
+<button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">3문항 빠른 추천 <span aria-hidden="true">→</span></button>
 <div class="loc-line">
 <p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
 <button class="chip" id="loc-area" type="button" aria-haspopup="dialog" hidden>지역 고르기</button>
@@ -167,7 +167,6 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <div class="pick-actions">
 <button class="chip" id="pick-all" type="button"></button>
 <button class="chip" id="pick-again" type="button" aria-haspopup="dialog">다시 고르기</button>
-<button class="chip" id="pick-map" type="button">지도에서 보기</button>
 </div>
 </section>
 <section class="card list-card" id="cafes" aria-label="카페 목록">
@@ -283,15 +282,17 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <dialog class="quick" id="quick" aria-labelledby="quick-title">
 <div class="quick-body">
 <div class="quick-head">
-<div>
+<button class="icon-btn" id="quick-prev" type="button" aria-label="이전 질문"><svg class="glyph" aria-hidden="true"><use href="#glyph-left"></use></svg></button>
 <p class="quick-step" id="quick-step"></p>
-<h2 class="quick-title" id="quick-title" tabindex="-1"></h2>
-</div>
 <button class="icon-btn" id="quick-close" type="button" aria-label="닫기"><svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg></button>
 </div>
-<div id="quick-options"></div>
+<h2 class="quick-title" id="quick-title" tabindex="-1" aria-describedby="quick-step quick-hint"></h2>
 <p class="quick-hint" id="quick-hint"></p>
-<button class="chip" id="quick-prev" type="button">이전 질문</button>
+<div id="quick-options"></div>
+<div class="quick-actions" id="quick-actions">
+<button class="btn-soft" id="quick-again" type="button">다시 고르기</button>
+<button class="btn-soft quick-map" id="quick-map" type="button">지도에서 보기</button>
+</div>
 </div>
 </dialog>`;
 
