@@ -1,4 +1,5 @@
 import { accountsEnabled } from './features.js';
+import { sortCafes } from './cafe-order.js';
 import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
 import { restoreSaved } from './records.js';
@@ -2626,7 +2627,7 @@ async function loadCafes() {
       await assertExpectedResponse(response, 'Catalog snapshot', ['application/json']);
       const rows = await response.json();
       if (!Array.isArray(rows) || !rows.length) throw new Error('Empty catalog snapshot');
-      cafes = rows.map(normalizeCafePayload);
+      cafes = sortCafes(rows).map(normalizeCafePayload);
       cafeLoadState = 'success';
       cafeLoadErrorMessage = 'Using the last public catalog snapshot.';
     } catch {

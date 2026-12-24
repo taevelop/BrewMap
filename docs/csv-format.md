@@ -5,7 +5,7 @@ BrewMap 카페 입력 CSV는 Excel에서 바로 열 수 있도록 **UTF-8 with B
 ## 파일
 
 - 기본 입력 파일: `data/seed-cafes.csv`
-- 공개 화면은 `/api/cafes`(Supabase), `data/public-cafes.json`, 이 파일 순서로 읽습니다. 앞의 목록을 읽지 못했을 때만 다음 목록을 사용하며, 모두 실패하면 오류를 표시합니다. 다만 `data/public-cafes.json`의 앞 20곳은 배포할 때 첫 화면에 항상 미리 넣고, 목록을 읽으면 그 목록으로 바꿉니다.
+- 공개 화면은 `/api/cafes`(Supabase), `data/public-cafes.json`, 이 파일 순서로 읽습니다. 앞의 목록을 읽지 못했을 때만 다음 목록을 사용하며, 모두 실패하면 오류를 표시합니다. 다만 `data/public-cafes.json`의 앞 20곳은 배포할 때 첫 화면에 항상 미리 넣고, 목록을 읽으면 그 목록으로 바꿉니다. 첫 화면, `/api/cafes`, 예비 목록은 모두 `src/cafe-order.js`로 정렬하므로 `data/public-cafes.json` 안의 순서는 맞추지 않아도 됩니다.
 - 이 파일은 2026년 7월까지 모은 부산 초기 입력 자료 중 현재 공개 목록에 있는 128곳입니다. 공개 목록에서 뺀 카페는 이 파일에서도 빼고 `npm run supabase:seed:sql`로 `supabase/seed.sql`을 다시 만듭니다. 운영 목록 전체와는 다르며, 여기를 고쳐도 운영 DB는 바뀌지 않습니다. 관리자 화면의 CSV 가져오기도 열려 있는 화면에만 반영되고 운영 DB에는 저장되지 않습니다.
 - 구분자: comma(`,`)
 - 인코딩: UTF-8 with BOM

@@ -13,6 +13,38 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
+// DB 가 준 행을 실제 /api/cafes 코드로 바꾼 목록. 자료 파일의 순서를 그대로 쓰면 첫 화면과 순서가 달라도 알 수 없다.
+async function apiCafes(cafes) {
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://supabase.test';
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||= 'test';
+  const { GET } = await import('../app/api/cafes/route.js');
+  const rows = cafes
+    .map(({ links, capabilities, confidence, verifiedAt, source, ...cafe }) => ({
+      ...cafe,
+      naver_map_url: links.naver,
+      kakao_map_url: links.kakao,
+      google_map_url: links.google,
+      cafe_capabilities: capabilities.map((id) => ({
+        capability_id: id,
+        confidence,
+        verified_at: verifiedAt,
+        verification_source: source,
+      })),
+    }))
+    .reverse();
+  const { fetch } = globalThis;
+  globalThis.fetch = async (url) => {
+    const { searchParams } = new URL(url);
+    const offset = Number(searchParams.get('offset'));
+    return Response.json(rows.slice(offset, offset + Number(searchParams.get('limit'))));
+  };
+  try {
+    return (await (await GET(new Request('https://brewmap.test/api/cafes'))).json()).cafes;
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}
+
 // 역만 들어 있는 벡터 타일. 실제 타일처럼 가장자리 바깥의 역도 담는다.
 function stationTile(places, z, x, y) {
   const words = ['railway'];
@@ -856,13 +888,15 @@ try {
         const html = () => tab.locator('#list .row').evaluateAll((all) => all.map((e) => e.outerHTML));
         const errors = [];
         tab.on('pageerror', (e) => errors.push(e.message));
-        let cafes = actual;
+        const latest = await apiCafes(actual);
+        assert.equal(latest.length, actual.length);
+        let cafes = latest;
         let asked = 0;
         let release;
         await tab.route('**/api/cafes', async (r) => {
           asked++;
           await new Promise((done) => (release = done));
-          return r.fulfill({ json: { cafes } });
+          return cafes ? r.fulfill({ json: { cafes } }) : r.fulfill({ status: 503, json: {} });
         });
         // 프로그램을 받지 못한 동안에도 첫 목록이 보이고 최신 목록은 이미 요청했다.
         let scripts;
@@ -886,23 +920,30 @@ try {
             assert.equal(asked, 1, query);
           };
         };
-        let finish = await open();
-        assert.equal(await early.count(), 20);
-        assert(await early.first().isVisible());
-        const first = await html();
-        await finish();
-        if (actual === catalog) assert.deepEqual((await html()).slice(0, 20), first);
+        let finish;
+        // 최신 목록이나 예비 목록으로 바뀌어도 첫 20곳은 자리와 내용이 그대로다.
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          for (cafes of [latest, null]) {
+            finish = await open();
+            assert.equal(await early.count(), 20);
+            assert(await early.first().isVisible());
+            const first = await html();
+            await finish();
+            if (actual === catalog) assert.deepEqual((await html()).slice(0, 20), first, width + (cafes ? ' latest' : ' fallback'));
+          }
+        }
 
         // 그 사이 폐업한 카페는 최신 목록이 오면 사라진다.
-        cafes = actual.slice(1);
+        cafes = latest.slice(1);
         finish = await open();
-        assert.equal(await early.first().getAttribute('data-id'), catalog[0].id);
+        if (actual === catalog) assert.equal(await early.first().getAttribute('data-id'), latest[0].id);
         await finish();
-        assert.equal(await tab.locator('#list [data-id="' + actual[0].id + '"]').count(), 0);
-        assert.equal(await rows(tab).first().getAttribute('data-id'), actual[1].id);
+        assert.equal(await tab.locator('#list [data-id="' + latest[0].id + '"]').count(), 0);
+        assert.equal(await rows(tab).first().getAttribute('data-id'), latest[1].id);
 
         // 조건이 있는 주소에서는 조건에 맞지 않는 카페를 먼저 보여 주지 않는다.
-        cafes = actual;
+        cafes = latest;
         for (const query of ['?q=서촌', '?city=서울', '?coffee=decaf', '?tab=saved', '#saved']) {
           finish = await open(query);
           assert.equal(await early.count(), 0, query);
@@ -912,7 +953,7 @@ try {
         // 목록을 내려 보는 동안 앞 카페에 메모가 붙어도 보던 카페가 밀리지 않는다.
         await tab.evaluate(
           (ids) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(ids.map((id) => [id, { memo: '메모' }]))),
-          actual.slice(0, 4).map((c) => c.id),
+          latest.slice(0, 4).map((c) => c.id),
         );
         const top = (id) => tab.locator('#list [data-id="' + id + '"]').evaluate((e) => e.getBoundingClientRect().top);
         for (const width of [390, 1440]) {
@@ -931,10 +972,10 @@ try {
 
         // 이름과 메모에 든 기호는 글자로만 보인다.
         const odd = '<img src=x onerror=alert(1)> & "커피" \'집\'';
-        cafes = [{ ...actual[0], name: odd, address: odd }, ...actual.slice(1)];
+        cafes = [{ ...latest[0], name: odd, address: odd }, ...latest.slice(1)];
         await tab.evaluate(
           ([id, memo]) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { saved: true, visit: '2026-12-01', memo }]])),
-          [actual[0].id, odd],
+          [latest[0].id, odd],
         );
         await (await open())();
         const row = rows(tab).first();
