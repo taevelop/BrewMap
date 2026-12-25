@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="48" viewBox="259 236 417 556">
+<title>카페 위치 핀</title>
+<!-- 아래 가운데의 뾰족한 끝이 카페 자리다. 핀과 점의 모양은 brewmap-brand-icon.svg, favicon.svg 와 같게 유지한다. -->
+<path fill="#D96B2B" stroke="#2D1B12" stroke-width="50" stroke-linejoin="round" paint-order="stroke" d="M467.5 263C366 263 284 343 284 441C284 520 332 573 375 630C410 676 440 716 462.5 763Q467.5 771 472.5 763C495 716 525 676 560 630C603 573 651 520 651 441C651 343 569 263 467.5 263Z"/>
+<circle cx="467.5" cy="426" r="71" fill="#2D1B12"/>
+</svg>

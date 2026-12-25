@@ -218,7 +218,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </details>
 <div class="map-frame" id="d-map">
 <div class="detail-tiles" aria-hidden="true"></div>
-<img class="detail-marker" src="/assets/brewmap-cafe-marker-selected.svg" width="64" height="50" alt="카페 위치" />
+<img class="detail-marker" src="/assets/brewmap-detail-pin.svg" width="36" height="48" alt="카페 위치" />
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
 <span role="status" hidden>위치 미리보기를 불러오지 못했습니다. 아래 외부 지도에서 확인하세요.</span>
 </div>

@@ -12,6 +12,7 @@ const APP_SHELL = [
   '/android-chrome-192x192.png',
   '/android-chrome-512x512.png',
   '/assets/brewmap-brand-icon.svg',
+  '/assets/brewmap-detail-pin.svg',
   '/assets/brewmap-cafe-marker.svg',
   '/assets/brewmap-cafe-marker-selected.svg',
   '/manifest.webmanifest',

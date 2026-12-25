@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { createRequire } from 'node:module';
+import sharp from 'sharp';
 import catalog from '../data/public-cafes.json' with { type: 'json' };
 import { shareCafe, siteCardDescription, siteDescription, siteTitle } from '../src/share-card.js';
 import { fitName } from '../src/share-image.js';
@@ -106,8 +107,32 @@ try {
   };
   const siteImage = await readImage(meta['og:image']);
   assert.equal(meta['twitter:image'], meta['og:image']);
-  await readImage(siteUrl + '/opengraph-image.png'); // 이미 공유된 카드의 그림
+  for (const old of ['/opengraph-image.png', '/share/site-20261224.png']) await readImage(siteUrl + old); // 이미 공유된 카드의 그림
   console.log('PASS share image 1200x630');
+
+  // 홈 화면 이름, 아이콘 주소와 크기, 핀 속 점의 색.
+  const manifest = JSON.parse((await get('/manifest.webmanifest')).text.replace(/^\uFEFF/, ''));
+  assert.equal(manifest.short_name, '브루맵');
+  assert.equal(meta['apple-mobile-web-app-title'], '브루맵');
+  assert(manifest.icons.some((icon) => icon.purpose === 'maskable'));
+  const icons = new Map(manifest.icons.map(({ src, sizes, purpose }) => [src, { size: Number(sizes.split('x')[0]), purpose }]));
+  for (const size of [16, 32]) icons.set(`/favicon-${size}x${size}.png`, { size, purpose: 'tab' });
+  const dots = { any: [467.5, 426], maskable: [452.9, 430.3], tab: [512, 384] };
+  for (const [path, { size, purpose }] of icons) {
+    const icon = await get(path);
+    assert.equal(icon.status, 200, path);
+    const { data, info } = await sharp(icon.body).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height], [size, size], path);
+    const [x, y] = dots[purpose].map((v) => Math.floor((v / 1024) * size));
+    const at = (y * size + x) * 4;
+    assert.deepEqual([...data.subarray(at, at + 4)], [0x2d, 0x1b, 0x12, 255], path);
+  }
+  for (const [path, type] of [['/favicon.ico', /icon/], ['/favicon.svg', /svg/], ['/assets/brewmap-brand-icon.svg', /svg/], ['/assets/brewmap-detail-pin.svg', /svg/]]) {
+    const icon = await get(path);
+    assert.equal(icon.status, 200, path);
+    assert.match(icon.headers['content-type'], type, path);
+  }
+  console.log('PASS icons', icons.size + 4);
 
   // 공유 주소는 그 카페의 카드를 보여 주고 상세로 보낸다.
   const unescape = (text) => text.replace(/&(amp|lt|gt|quot|#x27);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'" })[name]);

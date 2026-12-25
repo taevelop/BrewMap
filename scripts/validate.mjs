@@ -25,7 +25,10 @@ const requiredFiles = [
   'apple-touch-icon.png',
   'android-chrome-192x192.png',
   'android-chrome-512x512.png',
+  'android-chrome-maskable-512x512.png',
   'assets/brewmap-brand-icon.svg',
+  'assets/brewmap-detail-pin.svg',
+  'assets/share/logo.png',
   'assets/brewmap-cafe-marker.svg',
   'assets/brewmap-cafe-marker-selected.svg',
   'manifest.webmanifest',
@@ -76,6 +79,7 @@ const retroDesktopCss = await readFile('src/retro-desktop.css', 'utf8');
 const retroDesktopJs = await readFile('src/retro-desktop.js', 'utf8');
 const css = await readFile('src/styles.css', 'utf8');
 const manifest = await readFile('manifest.webmanifest', 'utf8');
+const brandPins = await Promise.all(['assets/brewmap-brand-icon.svg', 'assets/brewmap-detail-pin.svg', 'favicon.svg'].map((file) => readFile(file, 'utf8')));
 const serviceWorker = await readFile('service-worker.js', 'utf8');
 const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const scope = await readFile('docs/scope.md', 'utf8');
@@ -113,7 +117,7 @@ const checks = [
   ['Cafe API route reads Supabase public tables', cafeApiRoute.includes('NEXT_PUBLIC_SUPABASE_URL') && cafeApiRoute.includes('/rest/v1/') && cafeApiRoute.includes('cafe_capabilities') && cafeApiRoute.includes('cache-control')],
   ['Admin reports API rechecks Basic Auth and keeps service key server-side', adminReportsRoute.includes('isAdminRequestAuthorized') && adminRequest.includes('SUPABASE_SERVICE_ROLE_KEY') && !adminPage.includes('SUPABASE_SERVICE_ROLE_KEY')],
   ['Next config keeps old HTML URLs redirected', nextConfig.includes('/index.html') && nextConfig.includes('/admin.html') && nextConfig.includes('/retro.html')],
-  ['Public sync copies Vercel-served static assets', ['manifest.webmanifest', 'service-worker.js', 'data/seed-cafes.csv', 'assets/brewmap-brand-icon.svg', 'assets/brewmap-cafe-marker.svg', 'assets/brewmap-cafe-marker-selected.svg'].every((file) => syncPublic.includes(file))],
+  ['Public sync copies Vercel-served static assets', ['manifest.webmanifest', 'service-worker.js', 'data/seed-cafes.csv', 'assets/brewmap-brand-icon.svg', 'assets/brewmap-detail-pin.svg', 'assets/brewmap-cafe-marker.svg', 'assets/brewmap-cafe-marker-selected.svg'].every((file) => syncPublic.includes(file))],
   ['Build and serve wrappers invoke Next.js after public sync', buildScript.includes("import('./sync-public.mjs')") && buildScript.includes("['build']") && serveScript.includes("import('./sync-public.mjs')") && serveScript.includes("'dev'")],
   ['Clean script removes only generated Next outputs', ['.next', 'out', 'dist', 'public'].every((directory) => cleanScript.includes(`'${directory}'`)) && cleanScript.includes('assertGeneratedPath')],
   ['Main runtime fetches Supabase cafe API with CSV fallback', js.includes("fetch('/api/cafes'") && js.includes("fetch('/data/seed-cafes.csv'") && js.includes('async function loadCafes()') && js.includes("register('/service-worker.js'")],
@@ -133,6 +137,7 @@ const checks = [
   ['JavaScript renders map through provider adapter', js.includes('getMapProvider') && js.includes('activeMapProvider') && js.includes('renderMapBaseLayer')],
   ['Map services define provider registry and OSM adapter', mapServices.includes('mapProviders') && mapServices.includes('openStreetMap') && mapServices.includes('renderBaseLayer') && mapServices.includes('tile.openstreetmap.org')],
   ['Manifest uses root-relative Vercel/PWA paths', manifest.includes('"start_url": "/"') && manifest.includes('"scope": "/"') && manifest.includes('"src": "/apple-touch-icon.png"') && manifest.includes('"src": "/android-chrome-512x512.png"')],
+  ['Brand icon, detail pin and favicon share one pin shape and dot', brandPins.every((svg) => svg.includes('d="M467.5 263C366 263 284 343 284 441') && svg.includes('<circle cx="467.5" cy="426" r="71" fill="#2D1B12"/>'))],
   ['Service worker cache name follows the deployed commit', serviceWorker.includes("'brewmap-pwa-__BUILD_ID__'") && syncPublic.includes('VERCEL_GIT_COMMIT_SHA') && syncPublic.includes('__BUILD_ID__')],
   ['Service worker caches public app shell only', serviceWorker.includes("'/'") && serviceWorker.includes("'/retro'") && serviceWorker.includes("'/manifest.webmanifest'") && serviceWorker.includes("'/data/seed-cafes.csv'") && !serviceWorker.includes("'./index.html'") && !serviceWorker.includes("'./admin.html'")],
   ['Service worker skips Vercel login HTML when caching runtime assets', serviceWorker.includes('isVercelLoginResponse') && serviceWorker.includes('Login [–-] Vercel') && serviceWorker.includes('precacheAppShell') && serviceWorker.includes('shouldCacheResponse')],

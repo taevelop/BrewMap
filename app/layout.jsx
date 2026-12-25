@@ -22,6 +22,8 @@ export const metadata = {
     ],
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
+  // iPhone 홈 화면에 추가할 때 나오는 이름.
+  other: { 'apple-mobile-web-app-title': '브루맵' },
 };
 
 export const viewport = {

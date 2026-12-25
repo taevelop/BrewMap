@@ -114,7 +114,23 @@ data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기
 - 카페 상세의 「공유」는 `/cafe/카페ID` 주소를 보낸다. 메신저는 이 화면에서 카페 이름, 지역, 주소를 읽고, 사람은 바로 `/?cafe=카페ID`로 넘어가 상세를 본다. 예전에 공유한 `/?cafe=카페ID`도 그대로 열리며 카드는 첫 화면 카드다.
 - 첫 화면은 계속 미리 만든 파일이다. `/cafe/카페ID`는 처음 요청받을 때 만들어 다음 배포까지 보관하고, 그림(`/cafe/카페ID/card.png`)은 CDN이 보관한다. 둘 다 DB를 읽지 않고 data/public-cafes.json을 쓴다. 이 목록에 없는 카페(숨김, 없는 ID)는 첫 화면 카드가 나온다.
 - 공유할 때 글(text)은 넣지 않는다. iPhone 카카오톡이 글과 주소를 따로 보내 카드와 같은 말이 되풀이된다.
+- 카드의 로고는 assets/share/logo.png다. 만드는 방법은 [브랜드 그림](#브랜드-그림)에 있다.
 - 첫 화면 그림은 node scripts/generate-og-image.mjs로 만든다. 메신저가 그림을 주소별로 보관하므로 그림을 바꾸면 파일 이름도 바꾸고 예전 그림은 남긴다. 그림의 지도는 직접 그린 도형이라 지도 출처를 적지 않는다. 글꼴은 [assets/fonts](../assets/fonts/README.md)에 있다.
+
+## 브랜드 그림
+
+홈 화면 아이콘, 파비콘, 상세 지도 핀, 공유 카드는 같은 핀을 쓴다. 핀 속의 점은 모두 #2D1B12다.
+
+| 원본 | 쓰는 곳 |
+| --- | --- |
+| assets/brewmap-brand-icon.svg | /admin·/login·/retro의 로고. 홈 화면 아이콘과 assets/share/logo.png를 이 파일로 만든다 |
+| favicon.svg | 브라우저 탭. favicon.ico와 16·32px PNG를 이 파일로 만든다. 16px에서도 보이도록 핀을 키우고 컵을 뺐다 |
+| assets/brewmap-detail-pin.svg | 상세 지도. 아래 가운데의 뾰족한 끝이 카페 자리다 |
+
+- 원본을 고치면 `node scripts/generate-icons.mjs`를 실행한다. 로고를 고쳤으면 첫 화면 카드도 새 이름으로 다시 만든다.
+- iPhone용(apple-touch-icon.png)은 모서리까지 칠하고, Android용(android-chrome-maskable-512x512.png)은 둥글게 잘려도 손잡이가 남도록 95%로 줄인다.
+- /retro와 예전 화면의 지도 핀(brewmap-cafe-marker*.svg)은 그림의 가운데를 기준으로 놓으므로 상세 지도 핀으로 바꾸지 않는다.
+- 이미 홈 화면에 추가한 iPhone에는 예전 아이콘과 이름이 남는다. 지우고 다시 추가해야 바뀐다.
 
 ## 지역 추가
 

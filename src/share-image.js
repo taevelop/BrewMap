@@ -38,7 +38,7 @@ export function fitName(name, width = 610) {
 }
 
 // 지도는 직접 그린 도형이다. 실제 경계나 외부 지도 자료를 쓰지 않는다.
-const map = (logo) => `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="630" viewBox="0 0 500 630">
+const map = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="630" viewBox="0 0 500 630">
 <g stroke="${cream}" stroke-width="9" stroke-linejoin="round">
 <path fill="#ead9b8" d="M70-20 190-20 214 92 120 160 18 118Z"/>
 <path fill="#e1cba3" d="M190-20 372-20 356 104 214 92Z"/>
@@ -52,15 +52,18 @@ const map = (logo) => `<svg xmlns="http://www.w3.org/2000/svg" width="500" heigh
 <path fill="#ead9b8" d="M62 520 150 470 210 560 196 650 96 650Z"/>
 <path fill="#e1cba3" d="M210 560 296 520 390 548 410 650 196 650Z"/>
 <path fill="#ead9b8" d="M390 548 520 520 520 650 410 650Z"/></g>
-<g fill="#6b4429" stroke="#fff8ea" stroke-width="6"><circle cx="112" cy="68" r="27"/><circle cx="286" cy="50" r="36"/><circle cx="446" cy="76" r="23"/><circle cx="50" cy="226" r="23"/><circle cx="463" cy="268" r="28"/><circle cx="60" cy="432" r="32"/><circle cx="446" cy="462" r="36"/><circle cx="256" cy="530" r="27"/><circle cx="128" cy="574" r="20"/><circle cx="386" cy="592" r="20"/></g>
-<g transform="translate(106 165) scale(${300 / 1024})">${logo}</g></svg>`;
+<g fill="#6b4429" stroke="#fff8ea" stroke-width="6"><circle cx="112" cy="68" r="27"/><circle cx="286" cy="50" r="36"/><circle cx="446" cy="76" r="23"/><circle cx="50" cy="226" r="23"/><circle cx="463" cy="268" r="28"/><circle cx="60" cy="432" r="32"/><circle cx="446" cy="462" r="36"/><circle cx="256" cy="530" r="27"/><circle cx="128" cy="574" r="20"/><circle cx="386" cy="592" r="20"/></g></svg>`;
 
-function card(icon, text) {
-  const logo = icon.replace(/^[^]*?<svg[^>]*>|<\/svg>\s*$/g, '');
-  const art = 'data:image/svg+xml;base64,' + Buffer.from(map(logo)).toString('base64');
+const img = (type, data, style) => {
+  const src = `data:image/${type};base64,` + Buffer.from(data).toString('base64');
+  return { type: 'img', key: null, props: { src, width: style.width, height: style.height, style } };
+};
+
+function card(logo, text) {
   return el('div', { display: 'flex', width: 1200, height: 630, background: cream, color: ink, fontFamily: 'Noto Sans KR' }, [
     el('div', { display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 700, height: 630, paddingLeft: 72 }, text),
-    { type: 'img', key: null, props: { src: art, width: 500, height: 630 } },
+    img('svg+xml', map, { width: 500, height: 630 }),
+    img('png', logo, { position: 'absolute', left: 806, top: 165, width: 300, height: 300 }),
   ]);
 }
 
@@ -81,11 +84,12 @@ function cafeText({ name, place }) {
 // cafe 가 없으면 첫 화면 그림을 그린다.
 export async function drawCard(ImageResponse, cafe) {
   if (cafe && !drawable.test(cafe.name + cafe.place)) throw new Error('글꼴에 없는 글자: ' + cafe.name);
-  const [icon, font] = await Promise.all([
-    readFile(join(process.cwd(), 'assets/brewmap-brand-icon.svg'), 'utf8'),
+  const [logo, font] = await Promise.all([
+    // 로고의 흐림 효과를 요청마다 그리지 않도록 미리 그린 그림을 쓴다. scripts/generate-icons.mjs 가 만든다.
+    readFile(join(process.cwd(), 'assets/share/logo.png')),
     readFile(join(process.cwd(), 'assets/fonts/NotoSansKR-Bold-subset.otf')),
   ]);
-  const response = new ImageResponse(card(icon, cafe ? cafeText(cafe) : siteText()), {
+  const response = new ImageResponse(card(logo, cafe ? cafeText(cafe) : siteText()), {
     width: 1200,
     height: 630,
     fonts: [{ name: 'Noto Sans KR', data: font, weight: 700, style: 'normal' }],

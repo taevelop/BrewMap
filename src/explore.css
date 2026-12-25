@@ -1848,7 +1848,8 @@ body:has(.is-expanded) {
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -86%);
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 1px 2px #0006);
 }
 #d-map .credit {
   position: absolute;

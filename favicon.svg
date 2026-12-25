@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>BrewMap responsive micro icon</title>
-  <rect width="512" height="512" rx="112" fill="#2D1B12"/>
-  <path d="M358 181 C424 170 449 208 445 255 C441 314 405 342 354 328"
-        fill="none" stroke="#F8EBD2" stroke-width="36" stroke-linecap="round"/>
-  <path d="M90 140 Q90 114 116 114 H345 Q371 114 371 140 V276 C371 355 312 398 231 398 C150 398 90 355 90 276 Z" fill="#F8EBD2"/>
-  <path d="M231 178 C190 178 161 207 161 246 C161 297 231 360 231 360 C231 360 301 297 301 246 C301 207 272 178 231 178 Z" fill="#D96B2B"/>
-  <circle cx="231" cy="243" r="22" fill="#2D1B12"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1024 1024">
+<title>브루맵</title>
+<!-- 점의 가운데를 y=384 에 두면 16px 에서 점이 픽셀 네 칸을 꽉 채운다. -->
+<circle cx="512" cy="512" r="512" fill="#2D1B12"/>
+<circle cx="512" cy="512" r="430" fill="#D96B2B"/>
+<g transform="translate(512 384) scale(1.4) translate(-467.5 -426)">
+<path fill="#F8EBD2" d="M467.5 263C366 263 284 343 284 441C284 520 332 573 375 630C410 676 440 716 462.5 763Q467.5 771 472.5 763C495 716 525 676 560 630C603 573 651 520 651 441C651 343 569 263 467.5 263Z"/>
+<circle cx="467.5" cy="426" r="71" fill="#2D1B12"/>
+</g>
 </svg>

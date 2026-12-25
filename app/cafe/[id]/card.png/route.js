@@ -18,6 +18,6 @@ export async function GET(request, { params }) {
       console.error('카페 카드 그림을 만들지 못했습니다.', error);
     }
   }
-  const common = await readFile(join(process.cwd(), 'assets/share/site-20261224.png'));
+  const common = await readFile(join(process.cwd(), 'assets/share/site-20261225.png'));
   return png(common, cafe ? 'no-store' : cached);
 }
