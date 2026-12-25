@@ -28,6 +28,12 @@ const app = spawn(
 let browser;
 
 const opened = (page, timeout = 8000) => page.waitForSelector('#shell:not([inert]) #list .row', { timeout });
+// 「더 보기」를 끝까지 눌러 목록에 나온 카페를 센다.
+const listed = (page) =>
+  page.evaluate(() => {
+    while (!document.querySelector('#more').hidden) document.querySelector('#more').click();
+    return document.querySelectorAll('#list .row').length;
+  });
 const note = (page) => page.locator('#load-state');
 const mark = (page) => page.evaluate(() => document.documentElement.dataset.build || '1');
 
@@ -155,7 +161,7 @@ const checks = {
     await page.goto(base);
     await opened(page);
     assert.match(await note(page).innerText(), /인터넷이 끊겼어요/);
-    assert.match(await page.locator('#more').innerText(), new RegExp(' / ' + catalog.length + '$'));
+    assert.equal(await listed(page), catalog.length);
     // 공유 주소로 열어도 상세가 나오고 기록이 그대로다.
     await page.goto(base + '/cafe/' + cafe.id);
     await opened(page);
@@ -407,7 +413,7 @@ const checks = {
     await page.waitForFunction(() => document.querySelector('#shell').inert);
     await opened(page);
     assert.equal(await page.locator(`#list [data-id="${closed.id}"]`).count(), 0);
-    assert.match(await page.locator('#more').innerText(), new RegExp(' / ' + withoutClosed.length + '$'));
+    assert.equal(await listed(page), withoutClosed.length);
     await note(page).waitFor({ state: 'hidden' });
     await context.close();
   },

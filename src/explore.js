@@ -285,7 +285,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     return out;
   }
   var shellEl = document.getElementById('shell');
-  var countLine = document.getElementById('count-line');
   var searchInput = document.getElementById('search');
   var searchClear = document.getElementById('search-clear');
   var nearBtn = document.getElementById('near-btn');
@@ -295,8 +294,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var tagRow = document.getElementById('tag-row');
   var resetBtn = document.getElementById('reset-btn');
   var distSvg = document.getElementById('dist-svg');
-  var distLead = document.getElementById('dist-lead');
-  var distMatch = document.getElementById('dist-match');
   var resultCount = document.getElementById('result-count');
   var listCard = document.getElementById('cafes');
   var listEl = document.getElementById('list');
@@ -329,10 +326,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     b.dataset.key = key;
     b.setAttribute('aria-pressed', 'false');
     b.appendChild(el('span', 'chip-label', label));
-    var cnt = el('span', 'chip-count', '');
-    b.appendChild(cnt);
     b.addEventListener('click', onClick);
-    return { btn: b, count: cnt };
+    return { btn: b };
+  }
+  // 누르면 0곳이 되는 버튼은 점선으로 두른다. 이미 켠 버튼은 눌러서 끄는 것이라 그대로 둔다.
+  function markEmpty({ btn }, empty) {
+    btn.classList.toggle('is-empty', empty && !btn.classList.contains('is-on'));
+    btn.title = btn.classList.contains('is-empty') ? '지금 조건에 맞는 카페가 없어요' : '';
   }
   function buildChips() {
     for (const key of ['all', ...cities]) {
@@ -418,13 +418,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       var on = view.area === key;
       o.btn.classList.toggle('is-on', on);
       o.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      o.count.textContent = String(counts.get(key) || 0);
+      markEmpty(o, !counts.get(key));
     });
     tagChips.forEach((chip, code) => {
       const on = view.tags.has(code);
       chip.btn.classList.toggle('is-on', on);
       chip.btn.setAttribute('aria-pressed', String(on));
-      chip.count.textContent = String(items.filter((c) => c.capabilities.includes(code)).length);
+      markEmpty(chip, !items.some((c) => c.capabilities.includes(code)));
     });
   }
   // 고른 조건을 카페에 나온 이름으로. 동네는 도시 전체에서 찾을 때 조건이 아니다.
@@ -463,7 +463,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function renderList(items) {
     const visible = items.slice(0, limit);
     $('more').hidden = items.length <= limit;
-    $('more').textContent = '더 보기 · ' + visible.length + ' / ' + items.length;
     listEl.innerHTML = visible.map(rowHtml).join('');
     listCard.hidden = items.length === 0;
     emptyEl.hidden = items.length > 0 || !!currentPick();
@@ -791,23 +790,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function renderMapText() {
     // 끄는 동안 자주 불리므로 바뀐 글자만 쓴다.
     const write = (node, text) => node.textContent === text || (node.textContent = text);
-    // 도시 지도는 구·군별로, 상권을 골라 들어간 동네 지도는 상권별로 센다.
-    const byArea = streetView && view.area !== 'all';
-    const totals = new Map();
-    for (const c of lastDistItems) {
-      const key = city === 'all' ? c.city : byArea ? c.areaName : districtOf.get(c.id) || c.areaName;
-      totals.set(key, (totals.get(key) || 0) + 1);
-    }
-    const top = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3);
-    write(distLead, top.map(([k, n]) => k + ' ' + n + '곳').join(' · '));
     write($('map-caption'), mapCaption());
-    // 큰 지도에서는 아래 안내가 가려지므로, 누른 구와 카페 수를 배율 자리에 보여 준다.
-    write(
-      mapZoomBadge,
-      openDistrict
-        ? openDistrict.name + ' ' + lastDistItems.filter((c) => districtOf.get(c.id) === openDistrict.name).length + '곳'
-        : mapCam.z.toFixed(1) + 'x',
-    );
+    // 큰 지도에서는 아래 안내가 가려지므로, 누른 구를 배율 자리에 보여 준다. 숫자 원이 없으면 카페가 없다고 적는다.
+    const none = openDistrict && !lastDistItems.some((c) => districtOf.get(c.id) === openDistrict.name);
+    write(mapZoomBadge, openDistrict ? openDistrict.name + (none ? ' 카페 없음' : '') : mapCam.z.toFixed(1) + 'x');
   }
   function renderUserDot() {
     if (!userDotLayerEl) return;
@@ -2047,9 +2033,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     renderUserDot();
     renderMapText();
   }
-  function updateHeader() {
-    countLine.textContent = cafes.length + '곳 · 저장 ' + saved.size + ' · 방문 ' + visits.size;
-  }
   function syncTabs() {
     var btns = tabsEl.querySelectorAll('.tab');
     for (var i = 0; i < btns.length; i++) {
@@ -2258,13 +2241,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     for (const [key, chip] of cityChips) {
       chip.btn.classList.toggle('is-on', key === city);
       chip.btn.setAttribute('aria-pressed', String(key === city));
-      chip.count.textContent = cafes.filter(
-        (c) =>
-          (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, query()),
-      ).length;
+      markEmpty(
+        chip,
+        !cafes.some(
+          (c) => (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, query()),
+        ),
+      );
     }
     syncUrl();
-    updateHeader();
     var items = getVisible();
     syncTabs();
     if (previewId && !items.some((c) => c.id === previewId)) hideMapPreview();
@@ -2275,7 +2259,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     renderDist(items);
     renderResultBar(items.length);
     syncArrows.forEach((sync) => sync());
-    distMatch.textContent = items.length + '곳';
     showPickOnMap();
     restoreFocus(spot);
   }
@@ -2832,14 +2815,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     $('quick-options').replaceChildren(quickGroup($('quick-title').textContent, buttons, 'is-noted'));
     $('quick-hint').textContent = hint;
   }
-  // 구 이름을 몰라도 고를 수 있게 그 구의 동네를 함께 적는다. 여섯 곳까지 적고 나머지는 수로 줄인다.
+  // 구 이름을 몰라도 고를 수 있게 그 구의 동네를 함께 적는다. 여섯 곳까지 적고 나머지는 「등」으로 줄인다.
   // 줄은 이름 사이에서만 바뀐다. 「선릉·대치」가 둘로 나뉘면 다른 동네처럼 보인다.
   const listNames = (names) =>
     names.flatMap((name, i) => (i < names.length - 1 ? [el('span', '', name + ' ·'), ' '] : [el('span', '', name)]));
   function districtNote({ name, areas }) {
     if (areas.length === 1 && name.startsWith(areas[0].name)) return [];
-    const more = areas.length - 6;
-    return [...listNames(areas.slice(0, 6).map((a) => a.name)), ...(more > 0 ? [' 외 ' + more + '곳'] : [])];
+    const more = areas.length > 6;
+    return [...listNames(areas.slice(0, 6).map((a) => a.name)), ...(more ? [' 등'] : [])];
   }
   function drawPlaceStep() {
     const { mode, level } = quick;
@@ -2856,7 +2839,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
           option(name, name, quick.city === name, answer, { level: 1 }),
           ...listNames(most.map((p) => p.name)),
           ' ',
-          el('span', '', '등 ' + places.length + '개 ' + unitOf(name)),
+          el('span', '', '등'),
         );
       });
       $('quick-options').replaceChildren(quickGroup('도시', buttons, 'is-noted is-cities'));

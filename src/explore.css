@@ -213,12 +213,6 @@ a:focus-visible {
   width: 100%;
   fill: currentColor;
 }
-.count-line {
-  font-size: 13px;
-  color: var(--quiet);
-  text-align: right;
-  word-break: keep-all;
-}
 /* 보이는 높이는 28px, 누르는 영역은 44px 이다. 위아래 여백과 겹쳐 제목 줄은 높아지지 않는다. */
 .top-report {
   flex: none;
@@ -237,17 +231,6 @@ a:focus-visible {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-}
-/* 저장과 방문이 세 자리가 되면 한 줄에 들어가지 않을 수 있는 폭. 숫자를 보고 정하면 불러온 뒤 줄이 바뀌므로 폭으로 정한다. */
-@media (max-width: 374.98px) {
-  .title-line {
-    flex-wrap: wrap;
-  }
-  .count-line {
-    order: 1;
-    flex-basis: 100%;
-    text-align: left;
-  }
 }
 .search-line {
   display: flex;
@@ -511,13 +494,13 @@ a:focus-visible {
   background: var(--key);
   color: var(--on-key);
 }
-.chip-count {
-  font-size: 12px;
-  font-weight: 500;
+/* 누르면 0곳이 되는 버튼. 테두리만큼 안쪽 여백을 줄여 폭은 그대로다. */
+.chip.is-empty {
+  padding: 0 12px;
+  border: 1px dashed var(--quiet);
+  background: none;
   color: var(--quiet);
-}
-.chip.is-on .chip-count {
-  color: var(--on-key);
+  font-weight: 500;
 }
 .dist-card {
   padding: 14px 16px;
@@ -987,19 +970,9 @@ a:focus-visible {
   justify-content: space-between;
   gap: 4px 10px;
 }
-.dist-lead {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
 .dist-cap {
   font-size: 12px;
   color: var(--quiet);
-}
-.dist-match {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
 }
 .dot-base {
   fill: #9ca3af;
@@ -2056,9 +2029,6 @@ body:has(.is-expanded) {
     font-size: 12px;
     padding: 0 9px;
   }
-  .count-line {
-    font-size: 12px;
-  }
   .app-title {
     font-size: 21px;
   }
@@ -2195,14 +2165,8 @@ body:has(.is-expanded) {
 #shell[inert] .dist-side p:empty::before {
   visibility: hidden;
 }
-#shell[inert] #dist-lead:empty::before {
-  content: '부산 000곳 · 서울 000곳';
-}
 #shell[inert] #map-caption:empty::before {
   content: '도시 이름이나 숫자를 눌러 카페를 둘러보세요.';
-}
-#shell[inert] #dist-match:empty::before {
-  content: '000곳';
 }
 #d-map-links {
   display: grid;
@@ -2501,7 +2465,7 @@ body:has(.is-expanded) {
   }
 }
 /* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
-#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
+#shell:has(#load-state a) :is(.search-line, #quick-chips, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
   display: none !important;
 }
 #load-state:has(a) {
