@@ -3,32 +3,39 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { siteTagline } from './share-card.js';
 
+// 앞의 글꼴에 없는 글자는 다음 글꼴로 그린다. 영문은 Fredoka, 한글과 숫자는 Jua, Jua 에 없는 한글과 한자는 Noto Sans KR 이다.
+const fonts = [
+  { name: 'Fredoka', file: 'assets/fonts/Fredoka-SemiBold-subset.ttf' },
+  { name: 'Jua', file: 'assets/fonts/Jua-Regular-subset.ttf' },
+  { name: 'Noto Sans KR', file: 'assets/fonts/NotoSansKR-Bold-subset.otf' },
+];
+const fontFamily = fonts.map(({ name }) => name).join(', ');
 const cream = '#f8ebd2';
 const ink = '#2d1b12';
 const el = (type, style, children) => ({ type, key: null, props: { style, children } });
 const row = (style, text) => el('div', { display: 'flex', whiteSpace: 'nowrap', ...style }, text);
 
 // 글꼴 파일에 넣은 글자(assets/fonts/README.md). 없는 글자가 있으면 next/og 가 외부에서 글꼴을 받으려 하므로 그리지 않는다.
-const drawable = /^[\x20-\x7e\xa0-\xff‐-―‘’“”…\u3000-\u303fぁ-ゖ゛-ヿㄱ-ㆎ가-힣喫茶店]+$/;
+export const drawable = /^[\x20-\x7e\xa0-\xff‐-―‘’“”…\u3000-\u303fぁ-ゖ゛-ヿㄱ-ㆎ가-힣喫茶店]+$/;
 
-const charWidth = (char) => (/[\u2e80-\uffff]/.test(char) ? 0.92 : /[A-Z@%&]/.test(char) ? 0.72 : char === ' ' ? 0.24 : 0.57);
+const charWidth = (char) => (/[\u2e80-\uffff]/.test(char) ? 0.83 : /[MWmw@%&]/.test(char) ? 0.84 : /[A-Z]/.test(char) ? 0.68 : /[ijlI .,:'()]/.test(char) ? 0.32 : 0.57);
 const textWidth = (text) => [...text].reduce((sum, char) => sum + charWidth(char), 0);
 
 // 낱말을 자르지 않고 세 줄에 들어가는 가장 큰 글자를 고른다.
 export function fitName(name, width = 610) {
   const words = name.trim().split(/(?<=\s)|(?=\()/);
-  for (const size of [112, 96, 82, 70, 60, 52]) {
+  for (const size of [124, 108, 92, 78, 66, 58]) {
     const lines = [''];
     for (const word of words) {
       const next = lines.at(-1) + word;
       if (textWidth(next.trimEnd()) * size <= width || !lines.at(-1)) lines[lines.length - 1] = next;
       else lines.push(word);
     }
-    const limit = size > 82 ? 2 : 3;
+    const limit = size > 92 ? 2 : 3;
     if (lines.length <= limit && lines.every((line) => textWidth(line.trimEnd()) * size <= width)) return { size, lines: lines.map((line) => line.trimEnd()) };
   }
   // 띄어쓰기로 나눌 수 없을 만큼 길면 글자에서 끊고, 남으면 줄인다.
-  const size = 52;
+  const size = 58;
   const lines = [''];
   for (const char of name.trim()) {
     if (textWidth(lines.at(-1) + char) * size > width - size) lines.push('');
@@ -60,7 +67,7 @@ const img = (type, data, style) => {
 };
 
 function card(logo, text) {
-  return el('div', { display: 'flex', width: 1200, height: 630, background: cream, color: ink, fontFamily: 'Noto Sans KR' }, [
+  return el('div', { display: 'flex', width: 1200, height: 630, background: cream, color: ink, fontFamily }, [
     el('div', { display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 700, height: 630, paddingLeft: 72 }, text),
     img('svg+xml', map, { width: 500, height: 630 }),
     img('png', logo, { position: 'absolute', left: 806, top: 165, width: 300, height: 300 }),
@@ -68,31 +75,31 @@ function card(logo, text) {
 }
 
 const siteText = () => [
-  row({ fontSize: 150, lineHeight: 1.15, letterSpacing: '-0.04em' }, '브루맵'),
-  row({ marginTop: 22, fontSize: 60, lineHeight: 1.3, letterSpacing: '-0.03em' }, siteTagline),
+  row({ fontSize: 172, lineHeight: 1.05, letterSpacing: '-0.03em' }, '브루맵'),
+  row({ marginTop: 22, fontSize: 68, lineHeight: 1.2, letterSpacing: '-0.02em' }, siteTagline),
 ];
 
 function cafeText({ name, place }) {
   const { size, lines } = fitName(name);
   return [
-    row({ marginBottom: 26, fontSize: 40, color: '#a84e1c', letterSpacing: '-0.02em' }, '브루맵'),
-    ...lines.map((line) => row({ fontSize: size, lineHeight: 1.2, letterSpacing: '-0.03em' }, line)),
-    row({ marginTop: 26, fontSize: 48, color: '#6b4429', letterSpacing: '-0.02em' }, place),
+    row({ marginBottom: 24, fontSize: 46, color: '#a84e1c', letterSpacing: '-0.02em' }, '브루맵'),
+    ...lines.map((line) => row({ fontSize: size, lineHeight: 1.1, letterSpacing: '-0.02em' }, line)),
+    row({ marginTop: 24, fontSize: 54, color: '#6b4429', letterSpacing: '-0.02em' }, place),
   ];
 }
 
 // cafe 가 없으면 첫 화면 그림을 그린다.
 export async function drawCard(ImageResponse, cafe) {
   if (cafe && !drawable.test(cafe.name + cafe.place)) throw new Error('글꼴에 없는 글자: ' + cafe.name);
-  const [logo, font] = await Promise.all([
+  const [logo, ...files] = await Promise.all([
     // 로고의 흐림 효과를 요청마다 그리지 않도록 미리 그린 그림을 쓴다. scripts/generate-icons.mjs 가 만든다.
     readFile(join(process.cwd(), 'assets/share/logo.png')),
-    readFile(join(process.cwd(), 'assets/fonts/NotoSansKR-Bold-subset.otf')),
+    ...fonts.map(({ file }) => readFile(join(process.cwd(), file))),
   ]);
   const response = new ImageResponse(card(logo, cafe ? cafeText(cafe) : siteText()), {
     width: 1200,
     height: 630,
-    fonts: [{ name: 'Noto Sans KR', data: font, weight: 700, style: 'normal' }],
+    fonts: fonts.map(({ name }, i) => ({ name, data: files[i], weight: 700, style: 'normal' })),
   });
   return Buffer.from(await response.arrayBuffer());
 }

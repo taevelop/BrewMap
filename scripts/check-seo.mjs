@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import catalog from '../data/public-cafes.json' with { type: 'json' };
 import { shareCafe, siteCardDescription, siteDescription, siteTitle } from '../src/share-card.js';
-import { fitName } from '../src/share-image.js';
+import { drawable, fitName } from '../src/share-image.js';
 import { siteUrl } from '../src/site.js';
 
 const require = createRequire(import.meta.url);
@@ -190,6 +190,7 @@ try {
   }
   assert((await get('/cafe/no-such-cafe/card.png')).body.equals(siteImage.body));
   assert(catalog.every(({ id }) => /^[\w-]+$/.test(id)), '주소에 그대로 쓸 수 없는 id');
+  assert.deepEqual(catalog.filter(({ id, name }) => !drawable.test(name + shareCafe(id).place)).map((c) => c.name), [], '글꼴에 없는 글자가 든 이름');
   assert.deepEqual(catalog.filter(({ name }) => fitName(name).lines.join('').replace(/\s/g, '') !== name.replace(/\s/g, '')).map((c) => c.name), []);
   assert.deepEqual(fitName('가'.repeat(80)).lines.length, 3);
   console.log('PASS cafe share cards', samples.size);

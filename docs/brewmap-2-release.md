@@ -115,7 +115,7 @@ data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기
 - 첫 화면은 계속 미리 만든 파일이다. `/cafe/카페ID`는 처음 요청받을 때 만들어 다음 배포까지 보관하고, 그림(`/cafe/카페ID/card.png`)은 CDN이 보관한다. 둘 다 DB를 읽지 않고 data/public-cafes.json을 쓴다. 이 목록에 없는 카페(숨김, 없는 ID)는 첫 화면 카드가 나온다.
 - 공유할 때 글(text)은 넣지 않는다. iPhone 카카오톡이 글과 주소를 따로 보내 카드와 같은 말이 되풀이된다.
 - 카드의 로고는 assets/share/logo.png다. 만드는 방법은 [브랜드 그림](#브랜드-그림)에 있다.
-- 첫 화면 그림은 node scripts/generate-og-image.mjs로 만든다. 메신저가 그림을 주소별로 보관하므로 그림을 바꾸면 파일 이름도 바꾸고 예전 그림은 남긴다. 그림의 지도는 직접 그린 도형이라 지도 출처를 적지 않는다. 글꼴은 [assets/fonts](../assets/fonts/README.md)에 있다.
+- 첫 화면 그림은 node scripts/generate-og-image.mjs로 만든다. 메신저가 그림을 주소별로 보관하므로 그림을 바꾸면 파일 이름도 바꾸고 예전 그림은 남긴다. 그림의 지도는 직접 그린 도형이라 지도 출처를 적지 않는다. 글자는 영문이 Fredoka, 한글과 숫자가 Jua다. 두 글꼴에 없는 글자는 Noto Sans KR로 나온다. 파일과 만드는 방법은 [assets/fonts](../assets/fonts/README.md)에 있다.
 
 ## 브랜드 그림
 
