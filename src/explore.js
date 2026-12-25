@@ -2473,9 +2473,22 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     else $('quick-title').focus({ preventScroll: true });
     enterOverlay(mode);
   }
+  // 다음 질문은 오른쪽에서, 이전 질문은 왼쪽에서 들어온다. 넘어가는 동안에는 새 질문이 눌리지 않는다.
+  const TURN = 240;
+  let turning;
   function goQuick(change) {
+    const way = Math.sign(change.step - quick.step);
     Object.assign(quick, change);
     drawQuick();
+    quickEl.classList.add('is-turning');
+    clearTimeout(turning);
+    turning = setTimeout(() => quickEl.classList.remove('is-turning'), TURN);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const id of ['quick-title', 'quick-hint', 'quick-options'])
+      $(id).animate(
+        [{ transform: 'translateX(' + way * 72 + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: TURN, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
+      );
   }
   function quickGroup(name, buttons, cls = '') {
     const group = el('div', 'quick-group ' + cls);

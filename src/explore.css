@@ -2565,6 +2565,11 @@ body:has(.is-expanded) {
   flex-direction: column;
   min-height: 100%;
   padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  /* 질문이 옆에서 들어오는 동안 가로 스크롤이 생기지 않게 한다. */
+  overflow-x: clip;
+}
+.quick.is-turning :is(#quick-options, #quick-prev, .quick-actions) {
+  pointer-events: none;
 }
 .quick-head {
   position: sticky;
