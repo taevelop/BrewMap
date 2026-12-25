@@ -4,7 +4,7 @@ import catalog from '../data/public-cafes.json' with { type: 'json' };
 export const siteTagline = '커피로 찾는 카페 지도';
 export const siteTitle = '브루맵 | ' + siteTagline;
 // 메신저 카드의 설명. 문구를 바꿀 때는 여기만 고친다. 카카오톡은 설명을 37자쯤에서 자른다.
-export const siteCardDescription = '커피를 고르면 카페를 추천해드려요';
+export const siteCardDescription = '커피와 동네를 고르면 맞는 카페를 추천해 드려요';
 // 검색 결과에 나오는 설명. 지역 이름을 남긴다.
 export const siteDescription = '부산과 서울의 디카페인·필터커피 카페를 메뉴와 동네로 찾아보세요.';
 // 메신저는 그림을 주소별로 오래 보관한다. 그림을 바꾸면 파일 이름도 바꾼다.

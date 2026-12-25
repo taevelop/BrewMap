@@ -2654,10 +2654,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function drawQuick() {
     const { mode, step } = quick;
     const areaOnly = mode === 'area';
-    // 도시, 구, 동네도 한 화면씩이라 저마다 한 단계로 센다.
-    const at = (areaOnly ? 0 : step) + (step === 2 ? quick.level - firstLevel : 0) + 1;
-    const count = at + ' / ' + ((areaOnly ? 0 : 2) + 3 - firstLevel);
-    $('quick-step').textContent = areaOnly ? '지역 고르기 ' + count : step === 3 ? '결과' : count;
+    const district = quick.city === '부산' ? '구·군' : '구';
+    const place = ['도시', district, '동네'][quick.level];
+    $('quick-step').textContent = areaOnly
+      ? '지역 고르기 ' + (quick.level - firstLevel + 1) + ' / ' + (3 - firstLevel)
+      : ['커피', '카페', place, '결과'][step];
     $('quick-title').textContent =
       step === 2
         ? '어느 ' + ['도시로', quick.city === '부산' ? '구·군으로' : '구로', '동네로'][quick.level] + ' 갈까요?'
