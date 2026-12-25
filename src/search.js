@@ -133,6 +133,11 @@ export function createSearch({ cafes, districtNames, tagLabel }) {
     // 실제로 찾은 말. 걸린 조건에 보여 준다.
     used: (query) => wordsFor(query).map(({ shown }) => shown).join(' '),
     passes: (c, query) => passAll(c, wordsFor(query)),
+    // 찾은 말이 이름, 주소, 지역 이름에 직접 든 카페를 먼저, 별명으로 더한 카페를 그 뒤에 둔다. 각각의 안에서는 받은 순서 그대로다.
+    directFirst(list, query) {
+      const direct = (c) => wordsFor(query).every(({ text }) => hasText(c, text));
+      return [...list.filter(direct), ...list.filter((c) => !direct(c))];
+    },
     // 찾은 말이 목록의 짧은 줄에 보이지 않을 때, 그 말이 보이도록 줄에 더 적을 것.
     reasons(c, query) {
       const short = shortAddress(c.address);

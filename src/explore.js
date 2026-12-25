@@ -221,8 +221,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       out.sort(function (a, b) {
         return distM(userPos, a) - distM(userPos, b);
       });
+      return out;
     }
-    return out;
+    return search.directFirst(out, view.q);
   }
   var shellEl = document.getElementById('shell');
   var searchInput = document.getElementById('search');

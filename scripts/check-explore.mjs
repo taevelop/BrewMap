@@ -1294,10 +1294,13 @@ try {
           await tab.waitForSelector('#shell:not([inert])');
           return tab.evaluate(() => {
             while (!document.querySelector('#more').hidden) document.querySelector('#more').click();
-            return [...document.querySelectorAll('#list .row')].map((e) => e.dataset.id).sort();
+            return [...document.querySelectorAll('#list .row')].map((e) => e.dataset.id);
           });
         };
+        const openSorted = async (...query) => (await open(...query)).sort();
         const inAreas = (areas, more = () => true) => catalog.filter((c) => areas.includes(c.area) && more(c)).map((c) => c.id);
+        const everyone = await open('');
+        assert.equal(everyone.length, catalog.length);
         const seongsu = ['성수2가', '연무장길', '뚝섬', '서울숲'];
         const anguk = ['북촌', '삼청', '인사·안국'];
         const hongdae = ['연남동', '상수'];
@@ -1335,7 +1338,16 @@ try {
           ['망미동', ['망미·수영']],
           ['광안동', ['광안리·남천']],
         ]) {
-          const ids = new Set(await open(q));
+          const list = await open(q);
+          const ids = new Set(list);
+          // 찾은 말이 글자로 든 카페가 먼저 나온다. 두 무리 안의 순서는 검색하지 않은 목록과 같다.
+          const text = (await tab.locator('.cond').first().textContent()).slice(1, -1);
+          const direct = (id) => {
+            const c = catalog.find((c) => c.id === id);
+            return [c.name, c.address, areaOf(c)].join(' ').includes(text);
+          };
+          const first = everyone.filter((id) => ids.has(id) && direct(id));
+          assert.deepEqual(list, [...first, ...everyone.filter((id) => ids.has(id) && !direct(id))], q);
           for (const id of inAreas(areas)) assert(ids.has(id), q + ' ' + id);
           assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false, q);
         }
@@ -1350,17 +1362,26 @@ try {
           ['도산공원', ['압구정']],
           ['동대문', ['광희동']],
         ])
-          assert.deepEqual(await open(q), inAreas(areas).sort(), q);
+          assert.deepEqual(await openSorted(q), inAreas(areas).sort(), q);
         assert.deepEqual(await open('동대문구'), []);
         assert.match(await tab.locator('#empty').innerText(), /동대문구에는 아직 등록된 카페가 없어요/);
         // 메뉴와 함께 써도 되고, 주소로 열거나 직접 쳐도 같다.
         const decaf = inAreas(hongdae, (c) => c.capabilities.includes('decaf')).sort();
-        assert.deepEqual(await open('홍대입구역 근처 디카페인'), decaf);
+        assert.deepEqual(await openSorted('홍대입구역 근처 디카페인'), decaf);
         await tab.goto(base);
         await rows(tab).first().waitFor();
         await tab.fill('#search', '홍대 디카페인');
         assert.equal(await tab.locator('#result-count').innerText(), '카페 ' + decaf.length + '곳');
         assert.deepEqual(await tab.locator('.cond').allTextContents(), ['“홍대 디카페인”']);
+        // 「온천장」이 이름에 든 두 곳이 먼저 나온다. 「가까운 순」을 켜면 거리만 따른다.
+        const named = (await open('온천장')).slice(0, 2).map((id) => catalog.find((c) => c.id === id));
+        assert(named.every((c) => c.name.includes('온천장')), named.map((c) => c.name).join());
+        const far = catalog.find((c) => c.area === '부산대·금정' && !(c.name + c.address).includes('온천장'));
+        await tab.context().grantPermissions(['geolocation'], { origin: base });
+        await tab.context().setGeolocation({ latitude: far.latitude, longitude: far.longitude, accuracy: 10 });
+        await tab.click('#near-btn');
+        await tab.waitForSelector('#near-btn[aria-pressed=true]');
+        assert.equal(await rows(tab).first().getAttribute('data-id'), far.id);
         // 다른 도시를 고르면 0곳이지만 새 카페 제보는 권하지 않는다.
         assert.deepEqual(await open('홍대', { city: '부산' }), []);
         assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false);
