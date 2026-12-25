@@ -6,10 +6,47 @@ import {
   mergeRecords,
   readGuest,
   readRecordsFile,
+  rememberNames,
+  inAppName,
   replacedCafes,
   restoreSaved,
   writeGuest,
 } from '../src/records.js';
+{
+  // 기록한 카페의 이름은 목록에서 빠져도 남고, 기록을 지우면 함께 빠진다.
+  const data = new Map();
+  const names = { getItem: (key) => data.get(key) ?? null, setItem: (key, v) => data.set(key, v) };
+  const cafes = new Map([
+    ['a', { name: '카페 A', area: '부산/서면·전포' }],
+    ['b', { name: '카페 B', area: '서울/성수' }],
+  ]);
+  const rows = (...ids) => new Map(ids.map((id) => [id, { visit: '2026-12-01' }]));
+  assert.deepEqual(rememberNames(names, cafes, rows('a', 'b')), {
+    a: { name: '카페 A', area: '부산/서면·전포' },
+    b: { name: '카페 B', area: '서울/성수' },
+  });
+  // 카페 A 가 문을 닫아 목록에서 빠졌다.
+  cafes.delete('a');
+  assert.deepEqual(rememberNames(names, cafes, rows('a', 'b')).a, { name: '카페 A', area: '부산/서면·전포' });
+  const saved = data.get('brewmap.recordNames.v1');
+  rememberNames(names, cafes, rows('a', 'b'));
+  assert.equal(data.get('brewmap.recordNames.v1'), saved);
+  assert.deepEqual(Object.keys(rememberNames(names, cafes, rows('b'))), ['b']);
+  // 전에 이름을 적어 두지 못했으면 모른다. 망가진 값은 버린다.
+  assert.deepEqual(rememberNames(names, cafes, rows('c', 'b')).c, undefined);
+  data.set('brewmap.recordNames.v1', '{');
+  assert.deepEqual(rememberNames(names, cafes, rows('b')), { b: { name: '카페 B', area: '서울/성수' } });
+
+  const ua = (app) => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 ' + app;
+  assert.equal(inAppName(ua('Instagram 360.0.0.0 (iPhone14,2; iOS 18_0; ko_KR)')), '인스타그램');
+  assert.equal(inAppName(ua('KAKAOTALK 10.9.0')), '카카오톡');
+  assert.equal(inAppName(ua('[FBAN/FBIOS;FBAV/480.0]')), '페이스북');
+  assert.equal(inAppName(ua('NAVER(inapp; search; 2000; 12.10.0)')), '네이버');
+  assert.equal(inAppName(ua('Safari Line/14.0.0')), '라인');
+  assert.equal(inAppName(ua('Version/18.0 Safari/604.1')), '');
+  assert.equal(inAppName('Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36'), '');
+}
+
 const store = new Map();
 const storage = { getItem: (key) => store.get(key), setItem: (key, v) => store.set(key, v) };
 writeGuest(storage, 'one', 'memo', 'private');

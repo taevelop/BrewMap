@@ -69,7 +69,8 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 <details class="records-file" id="records-file" hidden>
 <summary>기록을 파일로 보관하고 옮기기</summary>
 <div class="records-file-body">
-<p>저장한 카페, 방문일, 메모를 파일로 받아 두고, 다른 기기나 브라우저에서 불러올 수 있어요.</p>
+<p id="records-where">기록은 이 브라우저에만 남아요. 다른 앱이나 브라우저에서는 보이지 않고, 브라우저 데이터를 지우거나 오래 열지 않으면 사라질 수 있어요.</p>
+<p>저장한 카페, 방문일, 메모를 파일로 받아 두면 다른 기기나 브라우저에서도 불러올 수 있어요.</p>
 <p>파일에는 메모가 그대로 들어 있어요. 공용 PC에서는 받은 파일을 지워 주세요.</p>
 <div class="records-file-actions">
 <button class="btn-soft" id="records-export" type="button">파일로 저장</button>
@@ -176,6 +177,8 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <script>if (/[?&](q|city|area|coffee|tab)=/.test(location.search) || location.hash === '#saved') document.getElementById('list').textContent = ''</script>
 </section>
 <p class="empty" id="empty" hidden></p><button class="chip" id="more" hidden>더 보기</button>
+<section class="card list-card gone-card" id="gone" aria-labelledby="gone-title" hidden><h2 class="gone-title" id="gone-title"></h2><p class="gone-note" id="gone-note"></p><ul class="gone-list" id="gone-list"></ul></section>
+<p class="gone-status" id="gone-status" role="status"></p>
 <div id="empty-report-wrap" style="text-align:center;margin-top:10px" hidden>
 <button class="link-btn" data-new-report${accountOnly}>새 카페 제보하기</button>
 <div${surveyOnly}>

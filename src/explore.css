@@ -1328,6 +1328,49 @@ a:focus-visible {
 .list-card .row {
   scroll-margin-block: 72px;
 }
+/* 문을 닫아 목록에서 빠진 카페의 기록. 누를 수 없어 줄만 보여 준다. */
+.gone-title {
+  margin: 10px 10px 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.gone-note {
+  margin: 0 10px 4px;
+  color: var(--quiet);
+  font-size: 12px;
+  word-break: keep-all;
+}
+.gone-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tag-memo {
+  background: var(--fill);
+  color: var(--quiet);
+}
+.gone-forget {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: -12px -4px -12px 0;
+  padding: 0 6px;
+  color: var(--quiet);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.gone-status {
+  text-align: center;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.gone-status:empty {
+  display: none;
+}
+.tag-closed {
+  background: var(--fill);
+  color: var(--quiet);
+}
 .memo-preview {
   display: flex;
   align-items: center;
@@ -2063,6 +2106,24 @@ body:has(.is-expanded) {
 }
 #record-status {
   color: var(--green);
+}
+/* 안내 한 줄 안에 들어가 아래 버튼을 밀지 않는다. 누르는 자리는 글자보다 넓다. */
+.record-undo {
+  position: relative;
+  padding: 0 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  vertical-align: baseline;
+}
+.record-undo::after {
+  content: '';
+  position: absolute;
+  inset: -13px -8px;
 }
 /* 카페를 불러오는 동안(#shell[inert]) 목록이 뜬 뒤와 같은 자리를 잡아 화면이 밀리지 않게 한다. */
 /* 1초 안에 열리면 아무것도 보이지 않는다. 늦어지면 누를 수 없는 것을 흐리게 하고 화면 아래에 이유를 띄운다. */

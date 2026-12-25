@@ -69,12 +69,13 @@ export const menuHtml = ({ tags, chosen = 0, confidence }) =>
   ].join(' · ');
 // fullName, before, after 는 검색한 말이 짧은 줄에 보이지 않을 때만 온다. 그때는 줄을 바꿔서라도 끝까지 보인다.
 export function cafeRowHtml(row) {
-  const { id, name, area, address, tags, chosen, confidence, saved, visited, distance, memo, active, fit } = row;
+  const { id, name, area, address, tags, chosen, confidence, saved, visited, distance, memo, active, fit, memoOnly } = row;
   const { fullName = false, before = [], after = [] } = row;
   const wrap = (on) => (on ? ' is-full' : '');
   const marks =
     (saved ? `<span class="tag tag-saved">${glyph('bookmark')}저장</span>` : '') +
-    (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '');
+    (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '') +
+    (memoOnly ? `<span class="tag tag-memo">${glyph('pencil')}메모만 있음</span>` : '');
   return (
     `<button class="row${active ? ' is-active' : ''}" type="button" data-id="${esc(id)}"${active ? ' aria-current="true"' : ''}>` +
     `<span class="row-top"><span class="row-name${wrap(fullName)}">${esc(fullName ? name : shortName(name))}</span><span class="row-marks">${marks}</span></span>` +

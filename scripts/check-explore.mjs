@@ -1076,7 +1076,7 @@ try {
         await load(first, '불러왔어요');
         assert.deepEqual((await status.innerText()).split('\n'), [
           '불러왔어요. 추가: 저장 2곳, 방문일 2건, 메모 2건',
-          '지금 목록에 없는 카페 2곳의 기록은 화면에 보이지 않지만 이 기기에 보관했어요.',
+          '지금 목록에 없는 카페 2곳의 기록은 저장·방문 탭의 목록 아래에 따로 보여요.',
         ]);
         assert.equal(await rows(tab).count(), 2);
         assert.deepEqual(await count(tab), ['카페 1곳', '카페 2곳']);
@@ -4833,6 +4833,178 @@ try {
             assert.equal(await day(), today);
           }
       },
+      async 'a removed stamp can be undone'(tab) {
+        const id = actual[0].id;
+        const visit = () => tab.evaluate((id) => Object.fromEntries(JSON.parse(localStorage.getItem('brewmap.guest.v2')))[id]?.visit ?? null, id);
+        await tab.goto(base);
+        await tab.evaluate((id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { visit: '2026-11-03' }]])), id);
+        await tab.goto(base + '/?cafe=' + id);
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=false]');
+        assert.equal(await visit(), null);
+        assert.equal(await tab.locator('#record-status').innerText(), '방문 기록을 지웠어요. 되돌리기');
+        await tab.click('#record-status button');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        assert.equal(await visit(), '2026-11-03');
+        assert.equal(await tab.locator('#record-status button').count(), 0);
+      },
+      async 'closed cafes keep their records and count'(tab) {
+        const busan = actual.filter((c) => c.city === 'busan');
+        const area = busan.find((c) => busan.filter((x) => x.area === c.area).length >= 3).area;
+        const [shut, moved, open] = busan.filter((c) => c.area === area);
+        const records = [
+          [shut.id, { visit: '2026-11-03', memo: '창가 자리' }],
+          [moved.id, { saved: true }],
+        ];
+        await tab.goto(base);
+        await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(r)), records);
+        // 문 닫기 전에 한 번 열어 이름을 적어 둔다.
+        await tab.goto(base + '/?tab=visit');
+        await rows(tab).first().waitFor();
+        const rest = actual.filter((c) => ![shut.id, moved.id].includes(c.id));
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: rest } }));
+        // 이 기능 전에 빠져 이름을 모르는 카페의 기록도 남는다.
+        await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([...r, ['gone-cafe', { visit: '2026-10-01' }]])), records);
+        await tab.goto(base + '/?tab=visit');
+        const gone = tab.locator('#gone');
+        await gone.waitFor();
+        assert.equal(await tab.locator('#empty').isVisible(), false);
+        assert.equal(await tab.locator('#gone-title').innerText(), '문 닫은 카페 2곳');
+        const names = await gone.locator('.row-name').allTextContents();
+        assert.deepEqual(names.sort(), [shortName(shut.name), '이름을 알 수 없는 카페'].sort());
+        const row = gone.locator('.gone-row').filter({ hasText: shortName(shut.name) });
+        assert.match(await row.innerText(), /문 닫음/);
+        assert.match(await row.innerText(), new RegExp(area + ' · 2026.11.03 방문'));
+        assert.equal(await row.locator('.memo-preview-text').innerText(), '창가 자리');
+        await tab.click('[data-tab=saved]');
+        assert.deepEqual((await gone.locator('.row-name').allTextContents()).sort(), [shortName(moved.name), shortName(shut.name)].sort());
+        // 문 닫은 카페의 기록은 확인한 뒤 지우고, 바로 되살릴 수 있다.
+        const stored = () => tab.evaluate(() => localStorage.getItem('brewmap.guest.v2'));
+        const kept = await stored();
+        tab.once('dialog', (d) => d.dismiss());
+        await gone.locator('.gone-row').filter({ hasText: shortName(moved.name) }).locator('.gone-forget').click();
+        assert.equal(await stored(), kept);
+        tab.once('dialog', (d) => d.accept());
+        await gone.locator('.gone-row').filter({ hasText: shortName(moved.name) }).locator('.gone-forget').click();
+        await tab.locator('#gone-status').filter({ hasText: '기록을 지웠어요' }).waitFor();
+        assert.deepEqual(await gone.locator('.row-name').allTextContents(), [shortName(shut.name)]);
+        assert.equal(new Map(JSON.parse(await stored())).has(moved.id), false);
+        await tab.click('#gone-status button');
+        await tab.locator('#gone-status').filter({ hasText: '되살렸어요' }).waitFor();
+        assert.deepEqual(new Map(JSON.parse(await stored())), new Map(JSON.parse(kept)));
+        assert.equal(await gone.locator('.gone-row').count(), 2);
+        // 되살린 카페의 이름과 동네도 돌아온다. 동네를 골라도 보인다.
+        const back = gone.locator('.gone-row').filter({ hasText: shortName(moved.name) });
+        assert.match(await back.locator('.row-meta').innerText(), new RegExp('^' + area));
+        // 다른 탭으로 가면 지웠다는 안내는 사라진다.
+        await tab.click('[data-tab=visit]');
+        assert.equal(await tab.locator('#gone-status').innerText(), '');
+        await tab.goto(base + '/?tab=saved&city=' + encodeURIComponent('부산') + '&area=' + encodeURIComponent('부산/' + area));
+        await gone.waitFor();
+        assert.deepEqual((await gone.locator('.row-name').allTextContents()).sort(), [shortName(moved.name), shortName(shut.name)].sort());
+        await tab.goto(base + '/?tab=saved');
+        await gone.waitFor();
+        await tab.click('[data-tab=all]');
+        assert.equal(await gone.isVisible(), false);
+        // 같은 동네에서 찍으면 문 닫은 카페의 도장까지 센다. 좁은 화면에서도 두 줄 안이다.
+        await tab.setViewportSize({ width: 320, height: 700 });
+        await tab.goto(base + '/?cafe=' + open.id);
+        await tab.waitForSelector('#d-visit[aria-pressed=false]');
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        const status = tab.locator('#record-status');
+        assert.equal(await status.innerText(), area + '에서 2곳째예요. 지금까지 3곳에 다녀왔어요.');
+        const lines = await status.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+        assert(lines <= 2, String(lines));
+        // 새로고침하면 안내는 사라지고, 지웠다가 다시 찍어도 같은 수다.
+        await tab.reload();
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        assert.equal(await status.innerText(), '');
+        await tab.waitForTimeout(750);
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=false]');
+        await tab.waitForTimeout(750);
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        assert.equal(await status.innerText(), area + '에서 2곳째예요. 지금까지 3곳에 다녀왔어요.');
+      },
+      async 'unreadable records are told above the list'(tab) {
+        await tab.goto(base);
+        await tab.evaluate(() => localStorage.setItem('brewmap.guest.v2', '{broken'));
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        const state = tab.locator('#load-state');
+        assert.equal(await state.isVisible(), true);
+        assert.equal(await state.innerText(), '이 기기에 남긴 기록을 읽지 못했어요. 지우지 않고 그대로 두었어요.');
+        // 연결 안내가 와도 기록 안내는 남는다.
+        await tab.context().setOffline(true);
+        await state.filter({ hasText: '인터넷이 끊겼어요' }).waitFor();
+        assert.match(await state.innerText(), /^이 기기에 남긴 기록을 읽지 못했어요. 지우지 않고 그대로 두었어요. 인터넷이 끊겼어요./);
+        await tab.context().setOffline(false);
+        await rows(tab).first().click();
+        await tab.click('#d-visit');
+        await tab.locator('#record-status').filter({ hasText: '저장하지 못했습니다' }).waitFor();
+        assert.equal(await tab.evaluate(() => localStorage.getItem('brewmap.guest.v2')), '{broken');
+      },
+      async 'memo only cafes can be found again'(tab) {
+        const [a, b] = actual;
+        await tab.goto(base);
+        await tab.evaluate((id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { memo: '창가 자리 좋음' }]])), b.id);
+        await tab.goto(base + '/?tab=saved');
+        await rows(tab).first().waitFor();
+        assert.deepEqual(await rows(tab).evaluateAll((r) => r.map((e) => e.dataset.id)), [b.id]);
+        assert.deepEqual(await rows(tab).first().locator('.tag').allTextContents(), ['메모만 있음']);
+        // 메모가 있는 카페를 저장에서 빼면 저장 탭에 남는다고 알린다.
+        await rows(tab).first().click();
+        await tab.click('#d-save');
+        await tab.waitForSelector('#d-save[aria-pressed=true]');
+        await tab.waitForTimeout(600);
+        await tab.click('#d-save');
+        await tab.waitForSelector('#d-save[aria-pressed=false]');
+        assert.equal(await tab.locator('#record-status').innerText(), '저장에서 뺐어요. 메모가 있어 저장 탭에 남아요.');
+        await tab.click('#d-close');
+        assert.deepEqual(await rows(tab).evaluateAll((r) => r.map((e) => e.dataset.id)), [b.id]);
+        await tab.goto(base + '/?q=' + encodeURIComponent('창가'));
+        await rows(tab).first().waitFor();
+        assert.deepEqual(await rows(tab).evaluateAll((r) => r.map((e) => e.dataset.id)), [b.id]);
+        assert.notEqual(a.id, b.id);
+      },
+      async 'records in an in-app browser say they stay in the app'(tab) {
+        const id = actual[0].id;
+        await tab.goto(base + '/?cafe=' + id);
+        await tab.waitForSelector('#detail:not([hidden])');
+        if (!accounts)
+          assert.equal(await tab.locator('#record-scope').innerText(), '기록은 이 브라우저에만 남아요. 오래 열지 않거나 데이터를 지우면 사라질 수 있어요.');
+        await tab.addInitScript(() =>
+          Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone) Mobile/15E148 Instagram 360.0.0.0' }),
+        );
+        await tab.goto(base + '/?cafe=' + id);
+        await tab.waitForSelector('#detail:not([hidden])');
+        assert.equal(await tab.locator('#record-scope').innerText(), '기록은 인스타그램 앱 안에만 남아요. Safari나 Chrome에서 열면 보이지 않아요.');
+        await tab.goto(base + '/?tab=saved');
+        await tab.locator('#records-file summary').click();
+        assert.match(await tab.locator('#records-where').innerText(), /^지금은 인스타그램 앱 안에서 열었어요./);
+      },
+      async 'a swallowed close does not lock the windows'(tab) {
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        await tab.click('#quick-open');
+        await tab.waitForSelector('#quick[open]');
+        // 닫자마자 새로 고친 것처럼 브라우저가 뒤로 가는 이동을 버린다.
+        await tab.evaluate(() => {
+          const { go } = history;
+          history.go = () => (history.go = go);
+        });
+        const shut = () => tab.waitForFunction(() => !document.querySelector('#quick').open);
+        await tab.click('#quick-close');
+        await shut();
+        await tab.waitForTimeout(2100);
+        await tab.click('#quick-open');
+        await tab.waitForSelector('#quick[open]');
+        await tab.goBack();
+        await shut();
+      },
       async 'title goes home and back restores'(tab) {
         const look = () =>
           tab.evaluate(() => [
@@ -5269,7 +5441,7 @@ try {
           await tab.waitForSelector('#d-visit[aria-pressed=true]');
           assert.equal((await moving()) > 0, !reducedMotion, at);
           assert.deepEqual(await places(), before, at);
-          assert.match(await tab.locator('#record-status').innerText(), /방문 도장을 찍었어요. 지금까지 1곳/);
+          assert.match(await tab.locator('#record-status').innerText(), /^첫 방문 도장을 찍었어요.$/);
           const day = await tab.locator('#d-date').inputValue();
           assert.equal(await tab.locator('#visit-day').textContent(), day.replaceAll('-', '.'));
           // 도장을 눌러도 지워지지 않는다. 도장이 다 내려온 뒤 버튼으로 지운다.

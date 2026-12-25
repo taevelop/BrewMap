@@ -7,7 +7,7 @@ import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
 import { lineY, nameLines, nameShape, nameSize, PICKS, placeName } from './map-name.js';
 import { busanAreas } from './busan-areas.js';
-import { replacedCafes } from './records.js';
+import { inAppName, replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
 import { cafeRowHtml, menuHtml, menuOf, plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from './cafe-row.js';
 import { createSearch } from './search.js';
@@ -92,7 +92,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
     byId.set(c.id, c);
   });
-  const { saved, visits, memos } = records;
+  const { saved, visits, memos, gone } = records;
+  const inApp = inAppName(navigator.userAgent);
 
   var activeId = null;
   var userPos = null;
@@ -170,10 +171,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       confidence: c.confidence,
     };
   }
-  const search = createSearch({ cafes, districtNames, tagLabel });
+  const search = createSearch({ cafes, districtNames, tagLabel, memoOf: (id) => memos.get(id) });
   const passQuery = (c) => search.passes(c, view.q);
   function passView(c) {
-    if (view.tab === 'saved') return saved.has(c.id);
+    // 메모만 남긴 카페도 다시 찾을 수 있게 저장 탭에 둔다.
+    if (view.tab === 'saved') return saved.has(c.id) || memos.has(c.id);
     if (view.tab === 'visit') return visits.has(c.id);
     if (view.tab === 'unvisited') return !visits.has(c.id);
     return true;
@@ -392,6 +394,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       visited: visits.has(c.id),
       distance: distLabel(c),
       memo: memos.get(c.id),
+      // 저장 탭에는 메모만 남긴 카페도 나온다. 저장한 카페와 구별한다.
+      memoOnly: view.tab === 'saved' && !saved.has(c.id) && memos.has(c.id),
       active: c.id === activeId,
       fit: currentPick()?.lacks.has(c.id) ? fitOf(view, currentPick().lacks.get(c.id)) : null,
     });
@@ -402,11 +406,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     $('more').hidden = items.length <= limit;
     listEl.innerHTML = visible.map(rowHtml).join('');
     listCard.hidden = items.length === 0;
-    emptyEl.hidden = items.length > 0 || !!currentPick();
+    const closed = renderGone();
+    emptyEl.hidden = items.length > 0 || !!currentPick() || closed > 0;
     let offerReport = false;
     if (items.length === 0) {
       const plain = !view.q && view.area === 'all' && view.tags.size === 0;
-      const noRecords = (view.tab === 'saved' && !saved.size) || (view.tab === 'visit' && !visits.size);
+      const noRecords =
+        (view.tab === 'saved' && !saved.size && !memos.size && !goneIn('saved').length) ||
+        (view.tab === 'visit' && !visits.size && !goneIn('visit').length);
       // 필터나 탭 때문에 안 보이는 카페는 이미 등록돼 있다. 어디에도 없는 것을 검색했을 때만 제보를 권한다.
       offerReport = !partialList && !noRecords && view.q !== '' && !cafes.some((c) => passQuery(c));
       emptyEl.textContent = '';
@@ -442,6 +449,86 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       }
     }
     $('empty-report-wrap').hidden = !offerReport;
+  }
+  // 지금 목록에 없는 카페의 기록. 지도와 상세는 없지만 이름, 동네, 방문일, 메모는 남아 있다.
+  // 목록을 다 받지 못했으면 문을 닫았다고 말하지 않는다.
+  const goneIn = (tab) =>
+    [...gone.values()].filter((g) => (tab === 'visit' ? g.visit : g.saved || g.memo));
+  let goneTab = null;
+  function renderGone() {
+    // 지웠다는 안내와 「되돌리기」는 그 탭에서만 보인다.
+    if (view.tab !== goneTab) {
+      goneTab = view.tab;
+      $('gone-status').textContent = '';
+    }
+    const shown =
+      ['saved', 'visit'].includes(view.tab) && !view.q && !view.tags.size && !currentPick()
+        ? goneIn(view.tab).filter((g) =>
+            g.area
+              ? (city === 'all' || g.area.startsWith(city + '/')) && (view.area === 'all' || view.area === g.area)
+              : city === 'all' && view.area === 'all',
+          )
+        : [];
+    $('gone').hidden = !shown.length;
+    $('gone-title').textContent = (partialList ? '지금 목록에 없는 카페 ' : '문 닫은 카페 ') + shown.length + '곳';
+    $('gone-note').textContent = partialList
+      ? '카페 목록을 다 받지 못해 빠져 보일 수 있어요. 기록은 그대로 남아 있어요.'
+      : '문을 닫았거나 목록에서 빠진 카페예요. 기록은 그대로 남아 있어요.';
+    $('gone-list').replaceChildren(
+      ...shown.map((g) => {
+        const row = el('li', 'row gone-row');
+        const top = el('span', 'row-top');
+        top.append(el('span', 'row-name', g.name ? shortName(g.name) : '이름을 알 수 없는 카페'));
+        const marks = el('span', 'row-marks');
+        if (!partialList) marks.append(el('span', 'tag tag-closed', '문 닫음'));
+        top.append(marks);
+        const where = [g.area?.split('/')[1], g.visit && g.visit.replaceAll('-', '.') + ' 방문'].filter(Boolean);
+        row.append(top, el('span', 'row-meta', where.join(' · ')));
+        // 계정 기록은 서버에 있어 여기서 지우지 않는다.
+        if (!records.account) {
+          const forget = el('button', 'gone-forget', '기록 지우기');
+          forget.type = 'button';
+          forget.setAttribute('aria-label', '기록 지우기: ' + (g.name || '이름을 알 수 없는 카페'));
+          forget.onclick = () => forgetGone(g);
+          top.append(forget);
+        }
+        if (g.memo) {
+          const memo = el('span', 'memo-preview');
+          memo.innerHTML = '<svg class="glyph" aria-hidden="true"><use href="#glyph-pencil"></use></svg>';
+          memo.append(el('span', 'memo-preview-text', g.memo.replace(/\s+/g, ' ')));
+          row.append(memo);
+        }
+        return row;
+      }),
+    );
+    return shown.length;
+  }
+  function forgetGone(g) {
+    const name = g.name ? shortName(g.name) : '이름을 알 수 없는 카페';
+    if (!confirm(name + '의 저장·방문·메모 기록을 이 기기에서 지울까요?')) return;
+    const status = $('gone-status');
+    let row;
+    try {
+      row = records.forget(g.id);
+    } catch {
+      status.textContent = '기록을 지우지 못했어요. 다시 시도해 주세요.';
+      return;
+    }
+    render();
+    status.textContent = name + '의 기록을 지웠어요. ';
+    const undo = el('button', 'record-undo', '되돌리기');
+    undo.type = 'button';
+    undo.onclick = () => {
+      try {
+        records.restore(row);
+        status.textContent = name + '의 기록을 되살렸어요.';
+      } catch {
+        status.textContent = '기록을 되살리지 못했어요. 다시 시도해 주세요.';
+        status.append(undo);
+      }
+      render();
+    };
+    status.append(undo);
   }
   function highlightRows() {
     var rows = listEl.children;
@@ -2310,9 +2397,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
     $('record-scope').textContent = records.account
       ? '저장한 카페와 방문 기록, 메모가 계정에 동기화됩니다.'
-      : accountsEnabled
-        ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
-        : '이 기기에만 기록됩니다. 브라우저 데이터를 지우면 기록도 사라져요.';
+      : inApp
+        ? '기록은 ' + inApp + ' 앱 안에만 남아요. Safari나 Chrome에서 열면 보이지 않아요.'
+        : accountsEnabled
+          ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
+          : '기록은 이 브라우저에만 남아요. 오래 열지 않거나 데이터를 지우면 사라질 수 있어요.';
 
     dTags.replaceChildren(
       ...[...(c.confidence === 'X' ? ['메뉴 미확인'] : []), ...menuOf(c).map((t) => TAG_LABEL[t] || tagLabel(t))].map((label) =>
@@ -2377,6 +2466,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   // 상세 창, 큰 지도, 질문 창은 방문 기록 한 칸을 함께 쓴다. 뒤로 가기는 창만 닫는다.
   let leaving = false;
+  let leaveTimer = 0;
   let leftAt = 0;
   const overlayState = () => history.state?.brewmapOverlay;
   const openOverlay = () => (quickEl.open ? quick.mode : mapExpanded ? 'map' : detailEl.hidden ? null : activeId);
@@ -2479,6 +2569,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (leaving || !overlayState()) return;
     leaving = true;
     leftAt = scrollY;
+    // 닫자마자 새로 고치면 브라우저가 이 이동을 버려 popstate 가 오지 않을 수 있다. 그대로 두면 창을 다시 열지도 닫지도 못한다.
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => (leaving = false), 2000);
     const under = history.state.brewmapQuick;
     const steps = quickModes.includes(overlayState()) ? quick.depth : all && under ? 1 + (under.depth ?? 0) : 0;
     history.go(-1 - steps);
@@ -2506,6 +2599,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       event.stopImmediatePropagation();
       const left = leaving;
       leaving = false;
+      clearTimeout(leaveTimer);
       if (turned) {
         turnPage();
         if (!overlayState()) history.scrollRestoration = 'auto';
@@ -3253,6 +3347,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const focused = document.activeElement;
     const text = dMemo.value;
     const newVisit = field === 'visit' && value && !visits.has(id);
+    const lastVisit = visits.get(id);
     if (field === 'memo') drafts.set(id, text);
     controls.forEach((b) => (b.disabled = true));
     status.classList.remove('is-error');
@@ -3271,12 +3366,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
             : field === 'visit'
               ? value
                 ? newVisit
-                  ? '방문 도장을 찍었어요. 지금까지 ' + visits.size + '곳에 다녀왔어요.'
+                  ? stampText(byId.get(id))
                   : '방문일을 기록했습니다.'
-                : '방문 기록을 지웠습니다.'
+                : '방문 기록을 지웠어요.'
               : value
                 ? '저장한 카페에 추가했습니다.'
-                : '저장 목록에서 뺐습니다.';
+                : memos.has(id)
+                  ? '저장에서 뺐어요. 메모가 있어 저장 탭에 남아요.'
+                  : '저장 목록에서 뺐습니다.';
+        if (field === 'visit' && !value && lastVisit) {
+          // 잘못 눌러 지운 날짜를 바로 되살린다.
+          const undo = el('button', 'record-undo', '되돌리기');
+          undo.type = 'button';
+          undo.onclick = () => change('visit', lastVisit);
+          status.append(' ', undo);
+        }
         if (newVisit) visitCard.classList.add('is-landing');
         if (newVisit || (field === 'visit' && !value)) stampedAt = performance.now();
       }
@@ -3294,6 +3398,18 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       // 저장하는 동안 버튼을 끄면 초점이 사라진다.
       if (activeId === id && document.activeElement === document.body) focused.focus({ preventScroll: true });
     }
+  }
+  // 「서면·전포에서 5곳째예요」. 전체 카페 수는 적지 않는다. 카페를 등록할 때마다 뒤처져 보이지 않게 한다.
+  // 문을 닫아 목록에서 빠진 카페의 도장도 센다.
+  function stampText(c) {
+    const closed = goneIn('visit');
+    const total = visits.size + closed.length;
+    const here =
+      cafes.filter((x) => x.area === c.area && visits.has(x.id)).length + closed.filter((g) => g.area === c.area).length;
+    if (total === 1) return '첫 방문 도장을 찍었어요.';
+    return (
+      c.areaName + (here === 1 ? '에서는 처음이에요.' : '에서 ' + here + '곳째예요.') + ' 지금까지 ' + total + '곳에 다녀왔어요.'
+    );
   }
   dSave.onclick = () => change('saved', !saved.has(activeId));
   // 빠르게 두 번 누르면 방금 찍은 도장이 지워지거나, 방금 지운 도장이 다시 찍힌다.
@@ -3345,6 +3461,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         // 읽을 수 없으면 지금 화면을 그대로 둔다.
       }
     });
+  if (inApp)
+    $('records-where').textContent =
+      '지금은 ' + inApp + ' 앱 안에서 열었어요. 여기 남긴 기록은 이 앱 안에만 남고, Safari나 Chrome에서 열면 보이지 않아요.';
   function showFileStatus(message, isError = false) {
     $('records-file-status').textContent = message;
     $('records-file-status').classList.toggle('is-error', isError);
@@ -3410,7 +3529,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         same && '이미 있어 그대로 둔 기록: ' + same + '건',
         keptText && '파일과 내용이 달라 이 기기의 것을 남긴 기록: ' + keptText,
         apartText && '합쳐진 카페의 예전 기록은 화면에 보이지 않지만 이 기기에 보관했어요: ' + apartText,
-        missing && '지금 목록에 없는 카페 ' + missing + '곳의 기록은 화면에 보이지 않지만 이 기기에 보관했어요.',
+        missing && '지금 목록에 없는 카페 ' + missing + '곳의 기록은 저장·방문 탭의 목록 아래에 따로 보여요.',
       ]
         .filter(Boolean)
         .join('\n'),

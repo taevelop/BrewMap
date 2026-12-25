@@ -13,15 +13,17 @@ export function watchConnection(state, list, isLatest, keepWork) {
   let offline = !navigator.onLine && list !== 'latest';
 
   function show() {
-    const text = offline
+    const note = offline
       ? '인터넷이 끊겼어요. ' +
         (list === 'latest' ? '지금 보이는 카페는 계속 볼 수 있어요.' : '저장해 둔 목록이라 최신 정보와 다를 수 있어요.')
       : {
-          latest: startText,
+          latest: '',
           saved: '연결이 약해요. 저장해 둔 목록이라 최신 정보와 다를 수 있어요.',
           base: '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.',
           outdated: '카페 정보가 바뀌었어요.',
         }[list];
+    // 기록 안내는 연결 안내가 와도 지우지 않고 앞에 둔다.
+    const text = [startText, note].filter(Boolean).join(' ');
     const label = list === 'outdated' && !offline ? '새로 보기' : '';
     for (const place of places) {
       place.hidden = !text;
