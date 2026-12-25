@@ -2284,6 +2284,10 @@ body:has(.is-expanded) {
 #geo-credit[hidden] {
   display: none;
 }
+#geo-credit {
+  line-height: 1.3;
+  letter-spacing: -0.1px;
+}
 #geo-credit a,
 #map-credit a {
   color: inherit;

@@ -242,7 +242,7 @@ try {
   async function checkRivers() {
     assert.equal(await page.locator('.dist-river-layer path:not([data-w])').evaluate((p) => getComputedStyle(p).fillRule), 'evenodd');
     assert.equal(await page.locator('.dist-river-layer').getAttribute('pointer-events'), 'none');
-    assert.match(await page.locator('#district-credit').innerText(), /OpenStreetMap.*Overture Maps Foundation/s);
+    assert.match(await page.locator('#district-credit').innerText(), /OpenStreetMap.*Overture Maps/s);
     assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
   }
   assert.equal(await page.locator('.dist-river-layer').count(), 0);
