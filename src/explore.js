@@ -2701,6 +2701,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     cold_brew: '찬물로 오래 우린 커피',
     flat_white: '에스프레소에 우유를 넣은 부드러운 커피',
     single_origin: '한 산지의 원두로 내린 커피가 있는 곳',
+    house_blend: '여러 원두를 섞어 고유한 맛을 내는 곳',
     specialty_coffee: '품질 평가가 높은 원두를 쓰는 곳',
     roastery: '원두를 직접 볶는 곳',
     bean_sales: '원두를 사 갈 수 있는 곳',

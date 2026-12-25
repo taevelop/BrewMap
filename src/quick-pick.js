@@ -1,6 +1,6 @@
 // 「빠른 추천」에서 보여 줄 카페를 정한다. 화면을 다루지 않아 답 조합을 모두 검사할 수 있다.
 export const COFFEES = ['filter_coffee', 'decaf', 'cold_brew', 'flat_white'];
-export const EXTRAS = ['single_origin', 'specialty_coffee', 'roastery', 'bean_sales'];
+export const EXTRAS = ['single_origin', 'house_blend', 'specialty_coffee', 'roastery', 'bean_sales'];
 const SIZE = 5;
 
 // 같은 글자면 늘 같은 수. FNV-1a 뒤에 한 번 더 섞어, 비슷한 카페 ID 도 고르게 흩어지게 한다.

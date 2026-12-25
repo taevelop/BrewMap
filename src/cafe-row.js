@@ -5,11 +5,11 @@ export const TAGS = [
   ['decaf', '디카페인'],
   ['decaf_bean', '디카페인 원두'],
   ['single_origin', '싱글오리진'],
+  ['house_blend', '하우스블렌드'],
   ['flat_white', '플랫화이트'],
   ['roastery', '로스터리'],
   ['bean_sales', '원두판매'],
   ['dripbag_sales', '드립백'],
-  ['house_blend', '하우스블렌드'],
   ['specialty_coffee', '스페셜티'],
   ['espresso_machine', '에스프레소'],
 ];

@@ -3369,6 +3369,7 @@ try {
         ];
         const extras = [
           ['싱글오리진', '한 산지의 원두로 내린 커피가 있는 곳'],
+          ['하우스블렌드', '여러 원두를 섞어 고유한 맛을 내는 곳'],
           ['스페셜티', '품질 평가가 높은 원두를 쓰는 곳'],
           ['로스터리', '원두를 직접 볶는 곳'],
           ['원두판매', '원두를 사 갈 수 있는 곳'],
@@ -3383,6 +3384,8 @@ try {
         // 답의 이름은 필터에서 쓰는 이름과 같다.
         const chips = await tab.locator('#tag-row [data-key]').evaluateAll((all) => all.map((chip) => chip.textContent.replace(/[\d\s]+$/, '')));
         for (const [name] of [...coffees, ...extras]) assert(name === '상관없음' || chips.includes(name), name);
+        // 섞은 원두를 찾는 사람도 볼 수 있게 두 이름을 나란히 둔다.
+        assert.equal(chips.indexOf('하우스블렌드'), chips.indexOf('싱글오리진') + 1);
         assert.equal(await tab.locator('#quick-prev').isVisible(), false);
         await option('decaf').press('Enter');
         assert.deepEqual(
@@ -4322,7 +4325,7 @@ try {
             all.map((row) => [row.dataset.id, row.querySelector('.fit-has b').textContent, row.querySelector('.fit-lack b').textContent]),
           );
           assert.deepEqual(cards, list);
-          const names = { filter_coffee: '필터커피', cold_brew: '콜드브루', decaf: '디카페인', flat_white: '플랫화이트', single_origin: '싱글오리진', specialty_coffee: '스페셜티', roastery: '로스터리', bean_sales: '원두판매' };
+          const names = { filter_coffee: '필터커피', cold_brew: '콜드브루', decaf: '디카페인', flat_white: '플랫화이트', single_origin: '싱글오리진', house_blend: '하우스블렌드', specialty_coffee: '스페셜티', roastery: '로스터리', bean_sales: '원두판매' };
           for (const [id, has, lack] of list) {
             const c = cafes.find((x) => x.id === id);
             const all = [['동네(' + cafes.find((x) => x.area === query.area).areaName + ')', c.area === query.area], ...query.coffee.split(',').map((t) => [names[t], c.capabilities.includes(t)])];
@@ -5323,6 +5326,21 @@ try {
         }
       },
       // 창 밖에 답이 더 있으면 화살표가 보이고, 끝까지 내리면 사라진다.
+      async 'quick pick answers fit a small phone'(tab) {
+        for (const [width, height] of [[320, 568], [390, 664]]) {
+          await tab.setViewportSize({ width, height });
+          await tab.goto('about:blank');
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+          await startQuick(tab);
+          for (const [codes, answer] of [[COFFEES, 'decaf'], [EXTRAS, 'house_blend']]) {
+            await tab.waitForSelector('.quick:not(.is-turning)');
+            const answers = await tab.locator('#quick-options button').evaluateAll((all) => all.map((e) => [e.dataset.key, e.getBoundingClientRect().bottom <= innerHeight]));
+            assert.deepEqual(answers, [...codes, ''].map((code) => [code, true]), width + 'x' + height);
+            await tab.click('#quick-options [data-key="' + answer + '"]');
+          }
+        }
+      },
       async 'quick pick shows when more is below'(tab) {
         for (const [width, height] of [[667, 375], [320, 568], [390, 844], [1440, 900]]) {
           await tab.setViewportSize({ width, height });
@@ -5555,7 +5573,7 @@ try {
         assert.notEqual(await color(), ok);
       },
     };
-    const touch = ['near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'page scrolls over the small map'];
+    const touch = ['quick pick answers fit a small phone', 'near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'page scrolls over the small map'];
     const failed = [];
     const again = new Set();
     // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.

@@ -2714,6 +2714,12 @@ body:has(.is-expanded) {
   font-size: 17px;
   line-height: 1.4;
 }
+/* 작은 휴대폰에서도 답 여섯 개가 밀지 않고 다 보이게 한다. */
+@media (max-height: 600px) {
+  .is-noted > .quick-option {
+    padding-block: 7px;
+  }
+}
 /* 답이 둘뿐이라 크게 놓는다. 넓은 화면에서는 나란히 둔다. */
 .quick-group.is-cities {
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
