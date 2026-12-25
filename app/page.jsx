@@ -54,9 +54,6 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 </div>
 <button id="near-btn" class="near-btn" type="button" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#glyph-target"></use></svg><span>가까운 순</span></button>
 </div>
-<div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
-<span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
-</div>
 <button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">빠른 추천 <span aria-hidden="true">→</span></button>
 <div class="loc-line">
 <p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
@@ -67,7 +64,7 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 <button class="tab is-on" type="button" data-tab="all" aria-pressed="true">전체</button>
 <button class="tab" type="button" id="saved" data-tab="saved" aria-pressed="false">저장</button>
 <button class="tab" type="button" data-tab="visit" aria-pressed="false">방문</button>
-<button class="tab" type="button" data-tab="unvisited" aria-pressed="false">미방문</button>
+<button class="tab" type="button" data-tab="unvisited" aria-pressed="false" hidden>미방문</button>
 </nav>
 <details class="records-file" id="records-file" hidden>
 <summary>기록을 파일로 보관하고 옮기기</summary>
@@ -98,7 +95,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <section class="card dist-card" id="map" aria-label="지역 분포">
 <div class="dist-head">
 <h2 class="dist-title" tabindex="-1">카페 분포</h2>
-<div class="legend" aria-hidden="true">
+<div class="legend" id="legend" aria-hidden="true" hidden>
 <span class="legend-item"><i class="lg-dot lg-visit"></i>방문</span>
 <span class="legend-item"><i class="lg-dot lg-saved"></i>저장</span>
 <span class="legend-item"><i class="lg-dot lg-all"></i>일반</span>
@@ -122,7 +119,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="district-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · 서울 구 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">©&nbsp;OpenStreetMap</a></span> · 경계 단순화</span>
 <span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
-<span class="map-zoom-badge" id="map-zoom-badge" hidden>1.0x</span>
+<span class="map-zoom-badge" id="map-zoom-badge" hidden></span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">
 <button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
 <button class="map-icon-btn" id="map-locate-btn" type="button" aria-label="내 위치로 이동">

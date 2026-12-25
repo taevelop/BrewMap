@@ -325,7 +325,8 @@ a:focus-visible {
 }
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .records-file {
@@ -1980,17 +1981,6 @@ body:has(.is-expanded) {
   }
 }
 
-/* 보이는 높이 32px 은 그대로 두고 누르는 영역만 44px 로 넓힌다. */
-#quick-chips {
-  margin-block: -6px;
-}
-#quick-chips button {
-  height: 44px;
-  border-block: 6px solid transparent;
-  background-clip: padding-box;
-  padding: 0 10px;
-  font-size: 12px;
-}
 .filter-line:has(> #area-row:empty) {
   display: none;
 }
@@ -2069,12 +2059,6 @@ body:has(.is-expanded) {
 #record-status {
   color: var(--green);
 }
-/* 버튼이 채워지기 전에도 32px 을 차지한다(44 - 12). 누르는 영역이 44px 인 버튼도 들어간다. */
-#quick-chips {
-  width: 100%;
-  min-height: 44px;
-  margin-block: -6px;
-}
 /* 카페를 불러오는 동안(#shell[inert]) 목록이 뜬 뒤와 같은 자리를 잡아 화면이 밀리지 않게 한다. */
 /* 1초 안에 열리면 아무것도 보이지 않는다. 늦어지면 누를 수 없는 것을 흐리게 하고 화면 아래에 이유를 띄운다. */
 @keyframes still-loading {
@@ -2087,7 +2071,7 @@ body:has(.is-expanded) {
     visibility: visible;
   }
 }
-#shell[inert] :is(.search-line, #quick-chips, .quick-open, .tabs, .filters, #map) {
+#shell[inert] :is(.search-line, .quick-open, .tabs, .filters, #map) {
   animation: still-loading 150ms 1s forwards;
 }
 #shell[inert] #load-state {
@@ -2407,7 +2391,7 @@ body:has(.is-expanded) {
   }
 }
 /* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
-#shell:has(#load-state a) :is(.search-line, #quick-chips, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
+#shell:has(#load-state a) :is(.search-line, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
   display: none !important;
 }
 #load-state:has(a) {

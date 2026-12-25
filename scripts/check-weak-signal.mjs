@@ -440,7 +440,7 @@ const checks = {
           await page.waitForSelector('#quick:not(.is-turning)');
         } else await page.click('#map-zoom-in');
         const before = await pressable(page, view);
-        const zoom = await page.locator('#map-zoom-badge').innerText();
+        const seenMap = await page.locator('#dist-svg').getAttribute('viewBox');
 
         await recover(context, server);
         const reload = page.locator(view === '#quick' ? '#quick-note' : '#detail-note').getByRole('button', { name: '새로 보기' });
@@ -459,7 +459,7 @@ const checks = {
           assert.equal(await page.locator('#quick-options button').nth(1).getAttribute('aria-pressed'), 'true', at);
         } else {
           assert.equal(await page.locator('#dist-map-wrap').evaluate((e) => e.classList.contains('is-expanded')), true, at);
-          assert.equal(await page.locator('#map-zoom-badge').innerText(), zoom, at);
+          assert.equal(await page.locator('#dist-svg').getAttribute('viewBox'), seenMap, at);
         }
         await context.close();
         server.cafes = catalog;
