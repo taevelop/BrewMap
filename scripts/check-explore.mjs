@@ -905,6 +905,28 @@ try {
           }
         }
       },
+      async 'the detail pin points at the cafe'(tab) {
+        const image = await readFile('favicon-16x16.png');
+        await tab.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'image/png', body: image }));
+        const cafe = actual[0];
+        const world = getMapProvider().project(cafe.latitude, cafe.longitude, 16);
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          await tab.goto(base + '/?cafe=' + cafe.id);
+          await tab.waitForFunction(() => {
+            const images = [...document.querySelectorAll('#d-map img')];
+            return images.length > 1 && images.every((img) => img.complete && img.naturalWidth > 0);
+          });
+          const gap = await tab.evaluate((at) => {
+            const tile = document.querySelector('.detail-tiles img');
+            const [x, y] = tile.src.match(/16\/(\d+)\/(\d+)\.png$/).slice(1).map(Number);
+            const from = tile.getBoundingClientRect();
+            const pin = document.querySelector('.detail-marker').getBoundingClientRect();
+            return [pin.left + pin.width / 2 - (from.left + at.x - x * 256), pin.bottom - (from.top + at.y - y * 256)];
+          }, world);
+          assert(gap.every((v) => Math.abs(v) <= 1), width + ' ' + gap);
+        }
+      },
       async 'first cafes show before the program is ready'(tab) {
         const early = tab.locator('#shell[inert] #list .row');
         const html = () => tab.locator('#list .row').evaluateAll((all) => all.map((e) => e.outerHTML));
@@ -2442,6 +2464,7 @@ try {
               release();
               await tab.waitForSelector('#shell:not([inert])');
               const now = await layout();
+              assert.equal(await tab.getByRole('heading', { level: 1, name: /^브루맵/ }).count(), 1, at);
               assert.equal(
                 await tab.locator('#count-line').innerText(),
                 actual.length + '곳 · 저장 ' + records + ' · 방문 ' + records,

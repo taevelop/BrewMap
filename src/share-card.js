@@ -8,7 +8,7 @@ export const siteCardDescription = '질문 세 개로 내 취향에 맞는 카�
 // 검색 결과에 나오는 설명. 지역 이름을 남긴다.
 export const siteDescription = '부산과 서울의 디카페인·필터커피 카페를 질문 3개로 찾아보세요.';
 // 메신저는 그림을 주소별로 오래 보관한다. 그림을 바꾸면 파일 이름도 바꾼다.
-export const siteImagePath = '/share/site-20261224.png';
+export const siteImagePath = '/share/site-20261225.png';
 
 const image = (url, alt) => ({ url, width: 1200, height: 630, type: 'image/png', alt });
 const siteName = { type: 'website', locale: 'ko_KR', siteName: '브루맵' };

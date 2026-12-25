@@ -1,3 +1,7 @@
+Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+Copyright 2018 The BM JUA Project Authors
+Copyright 2014-2021 Adobe (http://www.adobe.com/).
+
 This Font Software is licensed under the SIL Open Font License,
 Version 1.1.
 
