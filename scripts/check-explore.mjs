@@ -3691,7 +3691,6 @@ try {
             if (place === district) {
               const chip = tab.locator('#area-row [data-key="' + district + '"]');
               const inside = placed.filter((c) => c.district === district && c.capabilities.includes('decaf')).length;
-              await tab.click('#pick-all');
               assert.deepEqual([await chip.getAttribute('aria-pressed'), await tab.locator('#result-count').innerText()], ['true', '카페 ' + inside + '곳']);
               await chip.click();
               assert.deepEqual([param(tab, 'area'), await chip.getAttribute('aria-pressed')], [null, 'false']);
