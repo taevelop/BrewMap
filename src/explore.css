@@ -2476,7 +2476,7 @@ body:has(.is-expanded) {
   }
 }
 
-/* 3문항 빠른 추천 */
+/* 빠른 추천 */
 .quick-open {
   width: 100%;
   min-height: 44px;

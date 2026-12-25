@@ -2703,6 +2703,7 @@ try {
         ]) {
           await tab.locator('#quick-open').press('Enter');
           assert.equal(await isOpen(), true);
+          assert.equal(await tab.locator('#quick-open').textContent(), '빠른 추천 →');
           assert.equal(await focused(tab), 'quick-title');
           await close();
           await settle(tab);

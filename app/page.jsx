@@ -55,7 +55,7 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
 <span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
 </div>
-<button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">3문항 빠른 추천 <span aria-hidden="true">→</span></button>
+<button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">빠른 추천 <span aria-hidden="true">→</span></button>
 <div class="loc-line">
 <p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
 <button class="chip" id="loc-area" type="button" aria-haspopup="dialog" hidden>지역 고르기</button>
