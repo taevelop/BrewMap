@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 // 앱 앞에 두는 중계 서버. 서비스 워커가 보낸 요청까지 포함해 약한 신호와 새 배포를 흉내 낸다.
 // tls 에 { key, cert } 를 주면 https 로 연다. PC 의 광고 차단 프로그램이 http 응답과 서비스 워커를 바꾸는 것을 피할 때 쓴다.
 // server.answer(주소)가 돌려주는 값: 'ok' | 'hang'(답하지 않음) | 'drop'(연결 끊음) | 상태 번호 | { delay: 밀리초 }
-export async function flakyServer(port, target, tls) {
+export async function flakyServer(target, tls) {
   const held = new Set();
   const server = {
     target,
@@ -75,6 +75,8 @@ export async function flakyServer(port, target, tls) {
     else if (answer.delay) setTimeout(() => reply(req, res), answer.delay);
     else reply(req, res);
   });
-  await new Promise((done) => listener.listen(port, '127.0.0.1', done));
+  // 운영체제가 고른 빈 포트로 연다. 실제 포트는 server.port 에 있다.
+  await new Promise((done) => listener.listen(0, '127.0.0.1', done));
+  server.port = listener.address().port;
   return server;
 }

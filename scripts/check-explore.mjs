@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { freePort } from './free-port.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
@@ -91,7 +92,7 @@ function roadTile() {
   });
   return Buffer.from(pbf.finish());
 }
-const port = 37182;
+const port = await freePort();
 const base = 'http://127.0.0.1:' + port;
 const accounts = process.env.NEXT_PUBLIC_ENABLE_ACCOUNTS === 'true';
 const server = spawn(

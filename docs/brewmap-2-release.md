@@ -247,11 +247,11 @@ self.addEventListener('activate', (event) => {
 
 ## 로컬 검수
 
-- npm run build 이후 npm run test:explore를 실행한다. Chrome을 사용하며 BREWMAP_BROWSER로 Playwright 채널을 지정할 수 있다. 로컬 서버 포트는 37182다.
+- npm run build 이후 npm run test:explore를 실행한다. Chrome을 사용하며 BREWMAP_BROWSER로 Playwright 채널을 지정할 수 있다. 로컬 서버 포트는 실행할 때마다 빈 포트를 고른다.
 - 테스트는 공개 목록, 의도적인 API 503 응답과 기본 목록 전환, 서울 가상 자료, 계정·제보 모의 응답을 사용한다. BREWMAP_MAP_QA=1로 실행하면 동네 화면의 벡터 타일과 상세 화면의 OpenStreetMap 타일, 매장 마커를 검사한다. 기본 실행은 외부 지도 연결 실패 시 안내를 검사한다.
 - npm run test:records는 PGlite에서 계정별 권한, 비로그인 저장, 가져오기 충돌, 익명 접근 거부를 검사한다. npm run data:check는 초기 CSV와 공개 목록의 외부 지도 링크를 검사한다.
-- npm run test:signal은 중계 서버로 답하지 않는 서버, 끊긴 연결, 새 배포를 흉내 내어 실제 서비스 워커를 검사한다. 로컬 서버 포트는 37184부터 37188까지다. 중계 서버 네 개로 검사 네 개를 동시에 돌린다. AdGuard처럼 http 응답을 바꾸는 프로그램이 있는 PC에서는 서비스 워커의 저장소가 지워져 실패한다. 이때는 `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj "/CN=localhost"`로 만든 두 파일의 폴더를 BREWMAP_TEST_TLS로 주면 https로 검사한다. 두 파일은 저장소 밖에 둔다.
-- npm run test:seo는 빌드 결과의 robots.txt, 사이트맵, 공유 미리보기 정보를 검사한다. 로컬 서버 포트는 37183이다.
+- npm run test:signal은 중계 서버로 답하지 않는 서버, 끊긴 연결, 새 배포를 흉내 내어 실제 서비스 워커를 검사한다. 앱 서버와 중계 서버 모두 실행할 때마다 빈 포트를 고른다. 중계 서버 네 개로 검사 네 개를 동시에 돌린다. AdGuard처럼 http 응답을 바꾸는 프로그램이 있는 PC에서는 서비스 워커의 저장소가 지워져 실패한다. 이때는 `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj "/CN=localhost"`로 만든 두 파일의 폴더를 BREWMAP_TEST_TLS로 주면 https로 검사한다. 두 파일은 저장소 밖에 둔다.
+- npm run test:seo는 빌드 결과의 robots.txt, 사이트맵, 공유 미리보기 정보를 검사한다. 로컬 서버 포트는 실행할 때마다 빈 포트를 고른다.
 - 2.0 이전 기기 저장 목록(brewmap.savedCafes.v1)은 앱을 열 때 새 기록(brewmap.guest.v2)에 더한다. 이전 목록은 고치지 않고, 처리한 목록은 brewmap.savedCafesSeen.v1에 남겨 해제한 카페가 되살아나지 않게 한다. 숨긴 중복 카페 19곳의 기록은 남은 카페로 옮긴다. 메모나 방문일이 서로 다르면 남은 카페의 것을 보여 주고, 숨긴 카페의 것은 지우지 않고 기기에 남긴다.
 - 쓰던 메모는 「메모 저장」을 누르지 않아도 상세를 닫을 때, 다른 카페를 열 때, 새로고침하거나 다른 주소로 가거나 탭을 닫거나 다른 앱으로 넘어갈 때 저장한다. 바꾸지 않았거나 빈칸만 친 메모는 저장하지 않는다. 계정에 저장할 때는 화면이 닫혀도 요청을 끝까지 보낸다(keepalive).
 - 기기 기록은 그 브라우저의 저장 공간(localStorage)에 있다. 상세의 기록 안내와 「기록을 파일로 보관하고 옮기기」는 오래 열지 않거나 브라우저 데이터를 지우면 사라질 수 있다고 알린다. 인스타그램, 카카오톡, 페이스북, 네이버, 라인 앱 안에서 열면 기록이 그 앱 안에만 남는다고 앱 이름과 함께 알린다.
