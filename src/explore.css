@@ -2375,6 +2375,38 @@ body:has(.is-expanded) {
     fill: #30353b;
   }
 }
+/* 강은 바다보다 조금 진하고, 하구에서 바다색이 된다. */
+.dist-river-layer path {
+  fill: var(--river, #a9cfe6);
+  fill-rule: evenodd;
+}
+.dist-river-layer path[data-w] {
+  fill: none;
+  stroke: var(--river, #a9cfe6);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.water-river {
+  stop-color: #a9cfe6;
+}
+.water-sea {
+  stop-color: #cfdeeb;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-river-layer path {
+    fill: var(--river, #3f6f8f);
+  }
+  .dist-river-layer path[data-w] {
+    fill: none;
+    stroke: var(--river, #3f6f8f);
+  }
+  .water-river {
+    stop-color: #3f6f8f;
+  }
+  .water-sea {
+    stop-color: #131c29;
+  }
+}
 [data-level='street'] .dist-surroundings {
   display: none;
 }

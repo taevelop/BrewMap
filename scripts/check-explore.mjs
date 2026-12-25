@@ -239,6 +239,13 @@ try {
   await ready();
   await showsAll(actual.length);
   assert.equal(await page.locator('.dist-land').count(), 17);
+  async function checkRivers() {
+    assert.equal(await page.locator('.dist-river-layer path:not([data-w])').evaluate((p) => getComputedStyle(p).fillRule), 'evenodd');
+    assert.equal(await page.locator('.dist-river-layer').getAttribute('pointer-events'), 'none');
+    assert.match(await page.locator('#district-credit').innerText(), /OpenStreetMap.*Overture Maps Foundation/s);
+    assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
+  }
+  assert.equal(await page.locator('.dist-river-layer').count(), 0);
   await click('.dist-cluster:has-text("서울") .city-label');
   assert.equal(await page.locator('.dist-land').count(), 25);
   const seoulLooks = await checkDistricts('seoul');
@@ -246,7 +253,7 @@ try {
     await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
     'none',
   );
-  assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
+  await checkRivers();
   assert.equal(await page.locator('.street-layer svg').count(), 0);
   await page.screenshot({ animations: 'disabled', path: '.next/seoul-city.png' });
   await showsAll(actual.filter((c) => c.city === 'seoul').length);
@@ -274,7 +281,7 @@ try {
     await page.locator('.dist-surroundings').evaluate((el) => getComputedStyle(el).pointerEvents),
     'none',
   );
-  assert.equal(await page.locator('.dist-river-layer').getAttribute('clip-path'), 'url(#river-clip)');
+  await checkRivers();
   await page.screenshot({ animations: 'disabled', path: '.next/mobile.png' });
   await page.locator('#area-row button').filter({ hasText: '전포' }).click();
   if (process.env.BREWMAP_MAP_QA)

@@ -118,7 +118,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <p id="map-note-text" role="status"></p>
 <button class="chip" id="map-note-area" type="button" aria-haspopup="dialog">지역 고르기</button>
 </div>
-<span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="district-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · 서울 구 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">©&nbsp;OpenStreetMap</a></span> · 경계 단순화</span>
+<span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="district-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · 서울 구·강 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">©&nbsp;OpenStreetMap 기여자</a>, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener noreferrer">Overture Maps Foundation</a></span> · 경계 단순화</span>
 <span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
 <span class="map-zoom-badge" id="map-zoom-badge" hidden></span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">

@@ -5,6 +5,7 @@
 - `src/korea.json`은 [geoBoundaries gbOpen KOR ADM1](https://www.geoboundaries.org/api/current/gbOpen/KOR/ADM1/)의 Natural Earth 2021 자료를 사용한다. Public Domain.
 - `src/seoul.json`은 [OpenStreetMap](https://www.openstreetmap.org/copyright)의 서울 25개 구 경계(`boundary=administrative`, `admin_level=6`, 2026-12-22)를 [Overpass API](https://overpass-api.de/)로 받아 만들었다. © OpenStreetMap 기여자. 이 파일은 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따른다. 이웃한 구가 같은 선을 쓰도록 구가 만나는 점을 고정하고, 나머지 선은 210m 오차 안에서 단순화했다.
 - 이전에 쓰던 geoBoundaries ADM2의 서울 구 경계는 실제보다 남쪽으로 약 1.1km, 동쪽으로 약 0.4km 밀려 있어(구 중심점 비교의 중앙값) 쓰지 않는다.
+- [부산·서울 강 자료](../src/rivers.json)는 [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) 2026-12-16.0의 base/water에서 가져왔다. © [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright), Overture Maps Foundation. 이 파일은 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따른다. 물 면을 합쳐 25m 오차로 단순화하고 도시 경계로 잘랐다. 섬은 구멍으로 남기고 가는 하천은 선으로 보완했다.
 - `src/surroundings.json`은 [geoBoundaries gbOpen KOR ADM2](https://www.geoboundaries.org/api/current/gbOpen/KOR/ADM2/)에서 부산과 서울 인근의 육지를 병합한 배경이며 선택할 수 없다. © geoBoundaries, [citypopulation.de](https://www.citypopulation.de/en/southkorea/admin/), 2020. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - geoBoundaries 자료는 simplified GeoJSON에서 작은 도형을 생략하고 경계를 단순화했다. 모든 경계의 좌표는 소수점 네 자리로 반올림하고 지명은 한글로 표기했다. 행정 경계와 강은 탐색용 약도다.
 - `src/busan.json`은 기존 브루맵 부산 지도를 유지한다.
