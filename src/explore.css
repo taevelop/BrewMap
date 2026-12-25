@@ -2367,6 +2367,24 @@ body:has(.is-expanded) {
   }
 }
 
+/* 한 곳짜리 숫자와 점 옆의 카페 이름. 역 이름(파랑)과 구별되게 숫자 원의 갈색으로 쓴다. */
+.dist-cafe-name-layer text {
+  fill: #4a2e17;
+  stroke: white;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 700;
+  text-anchor: middle;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  .dist-cafe-name-layer text {
+    fill: #f0d9c2;
+    stroke: #16202e;
+  }
+}
+
 .dist-surroundings {
   fill: #d3d6d9;
 }

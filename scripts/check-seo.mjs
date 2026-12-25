@@ -8,9 +8,10 @@ import catalog from '../data/public-cafes.json' with { type: 'json' };
 import { shareCafe, siteCardDescription, siteDescription, siteTitle } from '../src/share-card.js';
 import { drawable, fitName } from '../src/share-image.js';
 import { siteUrl } from '../src/site.js';
+import { freePort } from './free-port.mjs';
 
 const require = createRequire(import.meta.url);
-const port = 37183;
+const port = await freePort();
 const server = spawn(
   process.execPath,
   [require.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', String(port)],
