@@ -5,9 +5,9 @@ import { siteTagline } from './share-card.js';
 
 // 앞의 글꼴에 없는 글자는 다음 글꼴로 그린다. 영문은 Fredoka, 한글과 숫자는 Jua, Jua 에 없는 한글과 한자는 Noto Sans KR 이다.
 const fonts = [
-  { name: 'Fredoka', file: 'assets/fonts/Fredoka-SemiBold-subset.ttf' },
-  { name: 'Jua', file: 'assets/fonts/Jua-Regular-subset.ttf' },
-  { name: 'Noto Sans KR', file: 'assets/fonts/NotoSansKR-Bold-subset.otf' },
+  { name: 'Fredoka', file: 'Fredoka-SemiBold-subset.ttf' },
+  { name: 'Jua', file: 'Jua-Regular-subset.ttf' },
+  { name: 'Noto Sans KR', file: 'NotoSansKR-Bold-subset.otf' },
 ];
 const fontFamily = fonts.map(({ name }) => name).join(', ');
 const cream = '#f8ebd2';
@@ -94,7 +94,7 @@ export async function drawCard(ImageResponse, cafe) {
   const [logo, ...files] = await Promise.all([
     // 로고의 흐림 효과를 요청마다 그리지 않도록 미리 그린 그림을 쓴다. scripts/generate-icons.mjs 가 만든다.
     readFile(join(process.cwd(), 'assets/share/logo.png')),
-    ...fonts.map(({ file }) => readFile(join(process.cwd(), file))),
+    ...fonts.map(({ file }) => readFile(join(process.cwd(), 'assets/fonts', file))),
   ]);
   const response = new ImageResponse(card(logo, cafe ? cafeText(cafe) : siteText()), {
     width: 1200,
