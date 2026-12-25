@@ -938,11 +938,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const others = clusterSpots.includes(spot)
       ? clusterSpots.filter((other) => other !== spot)
       : [...shownIds].filter((id) => id !== previewId).map((id) => [...cafeCoords[id], dotRadius(id) + 1]);
-    const marks = [];
-    for (const other of others) {
+    const marks = others.map((other) => {
       const [ox, oy] = toPx(other);
-      if (Math.abs(ox - x) < size.w + 40 && Math.abs(oy - y) < size.h + 40) marks.push({ x: ox, y: oy, r: radius(other[2]) });
-    }
+      return { x: ox, y: oy, r: radius(other[2]) };
+    });
     if (last && (last.z !== mapCam.z || distSvg.classList.contains('is-panning'))) holdName();
     const moving = !!last && nameTimer > 0;
     nameBox = placeName({ x, y, r: radius(spot[2]) }, size, room, moving ? [] : marks, last, moving);

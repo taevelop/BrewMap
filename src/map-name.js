@@ -40,6 +40,9 @@ const distance = (box, { x, y }) =>
 export function placeName({ x, y, r }, { w, h }, { width, height, buttons }, marks, last, moving) {
   const edge = 6;
   let best = null;
+  // 이름표가 닿을 수 있는 곳의 점만 본다.
+  const far = r + TAIL + LIFTS.at(-1);
+  const near = marks.filter((m) => Math.abs(m.x - x) < w + far + m.r && Math.abs(m.y - y) < h + far + m.r);
   for (const lift of LIFTS)
     for (const [side, dislike] of Object.entries(SIDES)) {
       const upright = side === 'top' || side === 'bottom';
@@ -68,7 +71,7 @@ export function placeName({ x, y, r }, { w, h }, { width, height, buttons }, mar
           const tail = upright
             ? { left: x, right: x, top: Math.min(y, box.bottom), bottom: Math.max(y, box.top) }
             : { top: y, bottom: y, left: Math.min(x, box.right), right: Math.max(x, box.left) };
-          for (const m of marks) cost += HIDDEN * Math.max(0, 1 - Math.min(distance(box, m), distance(tail, m)) / m.r);
+          for (const m of near) cost += HIDDEN * Math.max(0, 1 - Math.min(distance(box, m), distance(tail, m)) / m.r);
           if (last?.side === side && last.shift === shift && last.lift === lift) cost -= moving ? STAY_MOVING : STAY;
           if (!best || cost < best.cost) best = { ...box, side, shift, lift, cost };
         }
