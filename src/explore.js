@@ -1411,10 +1411,27 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
     if (byDistrict && !sameLayout) {
       const size = Math.min(13, 9 + (mapCam.z - 1) * 1.6);
-      const h = size / 2 + 1;
+      // 글꼴은 기기마다 폭과 높이가 달라(리눅스와 윈도의 대신 쓰는 한글 글꼴) 글자 상자를 실제로 잰다.
+      // w, h 는 상자의 반 너비와 반 높이(숫자 원과 같은 단위), dx, dy 는 글자 기준점에서 상자 가운데까지(지도 단위)다.
+      const boxes = new Map();
+      for (const label of districtMarks.values()) {
+        label.el.setAttribute('font-size', size / zScale);
+        const b = label.el.getBBox();
+        const [x, y] = ['x', 'y'].map((key) => Number(label.el.getAttribute(key)) || 0);
+        // 지도가 화면에 없으면 잴 수 없으니 한 글자를 글자 크기만큼으로 친다.
+        boxes.set(
+          label,
+          b.width
+            ? { w: (b.width / 2) * zScale + 1, h: (b.height / 2) * zScale + 1, dx: b.x + b.width / 2 - x, dy: b.y + b.height / 2 - y }
+            : { w: (size * label.name.length) / 2, h: size / 2 + 1, dx: 0, dy: 0 },
+        );
+      }
       const occupied = groups.map((g) => ({ x: g.x, y: g.y, r: numberSize(g) + 1 }));
-      const place = ({ el, name, ring }, [x, y], anywhere) => {
-        const w = (size * name.length) / 2;
+      const place = (label, at, anywhere) => {
+        const { el, ring } = label;
+        const { w, h, dx, dy } = boxes.get(label);
+        // 글자 상자의 가운데. 기준점(at)은 상자 가운데에서 dx, dy 만큼 떨어져 있다.
+        const [x, y] = [at[0] + dx, at[1] + dy];
         const covered = occupied.some((b) => {
           const [dx, dy] = [Math.abs(b.x - x) * zScale, Math.abs(b.y - y) * zScale];
           return b.r ? Math.hypot(Math.max(0, dx - w), Math.max(0, dy - h)) < b.r : dx < w + b.w && dy < h + b.h;
@@ -1422,13 +1439,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         // 자리를 옮긴 이름은 글자 전체가, 숫자에 붙인 이름은 가운데가 자기 구 안에 들어가야 한다.
         const inside = () =>
           anywhere === 'center'
-            ? inRing([x, y], ring)
+            ? inRing(at, ring)
             : [-1, 0, 1].every((i) => [-1, 1].every((j) => inRing([x + (i * w) / zScale, y + (j * h) / zScale], ring)));
         if (covered || !(anywhere === true || inside())) return false;
         el.style.opacity = '0.92';
-        el.setAttribute('x', x.toFixed(5));
-        el.setAttribute('y', y.toFixed(5));
-        el.setAttribute('font-size', size / zScale);
+        el.setAttribute('x', at[0].toFixed(5));
+        el.setAttribute('y', at[1].toFixed(5));
         el.style.strokeWidth = 2.2 / zScale;
         occupied.push({ x, y, w, h });
         return true;
@@ -1444,10 +1460,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
           empty.push(label);
           continue;
         }
+        const { w, h, dx, dy } = boxes.get(label);
         const gap = (numberSize(g) + 2.5 + h) / zScale;
-        const side = (numberSize(g) + 2.5 + (size * label.name.length) / 2) / zScale;
+        const side = (numberSize(g) + 2.5 + w) / zScale;
         const far = ([x, y]) => Math.hypot(x - g.x, y - g.y);
-        const attached = [[g.x, g.y + gap], [g.x, g.y - gap], [g.x + side, g.y], [g.x - side, g.y]];
+        // 붙인 자리는 글자 상자의 가장자리가 숫자 원에서 2.5 떨어지게 기준점을 정한다.
+        const attached = [[0, gap], [0, -gap], [side, 0], [-side, 0]].map(([ox, oy]) => [g.x + ox - dx, g.y + oy - dy]);
         attached.some((at) => place(label, at, 'center')) ||
           [...label.spots].sort((a, b) => far(a) - far(b)).some((at) => place(label, at)) ||
           attached.some((at) => place(label, at, true));
