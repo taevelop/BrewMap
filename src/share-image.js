@@ -52,7 +52,7 @@ const map = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="630" vi
 <path fill="#ead9b8" d="M62 520 150 470 210 560 196 650 96 650Z"/>
 <path fill="#e1cba3" d="M210 560 296 520 390 548 410 650 196 650Z"/>
 <path fill="#ead9b8" d="M390 548 520 520 520 650 410 650Z"/></g>
-<g fill="#6b4429" stroke="#fff8ea" stroke-width="6"><circle cx="112" cy="68" r="27"/><circle cx="286" cy="50" r="36"/><circle cx="446" cy="76" r="23"/><circle cx="50" cy="226" r="23"/><circle cx="463" cy="268" r="28"/><circle cx="60" cy="432" r="32"/><circle cx="446" cy="462" r="36"/><circle cx="256" cy="530" r="27"/><circle cx="128" cy="574" r="20"/><circle cx="386" cy="592" r="20"/></g></svg>`;
+<g fill="#6b4429" stroke="#fff8ea" stroke-width="4" opacity=".5"><circle cx="140" cy="70" r="18"/><circle cx="438" cy="90" r="14"/><circle cx="64" cy="404" r="16"/><circle cx="456" cy="490" r="19"/><circle cx="292" cy="586" r="15"/></g></svg>`;
 
 const img = (type, data, style) => {
   const src = `data:image/${type};base64,` + Buffer.from(data).toString('base64');
