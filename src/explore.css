@@ -412,7 +412,43 @@ a:focus-visible {
   flex-direction: column;
   gap: 6px;
 }
+.row-arrow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chip-row {
+    scroll-padding-inline: 52px;
+  }
+  .row-arrow {
+    position: absolute;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(to left, var(--ground) 70%, transparent);
+  }
+  .row-arrow.is-prev {
+    left: 44px;
+    background: linear-gradient(to right, var(--ground) 70%, transparent);
+  }
+  .row-arrow.is-next {
+    right: 0;
+  }
+  .row-arrow.is-next .glyph {
+    transform: scaleX(-1);
+  }
+  .row-arrow .glyph {
+    width: 32px;
+    height: 32px;
+    padding: 7px;
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+  }
+}
 .filter-line {
+  position: relative;
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
@@ -1055,10 +1091,88 @@ a:focus-visible {
     fill: #e5903d;
   }
 }
-.result-count {
-  font-size: 12px;
+/* 목록 바로 위가 원래 자리다. 그 자리가 화면 밖이면 화면 아래에, 목록을 내려 보면 화면 위에 붙는다. */
+.result-bar {
+  position: sticky;
+  top: 0;
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + var(--keyboard, 0px));
+  z-index: 5;
+  display: flex;
+  /* 조건이 많아 한 줄에 못 들어가면 결과 수와 「보기」를 아랫줄로 내려 조건을 모두 보여 준다. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 16px;
+  background: var(--ground);
+}
+.result-bar:has(.result-go:not([hidden])) {
+  background: var(--card);
+  box-shadow: var(--sheet-shadow);
+}
+.result-conds {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  max-height: 132px;
+  overflow-y: auto;
+}
+/* 보이는 높이는 32px, 누르는 영역은 44px 이다. */
+.cond {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  max-width: 100%;
+  height: 44px;
+  margin-right: 6px;
+  padding: 0 8px 0 12px;
+  border-block: 6px solid transparent;
+  border-radius: 999px;
+  background: var(--card);
+  background-clip: padding-box;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.result-bar:has(.result-go:not([hidden])) .cond {
+  background-color: var(--fill);
+}
+.cond-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cond .glyph {
+  width: 14px;
+  height: 14px;
   color: var(--quiet);
-  padding: 0 4px;
+}
+.result-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-left: auto;
+}
+.result-count {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.result-go {
+  height: 44px;
+  padding: 0 14px;
+  border-block: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--key);
+  background-clip: padding-box;
+  color: var(--on-key);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .list-card {
   padding: 6px;
@@ -1148,6 +1262,18 @@ a:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.row-tags b {
+  color: var(--text);
+  font-weight: 700;
+}
+/* 고른 메뉴가 많아도 잘리지 않게 한다. */
+.row-tags:has(b:nth-of-type(4)) {
+  white-space: normal;
+}
+/* Tab 으로 옮겨 온 줄이 위에 붙은 조건 줄에 가려지지 않게 한다. */
+.list-card .row {
+  scroll-margin-block: 72px;
 }
 .row-more {
   color: var(--text);
@@ -1820,9 +1946,6 @@ body:has(.is-expanded) {
 }
 #shell[inert] #dist-match:empty::before {
   content: '000곳';
-}
-#shell[inert] #result-count:empty {
-  display: none;
 }
 #d-map-links {
   display: grid;

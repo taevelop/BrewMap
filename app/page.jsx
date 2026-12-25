@@ -159,7 +159,13 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 </div>
 </section>
+<div class="result-bar" id="result-bar" hidden>
+<div class="result-conds" id="result-conds" role="group" aria-label="걸린 조건"></div>
+<div class="result-side">
 <p class="result-count" id="result-count" tabindex="-1" data-result-count aria-live="polite"></p>
+<button class="result-go" id="result-go" type="button" aria-label="목록 보기">보기 <span aria-hidden="true">↓</span></button>
+</div>
+</div>
 <section class="pick" id="pick" aria-labelledby="pick-title" hidden>
 <p class="pick-answers" id="pick-answers"></p>
 <h2 class="pick-title" id="pick-title" tabindex="-1"></h2>

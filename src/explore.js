@@ -36,7 +36,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 「전국」에서는 지역이 너무 많아 줄을 비운다. 빈 줄은 CSS 가 숨긴다.
     const listed = city === 'all' && cities.length > 1 ? [] : [['all', '전체'], ...AREAS];
     for (const [key, label] of listed) {
-      const chip = makeChip(label, key, () => setArea(key));
+      // 켜진 지역을 다시 누르면 풀린다. 누른 버튼이 손 밑에서 움직이지 않게 줄은 그대로 둔다.
+      const chip = makeChip(label, key, () => (view.area === key ? setArea('all', false) : setArea(key)));
       areaRow.append(chip.btn);
       areaChips.set(key, chip);
     }
@@ -292,7 +293,38 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       tagChips.set(code, chip);
     });
   }
-  function setArea(code) {
+  // 마우스로는 줄을 옆으로 밀 수 없어, 가려진 버튼이 있는 쪽에 화살표를 둔다. 손가락으로 쓰는 화면에서는 CSS 가 숨긴다.
+  // 줄의 버튼은 모두 Tab 으로 갈 수 있으므로 화살표는 초점을 받지 않는다.
+  const withMouse = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const glide = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+  const syncArrows = [areaRow, tagRow].map((row) => {
+    const [prev, next] = [-1, 1].map((side) => {
+      const arrow = el('button', 'row-arrow ' + (side < 0 ? 'is-prev' : 'is-next'));
+      arrow.type = 'button';
+      arrow.tabIndex = -1;
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.innerHTML = '<svg class="glyph"><use href="#glyph-left"></use></svg>';
+      arrow.addEventListener('mousedown', (e) => e.preventDefault());
+      arrow.addEventListener('click', () => row.scrollBy({ left: side * (row.clientWidth - 140), behavior: glide() }));
+      row.parentElement.append(arrow);
+      return arrow;
+    });
+    const sync = () => {
+      prev.hidden = row.scrollLeft < 2;
+      next.hidden = row.scrollLeft > row.scrollWidth - row.clientWidth - 2;
+    };
+    row.addEventListener('scroll', sync, { passive: true });
+    new ResizeObserver(sync).observe(row);
+    return sync;
+  });
+  // 줄 밖이나 화살표 밑에 있는 버튼을 보이는 곳까지 옮긴다.
+  function showChip(row, chip) {
+    const edge = withMouse.matches ? 44 : 0;
+    const [line, box] = [row, chip].map((node) => node.getBoundingClientRect());
+    if (box.left < line.left + (row.scrollLeft < 2 ? 0 : edge) || box.right > line.right - edge)
+      row.scrollLeft += box.left - line.left - 52;
+  }
+  function setArea(code, show = true) {
     const areaCity = code.split('/')[0];
     if (code !== 'all' && city !== areaCity) chooseCity(areaCity);
     hideMapPreview();
@@ -300,10 +332,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     fitAreaBounds(code);
     render();
     // 추천 검색이나 지도로 고른 지역 버튼이 줄 밖에 있으면 보이는 곳까지 옮긴다.
-    if (!areaChips.has(code)) return;
-    const row = areaRow.getBoundingClientRect();
-    const chip = areaChips.get(code).btn.getBoundingClientRect();
-    if (chip.left < row.left || chip.right > row.right) areaRow.scrollLeft += chip.left - row.left - 40;
+    if (show && areaChips.has(code)) showChip(areaRow, areaChips.get(code).btn);
   }
   function toggleTag(code) {
     if (view.tags.has(code)) view.tags.delete(code);
@@ -343,13 +372,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       lack: answers(answer).filter(([key]) => key === lack).map(label)[0],
     };
   }
-  const rowHtml = (c) =>
-    cafeRowHtml({
+  const rowHtml = (c) => {
+    const tags = orderedTags(c);
+    const chosen = tags.filter((t) => view.tags.has(t));
+    return cafeRowHtml({
       id: c.id,
       name: c.name,
       area: AREA_LABEL[c.area] || c.area,
       address: c.address,
-      tags: orderedTags(c).map((t) => TAG_LABEL[t] || tagLabel(t)),
+      tags: [...chosen, ...tags.filter((t) => !view.tags.has(t))].map((t) => TAG_LABEL[t] || tagLabel(t)),
+      chosen: chosen.length,
       confidence: c.confidence,
       verifiedAt: c.verified_at,
       saved: saved.has(c.id),
@@ -359,6 +391,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       active: c.id === activeId,
       fit: currentPick()?.lacks.has(c.id) ? fitOf(view, currentPick().lacks.get(c.id)) : null,
     });
+  };
   let limit = 40;
   function renderList(items) {
     const visible = items.slice(0, limit);
@@ -1757,7 +1790,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     return {
       node,
       find: () => (key ? row.querySelector('[' + attr + '="' + CSS.escape(node.dataset[key]) + '"]') : null),
-      fallback: node.closest('#map') ? '#map-expand-btn' : row === listEl ? '#tabs .is-on' : '#city-row .is-on',
+      fallback: node.closest('#map')
+        ? '#map-expand-btn'
+        : node.closest('#result-bar')
+          ? '#result-count'
+          : row === listEl
+            ? '#tabs .is-on'
+            : '#city-row .is-on',
     };
   }
   const canFocus = (node) => !!node && node.isConnected && node.getClientRects().length > 0;
@@ -1804,6 +1843,66 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
   }
 
+  // 걸린 조건과 결과 수를 목록 바로 위에 두고, 그 자리가 화면 밖이면 화면 아래에 붙인다(CSS sticky).
+  const resultBar = $('result-bar');
+  const listTop = () => (emptyEl.hidden ? listCard : emptyEl).getBoundingClientRect().top;
+  function clearSearch() {
+    searchInput.value = view.q = '';
+    searchClear.hidden = true;
+  }
+  function conditions() {
+    const place = view.area === 'all' ? city : view.area;
+    return [
+      view.tab !== 'all' && [tabsEl.querySelector('[data-tab=' + view.tab + ']').textContent, () => (view.tab = 'all')],
+      place !== 'all' && [AREA_LABEL[place] || place, () => (view.area === 'all' ? chooseCity('all') : setArea('all'))],
+      ...[...view.tags].map((t) => [TAG_LABEL[t], () => view.tags.delete(t)]),
+      view.q && ['“' + view.q + '”', clearSearch],
+      nearOn && ['가까운 순', leaveNear],
+    ].filter(Boolean);
+  }
+  function renderResultBar(count) {
+    const conds = conditions();
+    resultBar.hidden = !conds.length || !!currentPick();
+    resultCount.textContent = '카페 ' + count + '곳';
+    $('result-conds').replaceChildren(
+      ...conds.map(([label, clear]) => {
+        const button = el('button', 'cond');
+        button.type = 'button';
+        button.setAttribute('aria-label', label + ' 조건 풀기');
+        button.append(el('span', 'cond-label', label));
+        button.insertAdjacentHTML('beforeend', '<svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>');
+        button.onclick = () => {
+          // 목록을 내려 보고 있었으면 바뀐 목록의 처음부터 보여 준다.
+          const reading = listTop() < resultBar.getBoundingClientRect().top;
+          clear();
+          render();
+          if (reading) goToList('auto');
+        };
+        return button;
+      }),
+    );
+    syncResultGo();
+  }
+  function syncResultGo() {
+    $('result-go').hidden = listTop() < resultBar.getBoundingClientRect().bottom + 24;
+  }
+  function goToList(behavior = glide()) {
+    scrollBy({ top: listTop() - resultBar.offsetHeight - 16, behavior });
+  }
+  $('result-go').onclick = () => {
+    resultCount.focus({ preventScroll: true });
+    goToList();
+  };
+  window.addEventListener('scroll', syncResultGo, { passive: true });
+  new ResizeObserver(syncResultGo).observe(document.body);
+  // 휴대폰 화면 키보드는 화면 아래에 붙인 것을 가린다. 가린 만큼 올린다. 손가락으로 확대한 화면에서는 그대로 둔다.
+  const seen = window.visualViewport;
+  function liftResultBar() {
+    const covered = seen.scale > 1.01 ? 0 : document.documentElement.clientHeight - seen.height - seen.offsetTop;
+    resultBar.style.setProperty('--keyboard', Math.max(0, covered) + 'px');
+  }
+  for (const type of ['resize', 'scroll']) seen?.addEventListener(type, liftResultBar);
+
   let lastFilter = '';
   function render() {
     const spot = focusSpot();
@@ -1832,16 +1931,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     renderPick();
     renderList(items);
     renderDist(items);
-    var filtered =
-      city !== 'all' || view.tab !== 'all' || view.q !== '' || view.area !== 'all' || view.tags.size > 0;
-    resultCount.hidden = !filtered || !!currentPick();
-    resultCount.textContent = [
-      view.area === 'all' ? (city === 'all' ? '전체 지역' : city) : view.area.replace('/', ' · '),
-      { all: '카페', saved: '저장한 카페', visit: '방문한 카페', unvisited: '아직 방문하지 않은 카페' }[
-        view.tab
-      ],
-      items.length + '곳',
-    ].join(' ');
+    renderResultBar(items.length);
+    syncArrows.forEach((sync) => sync());
     distMatch.textContent = items.length + '곳';
     showPickOnMap();
     restoreFocus(spot);
@@ -2286,8 +2377,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   $('quick-map').onclick = () => {
     const answer = quickAnswer();
     quickEl.close();
-    searchInput.value = view.q = '';
-    searchClear.hidden = true;
+    clearSearch();
     view.tab = 'all';
     view.tags = answer.tags;
     applyPlace(answer);
@@ -2437,10 +2527,18 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     searchClear.hidden = searchInput.value.length === 0;
     render();
   });
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const go = () => {
+      resultCount.focus({ preventScroll: true });
+      goToList();
+    };
+    // 한글을 조합하는 중이면 마지막 글자가 들어간 뒤에 옮긴다.
+    if (e.isComposing) searchInput.addEventListener('compositionend', () => setTimeout(go), { once: true });
+    else go();
+  });
   searchClear.addEventListener('click', function () {
-    searchInput.value = '';
-    view.q = '';
-    searchClear.hidden = true;
+    clearSearch();
     render();
     searchInput.focus();
   });
@@ -2449,8 +2547,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     quickChips.addEventListener('click', function (ev) {
       const b = ev.target.closest('[data-area-key]');
       if (!b) return;
-      searchInput.value = view.q = '';
-      searchClear.hidden = true;
+      clearSearch();
       view.tags = new Set(b.dataset.tag ? [b.dataset.tag] : []);
       view.tab = 'all';
       setArea(b.dataset.areaKey);
@@ -2458,17 +2555,19 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   resetBtn.addEventListener('click', function () {
     if (city !== 'all') chooseCity('all');
-    searchInput.value = view.q = '';
-    searchClear.hidden = true;
+    clearSearch();
     view.area = 'all';
     fitAreaBounds('all');
     view.tags.clear();
     render();
   });
+  function leaveNear() {
+    nearOn = false;
+    showNote('');
+  }
   nearBtn.addEventListener('click', function () {
     if (nearOn) {
-      nearOn = false;
-      showNote('');
+      leaveNear();
       render();
       return;
     }
@@ -2720,6 +2819,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   const readingTop = reading && reading.getBoundingClientRect().top;
   if (params.get('pick') === '1' && city !== 'all' && view.tab === 'all' && !view.q) startPick();
   else render();
+  if (view.tags.size) showChip(tagRow, tagRow.querySelector('.is-on'));
   const kept = reading && [...listEl.children].find((row) => row.dataset.id === reading.dataset.id);
   if (kept) scrollBy(0, kept.getBoundingClientRect().top - readingTop);
   // 화면이 잠겨 있으면 상세 제목으로 초점을 옮기지 못한다.
