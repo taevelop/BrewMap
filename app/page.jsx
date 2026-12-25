@@ -122,7 +122,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
 <span class="map-zoom-badge" id="map-zoom-badge" hidden></span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">
-<button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
+<button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도를 처음 위치로" hidden>원위치</button>
 <button class="map-icon-btn" id="map-locate-btn" type="button" aria-label="내 위치로 이동">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <circle cx="12" cy="12" r="3"></circle>
