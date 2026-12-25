@@ -454,7 +454,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 목록을 다 받지 못했으면 문을 닫았다고 말하지 않는다.
   const goneIn = (tab) =>
     [...gone.values()].filter((g) => (tab === 'visit' ? g.visit : g.saved || g.memo));
+  let goneTab = null;
   function renderGone() {
+    // 지웠다는 안내와 「되돌리기」는 그 탭에서만 보인다.
+    if (view.tab !== goneTab) {
+      goneTab = view.tab;
+      $('gone-status').textContent = '';
+    }
     const shown =
       ['saved', 'visit'].includes(view.tab) && !view.q && !view.tags.size && !currentPick()
         ? goneIn(view.tab).filter((g) =>

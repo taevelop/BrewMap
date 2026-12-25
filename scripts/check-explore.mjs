@@ -4894,6 +4894,17 @@ try {
         await tab.locator('#gone-status').filter({ hasText: '되살렸어요' }).waitFor();
         assert.deepEqual(new Map(JSON.parse(await stored())), new Map(JSON.parse(kept)));
         assert.equal(await gone.locator('.gone-row').count(), 2);
+        // 되살린 카페의 이름과 동네도 돌아온다. 동네를 골라도 보인다.
+        const back = gone.locator('.gone-row').filter({ hasText: shortName(moved.name) });
+        assert.match(await back.locator('.row-meta').innerText(), new RegExp('^' + area));
+        // 다른 탭으로 가면 지웠다는 안내는 사라진다.
+        await tab.click('[data-tab=visit]');
+        assert.equal(await tab.locator('#gone-status').innerText(), '');
+        await tab.goto(base + '/?tab=saved&city=' + encodeURIComponent('부산') + '&area=' + encodeURIComponent('부산/' + area));
+        await gone.waitFor();
+        assert.deepEqual((await gone.locator('.row-name').allTextContents()).sort(), [shortName(moved.name), shortName(shut.name)].sort());
+        await tab.goto(base + '/?tab=saved');
+        await gone.waitFor();
         await tab.click('[data-tab=all]');
         assert.equal(await gone.isVisible(), false);
         // 같은 동네에서 찍으면 문 닫은 카페의 도장까지 센다. 좁은 화면에서도 두 줄 안이다.

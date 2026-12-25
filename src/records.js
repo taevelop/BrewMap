@@ -363,6 +363,18 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
     restore(row) {
       if (account || valid.has(row.id)) throw new Error('Invalid record');
       for (const field of Object.keys(fields)) if (row[field]) writeGuest(localStorage, row.id, field, row[field]);
+      // 지울 때 빠진 이름과 동네도 되살린다. 지금 목록에 없어 다시 알 길이 없다.
+      if (row.name) {
+        try {
+          const names = JSON.parse(localStorage.getItem(namesKey) || '{}');
+          if (isObject(names)) {
+            names[row.id] = { name: row.name, area: row.area };
+            localStorage.setItem(namesKey, JSON.stringify(names));
+          }
+        } catch {
+          // 이름을 되살리지 못해도 기록은 되살렸다.
+        }
+      }
       show(readGuest(localStorage));
     },
     makeFile: (created) => makeRecordsFile(localStorage, created),
