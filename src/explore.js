@@ -10,7 +10,7 @@ import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
 import { cafeRowHtml, tagSorter, TAGS } from './cafe-row.js';
-import { COFFEES, EXTRAS, pickCafes } from './quick-pick.js';
+import { COFFEES, EXTRAS, inPlace, pickCafes, placesIn } from './quick-pick.js';
 export function mountExplore({ cafes, records, startReport, tagLabel, partialList }) {
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
@@ -36,12 +36,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     areaChips.clear();
     // 「전국」에서는 지역이 너무 많아 줄을 비운다. 빈 줄은 CSS 가 숨긴다.
     const listed = city === 'all' && cities.length > 1 ? [] : [['all', '전체'], ...AREAS];
-    for (const [key, label] of listed) {
-      // 켜진 지역을 다시 누르면 풀린다. 누른 버튼이 손 밑에서 움직이지 않게 줄은 그대로 둔다.
-      const chip = makeChip(label, key, () => (view.area === key ? setArea('all', false) : setArea(key)));
-      areaRow.append(chip.btn);
-      areaChips.set(key, chip);
-    }
+    for (const [key, label] of listed) areaRow.append(areaChip(key, label));
     view.area = 'all';
     hideMapPreview();
     lastDistItems = [];
@@ -67,6 +62,22 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     });
   }
 
+  function areaChip(key, label) {
+    // 켜진 지역을 다시 누르면 풀린다. 누른 버튼이 손 밑에서 움직이지 않게 줄은 그대로 둔다.
+    const chip = makeChip(label, key, () => (view.area === key ? setArea('all', false) : setArea(key)));
+    areaChips.set(key, chip);
+    return chip.btn;
+  }
+  // 구 전체는 지역 줄에 없다. 골랐을 때만 「전체」 옆에 버튼을 두어, 무엇이 걸렸는지 보이고 다시 눌러 풀 수 있게 한다.
+  let districtChip = null;
+  function showDistrictChip(key) {
+    if (key === 'all' || areaChips.has(key)) return;
+    districtChip?.remove();
+    areaChips.delete(districtChip?.dataset.key);
+    districtChip = areaChip(key, AREA_LABEL[key]);
+    areaRow.firstChild.after(districtChip);
+  }
+
   // 지역 필터는 상권이고 도시 지도는 구·군이다. 카페의 구·군은 주소에서 찾는다.
   const districts = Object.entries({ 부산: busan, 서울: seoul }).flatMap(([city, geo]) =>
     geo.districts.map((d) => ({ city, name: d.name })),
@@ -90,6 +101,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   const orderedTags = tagSorter(cafes);
   cafes.forEach(function (c) {
     AREA_LABEL[c.area] = c.areaName;
+    const district = districtOf.get(c.id);
+    if (district) {
+      c.district = c.city + '/' + district;
+      AREA_LABEL[c.district] = district;
+    }
     byId.set(c.id, c);
   });
   const { saved, visits, memos } = records;
@@ -199,9 +215,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (view.tab === 'unvisited') return !visits.has(c.id);
     return true;
   }
-  function passArea(c, a) {
-    return a === 'all' || c.area === a;
-  }
   function passTags(c, set) {
     if (!set || set.size === 0) return true;
     for (var t of set) {
@@ -234,7 +247,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   function getMatched() {
     return CAFES.filter(function (c) {
-      return passQuery(c, view.q) && passView(c) && passArea(c, view.area) && passTags(c, view.tags);
+      return passQuery(c, view.q) && passView(c) && inPlace(c, view.area) && passTags(c, view.tags);
     });
   }
   function getVisible() {
@@ -359,6 +372,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (code !== 'all' && city !== areaCity) chooseCity(areaCity);
     hideMapPreview();
     view.area = code;
+    showDistrictChip(code);
     fitAreaBounds(code);
     render();
     // 추천 검색이나 지도로 고른 지역 버튼이 줄 밖에 있으면 보이는 곳까지 옮긴다.
@@ -374,7 +388,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     for (const c of CAFES) {
       if (!passView(c) || !passTags(c, view.tags) || !passQuery(c, view.q)) continue;
       counts.set('all', counts.get('all') + 1);
-      counts.set(c.area, (counts.get(c.area) || 0) + 1);
+      for (const key of new Set([c.area, c.district])) counts.set(key, (counts.get(key) || 0) + 1);
     }
     areaChips.forEach(function (o, key) {
       var on = view.area === key;
@@ -577,7 +591,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       return;
     }
     fitBounds(areaBounds[code]);
-    uncoverNumbers(areaBounds[code], (c) => c.area === code, getVisible());
+    uncoverNumbers(areaBounds[code], (c) => inPlace(c, code), getVisible());
   }
   function fitBounds(b) {
     var bw = Math.max(0.01, b.maxX - b.minX);
@@ -1852,6 +1866,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       b.minY = Math.min(y, b.minY);
       b.maxY = Math.max(y, b.maxY);
     }
+    // 구 전체를 고르면 지도에서 구를 눌렀을 때와 같은 범위를 보여 준다.
+    for (const { name, bounds } of districtMarks.values()) areaBounds[city + '/' + name] ??= bounds;
     applyMapCam();
   }
   var previewId = null;
@@ -1923,7 +1939,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   });
   function renderDist(items) {
     if (!CAFES.length) return;
-    const active = new Set(CAFES.filter((c) => c.area === view.area).map((c) => districtOf.get(c.id)));
+    const chosen = view.area === 'all' ? [] : CAFES.filter((c) => inPlace(c, view.area));
+    const active = new Set(chosen.map((c) => districtOf.get(c.id)));
     for (const path of distPaths) path.classList.toggle('is-active', active.has(path.dataset.district));
     shownIds = new Set(items.map((c) => c.id));
     dotEls.forEach(paintDot);
@@ -2023,7 +2040,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const seoulName = own({ 도산: '서울/청담', 삼각지: '서울/남영·서울역' }, area.replace(/^서울\//, ''));
     const name = area.replace(/^부산\//, '');
     const old = area === name && city === '서울' ? null : own(busanAreas, name);
-    if (has(area)) setArea(area);
+    if (has(area) || cafes.some((c) => c.district === area)) setArea(area);
     else if (has(seoulName)) setArea(seoulName);
     else if (old && (!old.areas.length || old.areas.some((a) => has('부산/' + a)))) {
       if (old.areas.length === 1) setArea('부산/' + old.areas[0]);
@@ -2207,7 +2224,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
             picks.length +
             '곳을 ' +
             (pickedFrom
-              ? (view.area !== 'all' && picks.some((c) => c.area === view.area)
+              ? (view.area !== 'all' && picks.some((c) => inPlace(c, view.area))
                   ? '고른 동네부터, 그 안에서는 지금 위치에서 가까운 순서로 보여 줘요. '
                   : '지금 위치에서 가까운 곳부터 보여 줘요. ') + others
               : '보여 줘요. ' +
@@ -2452,7 +2469,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (leaving || !overlayState()) return;
     leaving = true;
     leftAt = scrollY;
-    history.back();
+    // 질문 창은 질문마다 한 칸을 쓴다. 닫으면 그 칸을 모두 지나 창을 열기 전으로 간다.
+    history.go(-1 - (quickModes.includes(overlayState()) ? quick.depth : 0));
   }
   function collapseMap() {
     setMapExpanded(false);
@@ -2462,6 +2480,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     'popstate',
     (event) => {
       const wanted = overlayState();
+      const again = stepping === 'again';
+      stepping = null;
       const turned = (history.state?.brewmapPage ?? 0) !== pageNo;
       if (!leaving && !wanted && !openOverlay() && !turned) return;
       // 같은 화면 안의 이동이라 Next 라우터가 주소를 되돌리지 않게 한다.
@@ -2478,7 +2498,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       if (left && openOverlay()) enterOverlay(openOverlay());
       else if (quickModes.includes(wanted)) {
         hideDetail();
-        openQuick(wanted, history.state.brewmapQuick);
+        openQuick(wanted, history.state.brewmapQuick, again);
       } else {
         quickEl.close();
         // 큰 지도에서 연 상세는 큰 지도 위에 쌓여 있다. 앞으로 가기로 다시 열 때 한 칸을 더 쌓지 않게 먼저 접는다.
@@ -2496,34 +2516,66 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   );
 
   // 질문 창. 'quick' 은 질문 3개와 결과, 'area' 는 위치를 쓸 수 없을 때 지역만 고른다.
+  // quick 은 답(coffee, extra, city, district, area)과 보고 있는 곳(step, level)이다. level 은 동네 질문에서
+  // 도시(0), 구(1), 동네(2) 중 무엇을 고르는지이고, depth 는 창을 연 뒤 방문 기록에 쌓은 칸 수다.
   const quickModes = ['quick', 'area'];
   const quickEl = $('quick');
+  const firstLevel = cities.length > 1 ? 0 : 1;
   let quick = null;
-  function openQuick(mode, kept) {
+  let stepping = null;
+  function canResume(kept) {
+    return (
+      kept &&
+      (!kept.city || cities.includes(kept.city)) &&
+      [kept.district, kept.area].every((key) => !key || key === 'all' || AREA_LABEL[key])
+    );
+  }
+  const districtFor = (place, area) =>
+    (area && placesIn(cafes, place).find(({ key, areas }) => key === area || areas.some((a) => a.key === area))?.key) || null;
+  function openQuick(mode, kept, again = false) {
     closeDetail();
+    const depth = kept?.depth ?? 0;
+    if (quickEl.open && depth < quick.depth) {
+      // 이전 질문으로 돌아왔다. 나중에 고른 답도 눌린 채로 둔다.
+      const { step, level } = again ? { step: 0, level: firstLevel } : kept;
+      Object.assign(quick, { step, level, depth });
+      drawQuick();
+      slideQuick(-1);
+      return;
+    }
+    if (quickEl.open && canResume(kept)) {
+      quick = { ...kept };
+      drawQuick();
+      slideQuick(1);
+      return;
+    }
     if (mapExpanded) {
       // 지도 안의 버튼이 가려진다. 창을 닫으면 돌아올 자리를 미리 옮겨 둔다.
       setMapExpanded(false);
       mapLocateBtn.focus({ preventScroll: true });
     }
-    if (kept && (!kept.area || kept.area === 'all' || AREA_LABEL[kept.area])) {
-      quick = kept;
+    if (canResume(kept)) {
+      // 도시와 동네를 한 화면에서 고르던 때의 기록에는 level 과 depth 가 없다.
+      const { step, city: place, area } = kept;
+      quick = { level: step === 2 && place ? 1 : firstLevel, depth, district: districtFor(place, area), ...kept };
       // 처음 누른 버튼은 알 수 없다. 창을 닫으면 들어가는 버튼으로 돌아간다.
       if (mode === 'quick') $('quick-open').focus({ preventScroll: true });
     } else {
-      const again = currentPick();
-      const chosen = (codes) => codes.find((t) => view.tags.has(t)) ?? (again ? '' : null);
+      const repeat = currentPick();
+      const chosen = (codes) => codes.find((t) => view.tags.has(t)) ?? (repeat ? '' : null);
       const area = view.area === 'all' ? null : view.area;
+      const place = city === 'all' ? cities.length === 1 && cities[0] : city;
       quick = {
         mode,
         step: mode === 'area' ? 2 : 0,
+        level: firstLevel,
+        depth,
         // null 은 아직 고르지 않은 것, '' 은 「상관없음」이다.
         coffee: chosen(COFFEES),
         extra: chosen(EXTRAS),
-        city: city !== 'all' ? city : cities.length === 1 ? cities[0] : null,
-        area: again ? view.area : area,
-        // 고른 동네를 맨 앞에 둔다. 창 안에서 도시를 바꿨다가 돌아와도 찾기 쉽다.
-        first: area,
+        city: place || null,
+        district: districtFor(place, area),
+        area: repeat ? view.area : area,
       };
     }
     if (!quickEl.open) quickEl.showModal();
@@ -2534,7 +2586,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const areaOnly = mode === 'area';
     $('quick-step').textContent = areaOnly ? '지역 고르기' : step === 3 ? '결과' : step + 1 + ' / 3';
     $('quick-title').textContent = areaOnly ? '지역은?' : ['어떤 커피를 마시고 싶나요?', '어떤 카페가 좋나요?', '어느 동네로 갈까요?'][step];
-    $('quick-prev').hidden = areaOnly || step === 0;
+    $('quick-prev').hidden = areaOnly ? quick.level === firstLevel : step === 0;
     $('quick-actions').hidden = step !== 3;
     if (step === 0) drawTagStep('coffee', COFFEES, '등록된 메뉴 기준');
     else if (step === 1) drawTagStep('extra', EXTRAS, '등록된 정보 기준');
@@ -2550,13 +2602,41 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 다음 질문은 오른쪽에서, 이전 질문은 왼쪽에서 들어온다. 넘어가는 동안에는 새 질문이 눌리지 않는다.
   const TURN = 240;
   let turning;
-  function goQuick(change) {
-    const way = Math.sign(change.step - quick.step);
-    Object.assign(quick, change);
-    drawQuick();
+  function holdQuick() {
     quickEl.classList.add('is-turning');
     clearTimeout(turning);
     turning = setTimeout(() => quickEl.classList.remove('is-turning'), TURN);
+  }
+  // 답할 때마다 방문 기록에 한 칸을 쌓아, 뒤로 가기도 한 단계씩 돌아간다.
+  function goQuick(answer, stage) {
+    if (stepping) return;
+    Object.assign(quick, answer);
+    // 막 닫은 창의 기록을 지나는 중이면 쌓지 않는다. 지금 창은 지나간 뒤에 한 칸으로 남는다.
+    if (!leaving) {
+      enterOverlay(quick.mode);
+      quick.depth++;
+      history.pushState({ ...history.state, brewmapQuick: quick }, '');
+    }
+    Object.assign(quick, stage);
+    drawQuick();
+    slideQuick(1);
+  }
+  function stepBack(again = false) {
+    if (stepping || leaving) return;
+    holdQuick();
+    if (quick.depth) {
+      stepping = again ? 'again' : 'back';
+      history.go(again ? -quick.depth : -1);
+      return;
+    }
+    // 예전 기록에서 다시 연 창에는 돌아갈 칸이 없다.
+    const inPlaces = quick.step === 3 || quick.level > firstLevel;
+    Object.assign(quick, { step: again ? 0 : inPlaces ? 2 : quick.step - 1, level: firstLevel });
+    drawQuick();
+    slideQuick(-1);
+  }
+  function slideQuick(way) {
+    holdQuick();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const id of ['quick-title', 'quick-hint', 'quick-options'])
       $(id).animate(
@@ -2589,56 +2669,91 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     roastery: '원두를 직접 볶는 곳',
     bean_sales: '원두를 사 갈 수 있는 곳',
   };
+  function withNote(button, ...text) {
+    if (!text[0]) return button;
+    // 화면 읽기 프로그램이 이름과 설명을 붙여 읽지 않게 나눈다.
+    const note = el('span', 'quick-note');
+    note.append(...text);
+    note.id = 'quick-note-' + button.dataset.key;
+    button.setAttribute('aria-label', button.textContent);
+    button.setAttribute('aria-describedby', note.id);
+    button.append(note);
+    return button;
+  }
   function drawTagStep(field, codes, hint) {
     const buttons = [...codes, ''].map((code) => {
       const name = code ? TAG_LABEL[code] : '상관없음';
-      const button = quickButton(name, code, quick[field] === code, () => goQuick({ [field]: code, step: quick.step + 1 }));
-      if (code) {
-        // 화면 읽기 프로그램이 이름과 설명을 붙여 읽지 않게 나눈다.
-        const note = el('span', 'quick-note', quickNotes[code]);
-        note.id = 'quick-note-' + code;
-        button.setAttribute('aria-label', name);
-        button.setAttribute('aria-describedby', note.id);
-        button.append(note);
-      }
-      return button;
+      const button = quickButton(name, code, quick[field] === code, () =>
+        goQuick({ [field]: code }, { step: quick.step + 1, level: firstLevel }),
+      );
+      return withNote(button, quickNotes[code]);
     });
     $('quick-options').replaceChildren(quickGroup($('quick-title').textContent, buttons, 'is-noted'));
     $('quick-hint').textContent = hint;
   }
-  function drawPlaceStep() {
-    const groups = [];
-    if (cities.length > 1) {
-      const buttons = cities.map((name) =>
-        quickButton(name, name, quick.city === name, () => {
-          quick.city = name;
-          quick.area = quick.first?.split('/')[0] === name ? quick.first : null;
-          drawPlaceStep();
-          $('quick-options').querySelector('.is-on').focus({ preventScroll: true });
-          enterOverlay(quick.mode);
-        }),
-      );
-      groups.push(quickGroup('도시', buttons, 'is-columns'));
-    }
-    if (quick.city) {
-      const choose = quick.mode === 'area' ? finishArea : (area) => goQuick({ area, first: area === 'all' ? null : area, step: 3 });
-      // 이름을 아는 동네를 찾기 쉽게 가나다순으로 둔다.
-      const names = areasOf(cafes.filter((c) => c.city === quick.city)).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
-      const first = names.filter(([key]) => key === quick.first);
-      const rest = names.filter(([key]) => key !== quick.first);
-      const buttons = [...first, ['all', quick.city + ' 전체'], ...rest].map(([key, label]) =>
-        quickButton(label, key, quick.area === key, () => choose(key)),
-      );
-      buttons.slice(0, first.length + 1).forEach((button) => button.classList.add('is-wide'));
-      groups.push(quickGroup('동네', buttons, 'is-columns'));
-    }
-    $('quick-options').replaceChildren(...groups);
-    $('quick-hint').textContent = !quick.city
-      ? '도시를 고르면 동네가 나와요'
-      : quick.mode === 'area'
-        ? '지금 고른 필터는 그대로 두고 지역만 바꿔요'
-        : '동네를 고르면 바로 결과가 나와요';
+  // 구 이름을 몰라도 고를 수 있게 그 구의 동네를 함께 적는다. 여섯 곳까지 적고 나머지는 수로 줄인다.
+  // 줄은 이름 사이에서만 바뀐다. 「선릉·대치」가 둘로 나뉘면 다른 동네처럼 보인다.
+  const listNames = (names) =>
+    names.flatMap((name, i) => (i < names.length - 1 ? [el('span', '', name + ' ·'), ' '] : [el('span', '', name)]));
+  function districtNote({ name, areas }) {
+    if (areas.length === 1 && name.startsWith(areas[0].name)) return [];
+    const more = areas.length - 6;
+    return [...listNames(areas.slice(0, 6).map((a) => a.name)), ...(more > 0 ? [' 외 ' + more + '곳'] : [])];
   }
+  function drawPlaceStep() {
+    const { mode, level } = quick;
+    const choose = (answer) =>
+      mode === 'area' ? finishArea({ ...quick, ...answer }) : goQuick(answer, { step: 3 });
+    const option = (name, key, on, answer, stage) =>
+      quickButton(name, key, on, () => (stage ? goQuick(answer, stage) : choose(answer)));
+    if (level === 0) {
+      const buttons = cities.map((name) => {
+        const answer = name === quick.city ? {} : { city: name, district: null, area: null };
+        const places = placesIn(cafes, name);
+        const most = [...places].sort((a, b) => sizeOf(b) - sizeOf(a)).slice(0, 3);
+        return withNote(
+          option(name, name, quick.city === name, answer, { level: 1 }),
+          ...listNames(most.map((p) => p.name)),
+          ' ',
+          el('span', '', '등 ' + places.length + '개 ' + unitOf(name)),
+        );
+      });
+      $('quick-options').replaceChildren(quickGroup('도시', buttons, 'is-noted is-cities'));
+      $('quick-hint').textContent =
+        mode === 'area' ? '지금 고른 필터는 그대로 두고 지역만 바꿔요' : '도시, 구, 동네 순서로 좁혀 가요';
+      return;
+    }
+    const places = placesIn(cafes, quick.city);
+    const place = places.find((p) => p.key === quick.district);
+    if (level === 1) {
+      const buttons = places.map((p) => {
+        const [only, more] = p.areas;
+        const on = quick.district === p.key;
+        const button = more
+          ? option(p.name, p.key, on, on ? {} : { district: p.key, area: null }, { level: 2 })
+          : option(p.name, p.key, on, { district: p.key, area: only.key });
+        return withNote(button, ...districtNote(p));
+      });
+      const whole = option(quick.city + ' 전체', 'all', quick.area === 'all', { district: null, area: 'all' });
+      whole.classList.add('is-wide');
+      $('quick-options').replaceChildren(quickGroup(unitOf(quick.city), [whole, ...buttons], 'is-noted is-columns'));
+      $('quick-hint').textContent = quick.city + ' › ' + unitOf(quick.city) + (quick.city === '부산' ? '을' : '를') + ' 골라 주세요';
+      return;
+    }
+    const buttons = place.areas.map((a) => {
+      const others = places.filter((p) => p !== place && p.areas.some(({ key }) => key === a.key));
+      return withNote(
+        option(a.name, a.key, quick.area === a.key, { area: a.key }),
+        others.length ? others.map((p) => p.name).join('·') + ' 카페도 함께 나와요' : '',
+      );
+    });
+    const whole = option(place.name + ' 전체', place.key, quick.area === place.key, { area: place.key });
+    whole.classList.add('is-wide');
+    $('quick-options').replaceChildren(quickGroup('동네', [whole, ...buttons], 'is-noted is-columns'));
+    $('quick-hint').textContent = quick.city + ' › ' + place.name + ' › 동네를 골라 주세요';
+  }
+  const unitOf = (name) => (name === '부산' ? '구·군' : '구');
+  const sizeOf = ({ areas }) => areas.reduce((sum, a) => sum + a.count, 0);
   const quickAnswer = () => ({
     city: quick.city,
     area: quick.area,
@@ -2698,16 +2813,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     } else setArea(area);
     showNote('');
   }
-  function finishArea(area) {
+  function finishArea(place) {
     quickEl.close();
-    applyPlace({ city: quick.city, area });
+    applyPlace(place);
     render();
     // 누른 「지역 고르기」는 안내와 함께 사라진다. 고른 지역 버튼으로 초점을 옮긴다.
     (areaRow.querySelector('.is-on') || $('city-row').querySelector('.is-on')).focus();
   }
   // 닫기 버튼, Esc, 바깥 누르기가 모두 여기로 온다. 뒤로 가기로 닫혔으면 기록이 이미 옮겨져 있다.
   quickEl.addEventListener('close', () => {
-    if (!quickEl.open && quickModes.includes(overlayState())) leaveOverlay();
+    // 이전 질문으로 가는 중에 닫으면 방문 기록이 옮겨진 뒤 그 질문이 다시 나온다. 두 번 옮겨 사이트를 벗어나지 않게 한다.
+    if (!quickEl.open && !stepping && quickModes.includes(overlayState())) leaveOverlay();
   });
   quickEl.addEventListener('click', (e) => {
     if (e.target !== quickEl) return;
@@ -2717,8 +2833,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 빠르게 두 번 누르면 같은 자리에 나온 다음 질문까지 답하게 된다.
   $('quick-options').addEventListener('click', (e) => e.detail > 1 && e.stopPropagation(), true);
   $('quick-close').onclick = () => quickEl.close();
-  $('quick-prev').onclick = () => goQuick({ step: quick.step - 1 });
-  $('quick-again').onclick = () => goQuick({ step: 0 });
+  $('quick-prev').onclick = () => stepBack();
+  $('quick-again').onclick = () => stepBack(true);
   $('quick-map').onclick = () => {
     const answer = quickAnswer();
     quickEl.close();

@@ -28,6 +28,29 @@ function nearestTo(cafes, spot) {
   return nearestFirst(cafes, (c) => Math.hypot(c.lat - lat, (c.lng - lng) * squeeze));
 }
 
+// 지역 값은 'all', 동네(서울/망원), 구 전체(서울/마포구) 중 하나다.
+export const inPlace = (c, place) => place === 'all' || c.area === place || c.district === place;
+
+// 도시에서 고를 구와 그 구의 동네. 구는 카페 주소 기준이고 가나다순, 동네는 그 구에 카페가 많은 곳부터다.
+// 두 구에 걸친 동네는 양쪽에 모두 나온다. 구를 알 수 없는 카페는 동네를 바로 고르게 한다.
+export function placesIn(cafes, city) {
+  const places = new Map();
+  for (const c of cafes) {
+    if (c.city !== city) continue;
+    const key = c.district || c.area;
+    if (!places.has(key)) places.set(key, { key, name: c.district ? key.slice(city.length + 1) : c.areaName, areas: new Map() });
+    const { areas } = places.get(key);
+    if (!areas.has(c.area)) areas.set(c.area, { key: c.area, name: c.areaName, count: 0 });
+    areas.get(c.area).count++;
+  }
+  return [...places.values()]
+    .map((place) => ({
+      ...place,
+      areas: [...place.areas.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko')),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+}
+
 // total 은 모두 맞는 카페 수. 0 이면 picks 는 조건이 하나만 빠진 카페이고, 무엇이 빠졌는지 lacks 에 담는다('area' 는 동네).
 // far 는 현재 위치에서 카페까지의 거리. 「가까운 순」을 켰을 때만 받고, 그때는 가까운 곳부터 고른다.
 // 모두 맞는 곳이 없으면 거리보다 고른 동네가 먼저다.
@@ -36,7 +59,7 @@ export function pickCafes(cafes, { city, area, tags }, far = null) {
   const seed = [area === 'all' ? city : area, ...wanted].join('|');
   const missing = (c) => wanted.filter((t) => !c.capabilities.includes(t));
   const inCity = cafes.filter((c) => c.city === city);
-  const inArea = inCity.filter((c) => area === 'all' || c.area === area);
+  const inArea = inCity.filter((c) => inPlace(c, area));
   const exact = inArea.filter((c) => !missing(c).length);
   if (exact.length) {
     const order = far ? nearestFirst(exact, far) : shuffled(exact, seed);

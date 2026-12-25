@@ -2653,9 +2653,9 @@ body:has(.is-expanded) {
   display: grid;
   gap: 6px;
 }
-/* 동네가 많아 휴대폰은 2열, 넓은 화면은 3열로 놓는다. */
+/* 구마다 동네를 함께 적어 두 열이 가장 읽기 쉽다. */
 .quick-group.is-columns {
-  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(130px, 34%), 1fr));
 }
 .quick-option.is-wide {
   grid-column: 1 / -1;
@@ -2680,6 +2680,24 @@ body:has(.is-expanded) {
   padding-block: 10px;
   font-size: 17px;
   line-height: 1.4;
+}
+/* 답이 둘뿐이라 크게 놓는다. 넓은 화면에서는 나란히 둔다. */
+.quick-group.is-cities {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.is-cities > .quick-option {
+  min-height: 116px;
+  padding-inline: 20px;
+  font-size: 22px;
+}
+.is-columns > .quick-option {
+  padding-inline: 12px;
+}
+.quick-note > span {
+  white-space: nowrap;
+}
+.is-columns .quick-note {
+  font-size: 13px;
 }
 .quick-note {
   display: block;
