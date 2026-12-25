@@ -2984,7 +2984,6 @@ try {
       async 'single cafes carry names and home keeps the filters'(tab) {
         const area = '서울/성수2가';
         const cam = () => tab.locator('#dist-svg').getAttribute('viewBox');
-        const names = tab.locator('.dist-cafe-name-layer text');
         // 이름은 서로, 숫자와 점, 지도 버튼과 겹치지 않고 모두 보여 주는 카페의 이름이다.
         const checkNames = () =>
           tab.evaluate(() => {
@@ -3003,6 +3002,20 @@ try {
             });
             return { names: texts.map((t) => t.textContent), bad };
           });
+        // 이름을 누르면 그 이름의 카페가 열린다. 누를 때마다 이름이 다시 놓이므로 글자로 찾아 그 가운데를 누른다.
+        const pressNames = async (list, at) => {
+          for (const name of list) {
+            const box = await tab.evaluate((name) => {
+              const e = [...document.querySelectorAll('.dist-cafe-name-layer text')].find((t) => t.textContent === name);
+              const b = e?.getBoundingClientRect();
+              return b && { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+            }, name);
+            if (!box) continue;
+            await tab.mouse.click(box.x, box.y);
+            assert.equal(await tab.locator('#dp-title').innerText(), name, at);
+            await tab.click('#dp-close');
+          }
+        };
         for (const [width, height] of [[390, 844], [1440, 900]]) {
           await tab.setViewportSize({ width, height });
           await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', area, coffee: 'decaf' }));
@@ -3017,10 +3030,8 @@ try {
           assert(first.names.length > 0, width);
           assert.deepEqual(first.bad, [], width);
           for (const name of first.names) assert(shown.has(name), name);
-          // 이름을 눌러도 그 카페를 고른다.
-          await names.first().click();
-          assert.equal(await tab.locator('#dp-title').innerText(), first.names[0]);
-          await tab.click('#dp-close');
+          // 이름을 눌러도 그 카페를 고른다. 숫자 원 단계에서 이름 가까이에 다른 카페가 묶여 있어도 그 이름의 카페다.
+          await pressNames(first.names, width);
           // 가장 큰 숫자를 이어 눌러 끝까지 들어가면 점 옆에 이름이 남는다.
           for (let i = 0; i < 8; i++) {
             const more = await tab.evaluate(() => {
@@ -3058,6 +3069,22 @@ try {
         const large = await numbers();
         assert(Math.max(...large) <= 11.2 * 1.5 * 1.2 + 1, String(large));
         assert(large.length >= small.length, small.length + ' ' + large.length);
+        await tab.click('#map-expand-btn');
+        // 연남동은 이름 옆에 다른 카페가 붙어 있다(「리틈」 옆 「온뒤」). 크게 펴고 끝까지 확대해도 점마다 이름이 남는다.
+        await tab.setViewportSize({ width: 390, height: 844 });
+        await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', area: '서울/연남동' }));
+        await rows(tab).first().waitFor();
+        const crowded = await checkNames();
+        assert(crowded.names.length > 0);
+        await pressNames(crowded.names, 'crowded');
+        await tab.setViewportSize({ width: 1440, height: 900 });
+        await tab.click('#map-expand-btn');
+        for (let i = 0; i < 15; i++) await tab.locator('#map-zoom-in').evaluate((e) => e.click());
+        await settle(tab);
+        const expanded = await checkNames();
+        assert(await tab.locator('.dist-dot-layer circle[aria-hidden="false"]').count());
+        assert(expanded.names.length > 0, 'expanded max zoom');
+        assert.deepEqual(expanded.bad, []);
         await tab.click('#map-expand-btn');
         // 도시 지도에서 숫자가 있는 구는 절반 넘게 이름이 보인다.
         await tab.goto(base + '/?city=' + encodeURIComponent('서울'));

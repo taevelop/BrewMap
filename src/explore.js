@@ -1112,7 +1112,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 이름을 적을 한 곳짜리 숫자와 점. 고른 카페는 이름표가 따로 있다.
   function singleCafes() {
     if (pinned || !streetView) return [];
-    if (mapCam.z >= mapMaxZoom) return [...shownIds].map((id) => [...cafeCoords[id], dotRadius(id), id]);
+    if (mapCam.z >= mapMaxZoom) return [...shownIds].map((id) => [...cafeCoords[id], dotRadius(id) + 1 / markScale, id]);
     return clusterSpots.filter((spot) => spot[3].length === 1).map(([x, y, r, [c]]) => [x, y, r, c.id]);
   }
   function renderStations(room) {
@@ -1125,7 +1125,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     let placed = [];
     if (all.length || singles.length) {
       const dots = mapCam.z >= mapMaxZoom && !pinned;
-      const spots = dots ? CAFES.map((c) => [...cafeCoords[c.id], dotRadius(c.id) + 1]) : [...clusterSpots, ...pickSpots];
+      // 점의 테두리까지 피한다. 크게 편 지도에서는 1단위가 여러 px 이라 markScale 로 나눠 1.5px 쯤으로 맞춘다.
+      const spots = dots ? CAFES.map((c) => [...cafeCoords[c.id], dotRadius(c.id) + 1 / markScale]) : [...clusterSpots, ...pickSpots];
       const obstacles = [...buttons, ...(nameBox ? [nameBox] : [])];
       const block = (at, r) => {
         const [x, y] = toPx(at);
@@ -1191,11 +1192,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       if (!node) {
         node = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         node.textContent = name;
-        // 이름을 눌러도 그 카페를 고른다. 다른 점을 노리고 조금 빗나가 이름에 닿았으면 그 점을 고른다.
-        // 화면 읽기 프로그램에는 숫자와 점이 이미 이름을 알린다.
+        // 이름을 누르면 그 이름의 카페를 고른다. 화면 읽기 프로그램에는 숫자와 점이 이미 이름을 알린다.
         node.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          if (!mapDragged) showMapPreview(dotNear(ev) || id);
+          if (!mapDragged) showMapPreview(id);
         });
         cafeNameEls.set(id, node);
         cafeNameLayerEl.append(node);
