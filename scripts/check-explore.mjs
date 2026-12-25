@@ -1664,8 +1664,9 @@ try {
       },
       async 'a silent API falls back 12 seconds after the program starts'(tab) {
         // 시계를 멈춰 두어, 느린 컴퓨터에서 확인하는 동안 흐른 시간이 12초에 섞이지 않게 한다.
+        // 설치한 뒤 pauseAt 까지 실제 시간이 흐르므로 넉넉히 앞의 시각에서 멈춘다. 그 전에는 화면을 열지 않는다.
         await tab.clock.install({ time: 0 });
-        await tab.clock.pauseAt(1);
+        await tab.clock.pauseAt(5000);
         await tab.addInitScript(() => {
           const { match } = CacheStorage.prototype;
           CacheStorage.prototype.match = async function (...args) {
@@ -4991,6 +4992,13 @@ try {
           '바이스벌사 로스터리, 12월 20일 방문, 지금 목록에 없음',
         ]);
         assert.doesNotMatch(await board.innerText(), /문 닫음|뺐어요/);
+        // 폭 320 에서도 표가 칸 밖으로 나가지 않는다.
+        await tab.setViewportSize({ width: 320, height: 700 });
+        for (const cell of await board.locator('div.stamp-cell').all()) {
+          const [outer, tag] = await Promise.all([cell.boundingBox(), cell.locator('.tag').boundingBox()]);
+          assert(tag.x >= outer.x && tag.x + tag.width <= outer.x + outer.width, JSON.stringify([outer, tag]));
+        }
+        await tab.setViewportSize({ width: 1280, height: 860 });
         await tab.unroute('**/data/public-cafes.json');
         // 카페 이름이 바뀌면 칸도 목록의 이름을 따른다.
         const renamed = actual.map((c) => (c.id === fm ? { ...c, name: '에프엠커피 서면' } : c)).filter((c) => ![month, vice].includes(c.id));

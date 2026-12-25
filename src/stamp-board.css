@@ -90,9 +90,16 @@ button.stamp-cell:focus-visible {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+/* 「지금 목록에 없음」은 폭 320 의 칸보다 길어 줄을 바꾼다. */
 .stamp-cell .tag {
-  height: 20px;
+  height: auto;
+  min-height: 20px;
+  max-width: 100%;
+  padding-block: 3px;
   font-size: 11px;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
 }
 
 /* 상세의 도장판 줄 */
