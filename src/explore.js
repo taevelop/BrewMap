@@ -220,21 +220,35 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       .filter(Boolean)
       .every((w) => (districtNames.has(w) ? indexed.split(/\s+/).includes(w) : indexed.includes(w)));
   }
+  // 등록된 동네와 구의 이름. 「성수2가」는 「성수」, 「강남구」는 「강남」으로도 부른다.
+  const placeNames = new Set(
+    [...cafes.map((c) => c.areaName), ...districtNames]
+      .flatMap((name) => name.split('·'))
+      .flatMap((name) => [name, name.replace(/(\d*가|[동구군])$/, '')])
+      .filter((name) => name.length > 1),
+  );
+  // 「성수역」의 「성수」처럼 등록된 곳의 역이면 그곳 전체를 찾는다. 주소에 「성수역」이 든 카페도 여기에 든다.
+  const placeOfStation = (word) => (word.endsWith('역') && placeNames.has(word.slice(0, -1)) ? word.slice(0, -1) : word);
+  const cityNames = new Set(cafes.map((c) => c.city));
   // 「해운대에서」, 「성수역」처럼 장소 이름에 붙여 쓴 말을 뗀다. 「명동」이 「명」이 되지 않게 두 글자는 남긴다.
-  const plainWord = (word) =>
-    word
-      .replace(/^(에서|근처)+$/, '')
-      .replace(/^(..+?)(에서|근처)+$/, '$1')
-      .replace(/^(..+)[역동]$/, '$1');
+  // 「서울역」은 「서울」이 되면 도시 전체가 나오므로 「역」을 남긴다.
+  const plainWord = (word) => {
+    const place = word.replace(/^(에서|근처)+$/, '').replace(/^(..+?)(에서|근처)+$/, '$1');
+    const short = place.replace(/^(..+)[역동]$/, '$1');
+    return cityNames.has(short) ? place : short;
+  };
   let asTyped = null;
   let usedQuery = '';
-  // 친 글 그대로는 등록된 카페가 하나도 없을 때만 붙여 쓴 말을 떼고 찾는다. 다른 조건에 따라 바뀌지 않는다.
+  // 등록된 곳의 역 이름은 늘 그곳으로 찾는다. 그 밖에는 등록된 카페가 하나도 없을 때만 붙여 쓴 말을 떼고 찾는다.
+  // 다른 조건에 따라 바뀌지 않는다.
   function query() {
     if (view.q === asTyped) return usedQuery;
-    const plain = view.q.split(/\s+/).map(plainWord).filter(Boolean).join(' ');
+    const words = view.q.split(/\s+/);
+    const typed = words.some((w) => placeOfStation(w) !== w) ? words.map(placeOfStation).join(' ') : view.q;
+    const plain = words.map(plainWord).filter(Boolean).join(' ');
     const finds = (q) => cafes.some((c) => passQuery(c, q));
     asTyped = view.q;
-    return (usedQuery = plain && !finds(view.q) && finds(plain) ? plain : view.q);
+    return (usedQuery = [typed, plain].find((q) => q && finds(q)) ?? view.q);
   }
   function passView(c) {
     if (view.tab === 'saved') return saved.has(c.id);

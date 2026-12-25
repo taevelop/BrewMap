@@ -1212,6 +1212,14 @@ try {
           ['전포동', '전포'],
           ['망원동', '망원'],
           ['해운대역근처에서', '해운대'],
+          // 주소에 역 이름이 든 카페가 있어도 그 동네를 모두 찾는다. 「성수역 근처」와 같아야 한다.
+          ['성수역', '성수'],
+          ['성수역 근처', '성수'],
+          ['강남역 디카페인', '강남 디카페인'],
+          ['선릉역에서', '선릉'],
+          // 「서울」이 되면 서울 전체가 나온다.
+          ['서울역 근처', '서울역'],
+          ['서울역에서', '서울역'],
         ]) {
           const wanted = await find(plain);
           assert(wanted.ids.length > 0, plain);
@@ -1225,14 +1233,19 @@ try {
         assert.deepEqual(await tab.locator('#city-row .is-empty').allTextContents(), []);
         assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false);
         // 그대로 찾아 나오는 것이 있으면 떼지 않는다. 「명동」을 「명」으로, 「동」을 빈말로 바꾸지도 않는다.
-        for (const q of ['강남역', '명동', '동', '성수']) {
+        for (const q of ['서울역', '명동', '동', '성수']) {
           const { count } = await find(q);
           assert.deepEqual(await conds(), ['“' + q + '”']);
           assert(Number(count.match(/(\d+)곳/)[1]) > 0, q);
         }
-        assert(Number((await find('강남역')).count.match(/(\d+)곳/)[1]) < Number((await find('강남')).count.match(/(\d+)곳/)[1]));
+        // 주소에만 「성수역」이 든 카페도 빠지지 않는다. 「서울역」은 서울 전체가 아니다.
+        const station = actual.filter((c) => c.address.includes('성수역'));
+        const { count: seongsu } = await find('성수역');
+        assert(station.length > 0 && Number(seongsu.match(/(\d+)곳/)[1]) > station.length, seongsu);
+        for (const c of station) assert((await find('성수역 ' + c.name)).ids.includes(c.id), c.name);
+        assert.equal(Number((await find('서울역')).count.match(/(\d+)곳/)[1]), actual.filter((c) => [c.name, c.area, c.areaName, c.address].join(' ').includes('서울역')).length);
         // 떼고 찾아도 없으면 친 글 그대로 보여 주고 제보를 권한다.
-        for (const q of ['없는커피XYZ역', '근처', '에서']) {
+        for (const q of ['없는커피XYZ역', '근처', '에서', '부산역', '부산역 근처']) {
           assert.equal((await find(q)).ids.length, 0, q);
           assert.deepEqual([await conds(), await tab.locator('#empty-report-wrap').isVisible()], [['“' + q + '”'], true]);
         }
