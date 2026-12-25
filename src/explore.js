@@ -881,7 +881,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   const dotRadius = (id) => (id === previewId ? 5.8 : 4.2);
   function sizeDot(dot, id) {
     dot.setAttribute('r', (dotRadius(id) / mapCam.z).toFixed(4));
-    dot.style.strokeWidth = ((id === previewId ? 1.8 : 1.1) / mapCam.z).toFixed(4);
+    dot.style.strokeWidth = ((id === previewId ? 1.8 : 1.6) / mapCam.z).toFixed(4);
   }
   function paintDot(dot, id) {
     const kind = !shownIds.has(id) ? 'base' : visits.has(id) ? 'visit' : saved.has(id) ? 'saved' : 'on';
@@ -1231,6 +1231,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
   }
   const PIN = 10;
+  // 숫자 원의 가장자리에서 옅은 바깥 테두리 끝까지의 너비.
+  const RIM = 3.5;
   // 가까이 붙은 추천 카페를 겹치지 않을 만큼만 벌린다.
   function spreadPins(pins, z = mapCam.z) {
     const apart = (2 * PIN + 2) / z;
@@ -1386,9 +1388,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const single = (streetView || pinned) && g.n === 1;
       const chosen = single && g.firstId === previewId;
       var baseR = numberSize(g) * (chosen ? 1.2 : 1);
-      clusterSpots.push([cx, cy, baseR + (chosen ? 3.5 : 1), g.cafes]);
+      clusterSpots.push([cx, cy, baseR + RIM, g.cafes]);
       var r = (baseR / zScale).toFixed(5);
-      var sw = (1.3 / zScale).toFixed(5);
+      var sw = (3.6 / zScale).toFixed(5);
       var fs = ((national ? 10 : 9) / zScale).toFixed(5);
       var wrap = document.createElementNS(NS, 'g');
       wrap.setAttribute('class', 'dist-cluster' + (pinned ? ' is-pick' : '') + (chosen ? ' is-selected' : ''));
@@ -1400,7 +1402,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       );
       for (const [name, radius] of [
         ['hit', Math.max(baseR, Math.min(22 / pxPerUnit, nearest / 2))],
-        ['ring', baseR + 2.5],
+        ['ring', baseR + RIM - 1],
       ]) {
         const circle = document.createElementNS(NS, 'circle');
         circle.setAttribute('class', 'dist-cluster-' + name);
@@ -2373,7 +2375,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     };
     applyMapCam();
     // 표시가 지도 끝에서 잘리지 않게 그 크기만큼 여유를 둔다. 위쪽에는 이름표가 들어갈 높이(46px)도 둔다.
-    const rim = (PIN + 2) / z;
+    const rim = (PIN + RIM) / z;
     const name = 46 / (Math.min(distSvg.clientWidth / mapW, distSvg.clientHeight / mapH) || 1) / z;
     uncoverNumbers(boundsOf(spots.flatMap(([x, y]) => [[x - rim, y - rim - name], [x + rim, y + rim]])), inPicks, picks);
     return true;

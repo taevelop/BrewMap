@@ -72,6 +72,23 @@ function stationTile(places, z, x, y) {
   });
   return Buffer.from(pbf.finish());
 }
+// 큰 도로 하나가 가운데를 가로지르는 벡터 타일.
+function roadTile() {
+  const pbf = new Pbf();
+  pbf.writeMessage(3, (_, layer) => {
+    layer.writeVarintField(15, 2);
+    layer.writeStringField(1, 'transportation');
+    layer.writeMessage(2, (_, feature) => {
+      feature.writePackedVarint(2, [0, 0]);
+      feature.writeVarintField(3, 2);
+      feature.writePackedVarint(4, [9, 0, 4096, 10, 8192, 0]);
+    });
+    layer.writeStringField(3, 'class');
+    layer.writeMessage(4, (_, value) => value.writeStringField(1, 'primary'));
+    layer.writeVarintField(5, 4096);
+  });
+  return Buffer.from(pbf.finish());
+}
 const port = 37182;
 const base = 'http://127.0.0.1:' + port;
 const accounts = process.env.NEXT_PUBLIC_ENABLE_ACCOUNTS === 'true';
@@ -2735,6 +2752,41 @@ try {
         assert.equal(place([{ x: 100, y: 100, r: 10 }]).length, 1, 'name sits beside a cafe on the station');
         assert.equal(place([{ x: 100, y: 100, r: 60 }]).length, 0);
         assert.equal(place([{ left: 90, right: 110, top: 90, bottom: 110 }]).length, 0, 'station behind a button');
+      },
+      async 'main roads stay thinner than cafe numbers'(tab) {
+        await tab.route('https://**/*', (r) => {
+          const headers = { 'access-control-allow-origin': '*' };
+          if (r.request().url().endsWith('.pbf')) return r.fulfill({ headers, body: roadTile() });
+          return r.fulfill({ headers, json: { tiles: ['https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf'] } });
+        });
+        const zoomIn = tab.locator('#map-zoom-in');
+        for (const [width, large] of [[390, false], [390, true], [1440, true]]) {
+          await tab.setViewportSize({ width, height: 844 });
+          await tab.goto(base + '/?' + new URLSearchParams({ city: '부산', area: '전포' }));
+          await rows(tab).first().waitFor();
+          if (large) await tab.click('#map-expand-btn');
+          let number = 0;
+          let zoom = '';
+          for (let step = 0; step < 20; step++) {
+            await tab.waitForSelector('.street-loaded .street-main', { state: 'attached' });
+            const now = await tab.evaluate(() => {
+              const road = document.querySelector('.street-main');
+              const one = [...document.querySelectorAll('.dist-cluster')].find((e) => e.textContent === '1');
+              return {
+                zoom: document.querySelector('#dist-svg').getAttribute('viewBox'),
+                road: parseFloat(getComputedStyle(road).strokeWidth) * road.getScreenCTM().a,
+                number: one?.querySelector('.dist-cluster-bg').getBoundingClientRect().width,
+              };
+            });
+            if (now.zoom === zoom) break;
+            zoom = now.zoom;
+            // 끝까지 확대하면 숫자 대신 점이 나온다. 그때도 앞서 본 「1」보다 가늘어야 한다.
+            number = now.number || number;
+            assert(number && now.road < number, [width, large, step, now.road, number].join(' '));
+            await zoomIn.evaluate((e) => e.click());
+          }
+          assert.equal(await tab.locator('.dist-cluster-layer').evaluate((e) => e.style.opacity), '0', 'zoomed to the end');
+        }
       },
       async 'map numbers have enough contrast'(tab) {
         await tab.goto(base);

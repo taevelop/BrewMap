@@ -1047,7 +1047,7 @@ a:focus-visible {
 .dist-cluster-bg {
   fill: #6b4423;
   stroke: #ffffff;
-  opacity: 0.94;
+  paint-order: stroke;
   transition:
     transform 140ms ease-out,
     fill 140ms ease-out;
@@ -2320,12 +2320,12 @@ body:has(.is-expanded) {
 .street-main {
   fill: none;
   stroke: white;
-  stroke-width: 22;
+  stroke-width: calc(22px * var(--road-scale));
   stroke-linejoin: round;
 }
 .street-main {
-  stroke: #e4c292;
-  stroke-width: 42;
+  stroke: #cdcac4;
+  stroke-width: calc(42px * var(--road-scale));
 }
 @media (prefers-color-scheme: dark) {
   [data-level='street'] {
@@ -2344,7 +2344,7 @@ body:has(.is-expanded) {
     stroke: #48525b;
   }
   .street-main {
-    stroke: #846742;
+    stroke: #5a636b;
   }
 }
 .dist-station-layer {
@@ -2432,7 +2432,7 @@ body:has(.is-expanded) {
 }
 .dist-cluster-ring {
   fill: none;
-  stroke: transparent;
+  stroke: rgb(45 27 18 / 0.18);
   pointer-events: none;
 }
 .dist-cluster.is-selected .dist-cluster-ring {
