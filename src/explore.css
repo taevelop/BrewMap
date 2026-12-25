@@ -1345,6 +1345,28 @@ a:focus-visible {
   padding: 0;
   list-style: none;
 }
+.tag-memo {
+  background: var(--fill);
+  color: var(--quiet);
+}
+.gone-forget {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: -12px -4px -12px 0;
+  padding: 0 6px;
+  color: var(--quiet);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.gone-status {
+  text-align: center;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.gone-status:empty {
+  display: none;
+}
 .tag-closed {
   background: var(--fill);
   color: var(--quiet);

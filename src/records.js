@@ -352,6 +352,19 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
     guestKey,
     // 다른 탭이나 파일에서 바뀐 이 기기의 기록을 다시 읽는다.
     reload: () => show(readGuest(localStorage)),
+    // 지금 목록에 없는 카페의 이 기기 기록을 지우거나 되살린다. 지운 값을 돌려주어 되살릴 수 있게 한다.
+    forget(id) {
+      const row = gone.get(id);
+      if (!row || account) throw new Error('Invalid record');
+      for (const field of Object.keys(fields)) if (row[field]) writeGuest(localStorage, id, field, null);
+      show(readGuest(localStorage));
+      return row;
+    },
+    restore(row) {
+      if (account || valid.has(row.id)) throw new Error('Invalid record');
+      for (const field of Object.keys(fields)) if (row[field]) writeGuest(localStorage, row.id, field, row[field]);
+      show(readGuest(localStorage));
+    },
     makeFile: (created) => makeRecordsFile(localStorage, created),
     importFile: async (file) => mergeRecords(localStorage, await readRecordsFile(file), valid),
   };

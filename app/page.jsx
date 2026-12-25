@@ -178,6 +178,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </section>
 <p class="empty" id="empty" hidden></p><button class="chip" id="more" hidden>더 보기</button>
 <section class="card list-card gone-card" id="gone" aria-labelledby="gone-title" hidden><h2 class="gone-title" id="gone-title"></h2><p class="gone-note" id="gone-note"></p><ul class="gone-list" id="gone-list"></ul></section>
+<p class="gone-status" id="gone-status" role="status"></p>
 <div id="empty-report-wrap" style="text-align:center;margin-top:10px" hidden>
 <button class="link-btn" data-new-report${accountOnly}>새 카페 제보하기</button>
 <div${surveyOnly}>

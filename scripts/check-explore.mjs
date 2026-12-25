@@ -4879,6 +4879,21 @@ try {
         assert.equal(await row.locator('.memo-preview-text').innerText(), '창가 자리');
         await tab.click('[data-tab=saved]');
         assert.deepEqual((await gone.locator('.row-name').allTextContents()).sort(), [shortName(moved.name), shortName(shut.name)].sort());
+        // 문 닫은 카페의 기록은 확인한 뒤 지우고, 바로 되살릴 수 있다.
+        const stored = () => tab.evaluate(() => localStorage.getItem('brewmap.guest.v2'));
+        const kept = await stored();
+        tab.once('dialog', (d) => d.dismiss());
+        await gone.locator('.gone-row').filter({ hasText: shortName(moved.name) }).locator('.gone-forget').click();
+        assert.equal(await stored(), kept);
+        tab.once('dialog', (d) => d.accept());
+        await gone.locator('.gone-row').filter({ hasText: shortName(moved.name) }).locator('.gone-forget').click();
+        await tab.locator('#gone-status').filter({ hasText: '기록을 지웠어요' }).waitFor();
+        assert.deepEqual(await gone.locator('.row-name').allTextContents(), [shortName(shut.name)]);
+        assert.equal(new Map(JSON.parse(await stored())).has(moved.id), false);
+        await tab.click('#gone-status button');
+        await tab.locator('#gone-status').filter({ hasText: '되살렸어요' }).waitFor();
+        assert.deepEqual(new Map(JSON.parse(await stored())), new Map(JSON.parse(kept)));
+        assert.equal(await gone.locator('.gone-row').count(), 2);
         await tab.click('[data-tab=all]');
         assert.equal(await gone.isVisible(), false);
         // 같은 동네에서 찍으면 문 닫은 카페의 도장까지 센다. 좁은 화면에서도 두 줄 안이다.
@@ -4911,6 +4926,11 @@ try {
         const state = tab.locator('#load-state');
         assert.equal(await state.isVisible(), true);
         assert.equal(await state.innerText(), '이 기기에 남긴 기록을 읽지 못했어요. 지우지 않고 그대로 두었어요.');
+        // 연결 안내가 와도 기록 안내는 남는다.
+        await tab.context().setOffline(true);
+        await state.filter({ hasText: '인터넷이 끊겼어요' }).waitFor();
+        assert.match(await state.innerText(), /^이 기기에 남긴 기록을 읽지 못했어요. 지우지 않고 그대로 두었어요. 인터넷이 끊겼어요./);
+        await tab.context().setOffline(false);
         await rows(tab).first().click();
         await tab.click('#d-visit');
         await tab.locator('#record-status').filter({ hasText: '저장하지 못했습니다' }).waitFor();
@@ -4922,6 +4942,17 @@ try {
         await tab.evaluate((id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { memo: '창가 자리 좋음' }]])), b.id);
         await tab.goto(base + '/?tab=saved');
         await rows(tab).first().waitFor();
+        assert.deepEqual(await rows(tab).evaluateAll((r) => r.map((e) => e.dataset.id)), [b.id]);
+        assert.deepEqual(await rows(tab).first().locator('.tag').allTextContents(), ['메모만 있음']);
+        // 메모가 있는 카페를 저장에서 빼면 저장 탭에 남는다고 알린다.
+        await rows(tab).first().click();
+        await tab.click('#d-save');
+        await tab.waitForSelector('#d-save[aria-pressed=true]');
+        await tab.waitForTimeout(600);
+        await tab.click('#d-save');
+        await tab.waitForSelector('#d-save[aria-pressed=false]');
+        assert.equal(await tab.locator('#record-status').innerText(), '저장에서 뺐어요. 메모가 있어 저장 탭에 남아요.');
+        await tab.click('#d-close');
         assert.deepEqual(await rows(tab).evaluateAll((r) => r.map((e) => e.dataset.id)), [b.id]);
         await tab.goto(base + '/?q=' + encodeURIComponent('창가'));
         await rows(tab).first().waitFor();

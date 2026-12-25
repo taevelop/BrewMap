@@ -394,6 +394,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       visited: visits.has(c.id),
       distance: distLabel(c),
       memo: memos.get(c.id),
+      // 저장 탭에는 메모만 남긴 카페도 나온다. 저장한 카페와 구별한다.
+      memoOnly: view.tab === 'saved' && !saved.has(c.id) && memos.has(c.id),
       active: c.id === activeId,
       fit: currentPick()?.lacks.has(c.id) ? fitOf(view, currentPick().lacks.get(c.id)) : null,
     });
@@ -476,6 +478,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         top.append(marks);
         const where = [g.area?.split('/')[1], g.visit && g.visit.replaceAll('-', '.') + ' 방문'].filter(Boolean);
         row.append(top, el('span', 'row-meta', where.join(' · ')));
+        // 계정 기록은 서버에 있어 여기서 지우지 않는다.
+        if (!records.account) {
+          const forget = el('button', 'gone-forget', '기록 지우기');
+          forget.type = 'button';
+          forget.setAttribute('aria-label', '기록 지우기: ' + (g.name || '이름을 알 수 없는 카페'));
+          forget.onclick = () => forgetGone(g);
+          top.append(forget);
+        }
         if (g.memo) {
           const memo = el('span', 'memo-preview');
           memo.innerHTML = '<svg class="glyph" aria-hidden="true"><use href="#glyph-pencil"></use></svg>';
@@ -486,6 +496,33 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       }),
     );
     return shown.length;
+  }
+  function forgetGone(g) {
+    const name = g.name ? shortName(g.name) : '이름을 알 수 없는 카페';
+    if (!confirm(name + '의 저장·방문·메모 기록을 이 기기에서 지울까요?')) return;
+    const status = $('gone-status');
+    let row;
+    try {
+      row = records.forget(g.id);
+    } catch {
+      status.textContent = '기록을 지우지 못했어요. 다시 시도해 주세요.';
+      return;
+    }
+    render();
+    status.textContent = name + '의 기록을 지웠어요. ';
+    const undo = el('button', 'record-undo', '되돌리기');
+    undo.type = 'button';
+    undo.onclick = () => {
+      try {
+        records.restore(row);
+        status.textContent = name + '의 기록을 되살렸어요.';
+      } catch {
+        status.textContent = '기록을 되살리지 못했어요. 다시 시도해 주세요.';
+        status.append(undo);
+      }
+      render();
+    };
+    status.append(undo);
   }
   function highlightRows() {
     var rows = listEl.children;
@@ -3328,7 +3365,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
                 : '방문 기록을 지웠어요.'
               : value
                 ? '저장한 카페에 추가했습니다.'
-                : '저장 목록에서 뺐습니다.';
+                : memos.has(id)
+                  ? '저장에서 뺐어요. 메모가 있어 저장 탭에 남아요.'
+                  : '저장 목록에서 뺐습니다.';
         if (field === 'visit' && !value && lastVisit) {
           // 잘못 눌러 지운 날짜를 바로 되살린다.
           const undo = el('button', 'record-undo', '되돌리기');
