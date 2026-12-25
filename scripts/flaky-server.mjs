@@ -43,7 +43,8 @@ export async function flakyServer(port, target, tls) {
     // 앱의 답을 기다리는 동안 다음 검사가 값을 바꿀 수 있어, 요청을 받은 때의 것을 쓴다.
     const { rewrite } = server;
     // 내용을 바꿔 보낼 때는 압축되지 않은 본문이 필요하다.
-    if (rewrite) delete headers['accept-encoding'];
+    // 앱의 파일은 그대로라 「바뀌지 않음」(304)이라고 답한다. 새 배포처럼 늘 새 본문을 받게 한다.
+    if (rewrite) for (const name of ['accept-encoding', 'if-none-match', 'if-modified-since']) delete headers[name];
     const upstream = http.request({ host: '127.0.0.1', port: server.target, path: req.url, method: req.method, headers }, (from) => {
       if (!rewrite) return from.pipe(res.writeHead(from.statusCode, from.headers));
       const chunks = [];
