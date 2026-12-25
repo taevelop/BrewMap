@@ -1662,12 +1662,21 @@ try {
         assert.deepEqual(errors, []);
       },
       async 'a silent API falls back 12 seconds after the program starts'(tab) {
-        await tab.clock.install();
+        // 시계를 멈춰 두어, 느린 컴퓨터에서 확인하는 동안 흐른 시간이 12초에 섞이지 않게 한다.
+        await tab.clock.install({ time: 0 });
+        await tab.clock.pauseAt(1);
+        await tab.addInitScript(() => {
+          const { match } = CacheStorage.prototype;
+          CacheStorage.prototype.match = async function (...args) {
+            const saved = await match.apply(this, args);
+            window.savedChecked = true;
+            return saved;
+          };
+        });
         await tab.route('**/api/cafes', () => {});
         await tab.goto(base, { waitUntil: 'commit' });
-        await tab.waitForLoadState('load');
-        // 12초는 프로그램이 시작해 미리 받던 목록을 넘겨받은 때부터 센다. load 뒤에 시작할 수 있어 그때까지 기다린다.
-        await tab.waitForFunction(() => !('earlyCafes' in window));
+        // 12초는 프로그램이 저장해 둔 목록이 있는지 찾아본 뒤부터 센다. 그 전에 시계를 돌리면 돌린 만큼 늦게 끝난다.
+        await tab.waitForFunction(() => window.savedChecked);
         await tab.clock.runFor(11000);
         assert.equal(await tab.locator('#shell').evaluate((e) => e.inert), true);
         await tab.clock.runFor(2000);
