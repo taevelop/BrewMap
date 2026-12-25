@@ -326,6 +326,12 @@ a:focus-visible {
   background: var(--key);
   color: var(--on-key);
 }
+[aria-busy='true'] {
+  cursor: progress;
+}
+:is(.near-btn, .map-icon-btn)[aria-busy='true'] {
+  opacity: 0.6;
+}
 .loc-note {
   font-size: 12px;
   color: var(--quiet);
@@ -1038,6 +1044,13 @@ a:focus-visible {
 .user-loc-dot {
   fill: #007aff;
   stroke: #ffffff;
+}
+/* 위치가 정확하지 않으면 점 대신 오차 범위를 칠한다. */
+.user-loc-area {
+  fill: #007aff;
+  fill-opacity: 0.14;
+  stroke: #007aff;
+  stroke-opacity: 0.6;
 }
 .user-loc-pulse {
   fill: #007aff;

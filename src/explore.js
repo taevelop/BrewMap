@@ -96,8 +96,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
 
   var activeId = null;
   var userPos = null;
+  // 기기가 알려 준 위치 오차(m).
+  let userError = 0;
   var nearOn = false;
-  var locBusy = false;
 
   var view = { tab: 'all', q: '', area: 'all', tags: new Set() };
 
@@ -133,6 +134,28 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       return r + 'm';
     }
     return (m / 1000).toFixed(1) + 'km';
+  }
+  // 오차가 500m 를 넘으면 거리를 숨기고 대략적인 위치라고 알린다. 카페 한 곳의 500m 안에는 다른 카페가 보통 20곳쯤 있어
+  // 순서를 믿기 어렵다. GPS 와 Wi-Fi 는 보통 100m 안쪽이고, 정확한 위치를 끈 휴대폰은 1km 를 넘는다.
+  const isVague = () => userError > 500;
+  // 카페 100곳 중 99곳은 3km 안에 다른 카페가 있다. 가장 가까운 카페가 그보다 멀면 등록된 동네 밖이다.
+  const FAR = 3000;
+  const about = (m) =>
+    '약 ' + (m >= 950 ? Number((m / 1000).toFixed(m < 9950 ? 1 : 0)) + 'km' : Math.max(1, Math.round(m / 100)) * 100 + 'm');
+  // 오차가 100m 를 넘으면 10m 단위로 적지 않는다.
+  const distLabel = (c) => (userPos && !isVague() ? (userError > 100 ? about : fmtDist)(distM(userPos, c)) : '');
+  const nearestCafe = (list) => list.reduce((best, c) => (distM(userPos, c) < distM(userPos, best) ? c : best));
+  const isFar = () => distM(userPos, nearestCafe(cafes)) - userError > FAR;
+  function locationNote() {
+    const m = distM(userPos, nearestCafe(cafes));
+    if (isFar())
+      return (
+        '가장 가까운 카페가 ' + about(m) + ' 떨어져 있어요. ' +
+        '지금은 ' + cities.join('·') + '의 일부 동네 카페만 있어요.'
+      );
+    if (isVague())
+      return '대략적인 위치예요(오차 ' + about(userError) + '). 거리는 표시하지 않고, 순서도 실제와 다를 수 있어요. 지역을 고르면 더 정확해요.';
+    return '';
   }
   // 좁은 화면에서 날짜 중간에 줄이 바뀌지 않게 한 덩어리로 둔다.
   function dateLabel(c) {
@@ -387,7 +410,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       verifiedAt: c.verified_at,
       saved: saved.has(c.id),
       visited: visits.has(c.id),
-      distance: userPos && fmtDist(distM(userPos, c)),
+      distance: distLabel(c),
       memo: memos.get(c.id),
       active: c.id === activeId,
       fit: currentPick()?.lacks.has(c.id) ? fitOf(view, currentPick().lacks.get(c.id)) : null,
@@ -508,7 +531,28 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (xy[0] < 0 || xy[0] > mapW || xy[1] < 0 || xy[1] > mapH) {
       mapCam = { x: 0, y: 0, w: mapW, h: mapH, z: 1 };
       applyMapCam();
-      showNote('현재 위치가 지도 범위 밖이에요.');
+      const note = locationNote();
+      showNote(('현재 위치가 지도 범위 밖이에요. ' + note).trim(), !!note);
+      return;
+    }
+    // 가까운 곳에 카페가 없으면 가장 가까운 카페까지, 위치가 정확하지 않으면 오차 범위까지 함께 비춘다.
+    if (isFar() || isVague()) {
+      const nearest = nearestCafe(CAFES);
+      const r = isVague() ? errorRadius(xy) : 0;
+      const fit = (...spots) => {
+        const [xs, ys] = [0, 1].map((i) => spots.map((at) => at[i]));
+        fitBounds({
+          minX: Math.min(xy[0] - r, ...xs),
+          maxX: Math.max(xy[0] + r, ...xs),
+          minY: Math.min(xy[1] - r, ...ys),
+          maxY: Math.max(xy[1] + r, ...ys),
+        });
+      };
+      districtZoom = Infinity;
+      if (!isFar()) return fit();
+      fit(cafeCoords[nearest.id]);
+      // 도시 지도의 숫자는 그 도시 카페들의 가운데에 있다. 그 숫자까지 보이게 한다.
+      if (!streetView) fit(...CAFES.filter((c) => c.city === nearest.city).map((c) => cafeCoords[c.id]));
       return;
     }
     var tz = Math.min(mapMaxZoom, tileMap.locationZoom);
@@ -519,6 +563,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     mapCam.y = xy[1] - mapCam.h / 2;
     applyMapCam();
   }
+  const errorRadius = (at) => Math.abs(mapProj(userPos.lng, userPos.lat + userError / 111320)[1] - at[1]);
   function fitAreaBounds(code) {
     districtZoom = Infinity;
     if (!code || code === 'all' || !areaBounds[code]) {
@@ -714,6 +759,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     var xy = mapProj(userPos.lng, userPos.lat);
     var NS = 'http://www.w3.org/2000/svg';
     var zScale = mapCam.z;
+    if (isVague()) {
+      const area = document.createElementNS(NS, 'circle');
+      area.setAttribute('cx', xy[0]);
+      area.setAttribute('cy', xy[1]);
+      area.setAttribute('r', Math.max(errorRadius(xy), 6 / zScale));
+      area.setAttribute('class', 'user-loc-area');
+      area.style.strokeWidth = 1.2 / zScale;
+      userDotLayerEl.append(area);
+      return;
+    }
     var rDot = (4.2 / zScale).toFixed(5);
     var rPulse = (5.0 / zScale).toFixed(5);
     var sw = (1.5 / zScale).toFixed(5);
@@ -832,6 +887,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     (x - mapCam.x - mapCam.w / 2) * scale + width / 2,
     (y - mapCam.y - mapCam.h / 2) * scale + height / 2,
   ];
+  function dotNear({ clientX, clientY }) {
+    const box = distSvg.getBoundingClientRect();
+    const toPx = pxIn(measureMap());
+    let best = { far: 22 };
+    for (const id of shownIds) {
+      const [x, y] = toPx(cafeCoords[id]);
+      const far = Math.hypot(x - (clientX - box.left), y - (clientY - box.top));
+      if (far <= best.far) best = { id, far };
+    }
+    return best.id;
+  }
   // 고른 카페의 이름표. 축소해서 여러 곳이 한 숫자가 되면 그 숫자 위에 놓는다. 도시 지도에는 놓지 않는다.
   // 지도 안에 그려서 이름표 위에서 시작한 끌기와 휠도 지도가 받는다.
   let nameEl = null;
@@ -1395,9 +1461,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       if (!pageWheel || e.timeStamp - pageWheel.at < WHEEL_PAUSE) return;
       if (Math.hypot(e.clientX - pageWheel.x, e.clientY - pageWheel.y) >= 5) pageWheel = null;
     }
-    // 카페와 숫자를 누른 것은 여기까지 오지 않는다. 지도의 빈 곳을 누르면 고른 카페를 놓는다.
+    // 카페와 숫자를 누른 것은 여기까지 오지 않는다. 작은 점은 손가락 너비(44px) 안에서 가장 가까운 곳을 고르고,
+    // 그 밖의 빈 곳을 누르면 고른 카페를 놓는다.
     distSvg.addEventListener('click', (e) => {
-      if (!mapDragged && !e.target.closest('.dist-land')) hideMapPreview();
+      if (mapDragged || e.target.closest('.dist-land')) return;
+      const near = streetView && mapCam.z >= mapMaxZoom ? dotNear(e) : null;
+      if (near) showMapPreview(near);
+      else hideMapPreview();
     });
     distSvg.addEventListener('pointerup', endPointer);
     distSvg.addEventListener('pointercancel', endPointer);
@@ -1469,28 +1539,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         enterOverlay('map');
       }
     });
-    mapLocateBtn.addEventListener('click', function () {
-      if (userPos) {
-        nearOn = true;
-        render();
-        focusUserOnMap();
-        return;
-      }
-      if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
-        showNote(noLocation, true);
-        return;
-      }
-      if (locBusy) return;
-      wantFocusUser = true;
-      locBusy = true;
-      nearBtn.setAttribute('aria-busy', 'true');
-      showNote('현재 위치를 확인하는 중…');
-      navigator.geolocation.getCurrentPosition(onPos, onPosErr, {
-        enableHighAccuracy: false,
-        timeout: 10000,
-        maximumAge: 300000,
-      });
-    });
+    mapLocateBtn.addEventListener('click', () => locate(true));
   }
   function buildDist() {
     if (!CAFES.length) {
@@ -1788,8 +1837,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (!c) return;
     previewId = id;
     dpTitle.textContent = c.name;
-    var distStr = userPos ? ' · ' + fmtDist(distM(userPos, c)) : '';
-    dpMeta.textContent = (AREA_LABEL[c.area] || c.area) + ' · ' + c.address + distStr;
+    dpMeta.textContent = [AREA_LABEL[c.area] || c.area, c.address, distLabel(c)].filter(Boolean).join(' · ');
     dpTags.textContent = '';
     var tags = orderedTags(c);
     if (tags.length === 0) {
@@ -1873,13 +1921,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     nearBtn.setAttribute('aria-pressed', nearOn ? 'true' : 'false');
   }
   const noLocation = '이 기기에서는 위치 기능을 지원하지 않습니다.';
-  // 위치를 쓸 수 없으면 지역을 고르는 버튼을 함께 보여 준다. 큰 지도는 위쪽 안내를 가리므로 지도 안에도 보여 준다.
+  // 좌표는 보내지 않지만, 내 주변 지도 조각을 받아 오면 지도 서버가 대략의 동네를 알 수 있다.
+  const locationUse =
+    '내 위치는 거리 계산과 지도 표시에만 쓰고 저장하지 않아요. 내 주변 지도를 열면 지도 서버가 대략 어느 동네인지 알 수 있어요.';
+  // 위치를 쓰기 어려우면 지역을 고르는 버튼을 함께 보여 준다. 큰 지도는 위쪽 안내를 가리므로 지도 안에도 보여 준다.
   function showNote(msg, offerArea = false) {
     locNote.textContent = msg;
     locNote.hidden = !msg;
     $('loc-area').hidden = !offerArea;
-    $('map-note').hidden = !offerArea;
-    $('map-note-text').textContent = offerArea ? msg : '';
+    $('map-note').hidden = !msg;
+    $('map-note-area').hidden = !offerArea;
+    $('map-note-text').textContent = msg;
   }
   function syncUrl() {
     const url = new URL(location.href);
@@ -2527,7 +2579,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         const head = el('span', 'quick-cafe-head');
         head.append(el('b', '', c.name));
         if (lack) head.append(el('span', 'fit-lack', '일부 일치 ' + has.length + '/' + (has.length + 1)));
-        const place = [c.areaName, c.address, ...(pickSpot() ? [fmtDist(distM(pickSpot(), c))] : [])];
+        const place = [c.areaName, c.address, pickSpot() && distLabel(c)].filter(Boolean);
         button.append(head, el('span', 'quick-cafe-place', place.join(' · ')));
         if (has.length) button.append(el('span', 'quick-cafe-fit', '일치: ' + has.join(' · ')));
         if (lack) button.append(el('span', 'quick-cafe-fit is-lack', '빠짐: ' + lack));
@@ -2772,6 +2824,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   });
   function leaveNear() {
     nearOn = false;
+    stopAsking();
     showNote('');
   }
   nearBtn.addEventListener('click', function () {
@@ -2780,44 +2833,69 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       render();
       return;
     }
-    if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
-      showNote(noLocation, true);
-      return;
-    }
-    if (locBusy) return;
-    locBusy = true;
-    nearBtn.setAttribute('aria-busy', 'true');
-    showNote('현재 위치를 확인하는 중…');
-    navigator.geolocation.getCurrentPosition(onPos, onPosErr, {
+    locate(false);
+  });
+  // 확인하는 동안 화면을 옮겼으면 늦게 온 위치는 버린다.
+  let asking = null;
+  function stopAsking() {
+    asking = null;
+    wantFocusUser = false;
+    for (const button of [nearBtn, mapLocateBtn]) button.removeAttribute('aria-busy');
+  }
+  // 누를 때마다 위치를 새로 받는다. 걸어서 옮긴 뒤에 예전 위치를 보여 주지 않는다.
+  async function locate(focusMap) {
+    if (typeof navigator.geolocation?.getCurrentPosition !== 'function') return showNote(noLocation, true);
+    wantFocusUser ||= focusMap;
+    if (asking) return;
+    const ask = (asking = {});
+    for (const button of [nearBtn, mapLocateBtn]) button.setAttribute('aria-busy', 'true');
+    const permission = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
+    if (asking !== ask) return;
+    // 브라우저가 물어보기 전에 어디에 쓰는지 먼저 화면에 보인다.
+    showNote(permission?.state === 'granted' ? '현재 위치를 확인하는 중…' : locationUse);
+    await new Promise((shown) => requestAnimationFrame(() => setTimeout(shown)));
+    if (asking !== ask) return;
+    const answer = (use) => (result) => asking === ask && use(result);
+    navigator.geolocation.getCurrentPosition(answer(onPos), answer(onPosErr), {
       enableHighAccuracy: false,
       timeout: 10000,
-      maximumAge: 300000,
+      maximumAge: 0,
     });
-  });
+  }
   function onPos(pos) {
-    locBusy = false;
-    nearBtn.removeAttribute('aria-busy');
+    const focusMap = wantFocusUser;
+    stopAsking();
     userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    userError = pos.coords.accuracy || 0;
     nearOn = true;
-    showNote('');
+    showNote(locationNote(), !!locationNote());
     render();
+    if (previewId) showMapPreview(previewId);
     // 결과를 보는 동안 위치가 확인되면 「지도에서 보기」와 어긋나지 않게 함께 다시 고른다.
     if (quickEl.open && quick.step === 3) drawQuick();
-    if (mapLocateBtn) mapLocateBtn.classList.add('is-on');
-    if (wantFocusUser) {
-      wantFocusUser = false;
-      focusUserOnMap();
-    }
+    if (focusMap) focusUserOnMap();
   }
   function onPosErr(err) {
-    locBusy = false;
-    nearBtn.removeAttribute('aria-busy');
-    wantFocusUser = false;
-    var msg = '위치를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
-    if (err && err.code === 1) msg = '브라우저 설정에서 위치 접근을 허용해 주세요.';
-    else if (err && err.code === 2) msg = '현재 위치를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.';
-    else if (err && err.code === 3) msg = '위치 확인 시간이 초과되었습니다. 다시 시도해 주세요.';
-    showNote(msg, true);
+    const focusMap = wantFocusUser;
+    stopAsking();
+    if (nearOn && err.code !== 1) {
+      showNote('새 위치를 확인하지 못해 조금 전 위치를 보여 줘요. 잠시 후 다시 눌러 주세요.');
+      if (focusMap) focusUserOnMap();
+      return;
+    }
+    // 설치한 앱에는 주소창이 없다.
+    const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    showNote(
+      {
+        1:
+          '위치를 쓸 수 없어요. ' +
+          (installed ? '기기 설정에서 브루맵의' : '주소창 옆 아이콘이나 기기 설정에서') +
+          ' 위치를 허용한 뒤 다시 눌러 주세요. 지역을 골라 찾아도 돼요.',
+        2: '현재 위치를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+        3: '위치 확인 시간이 초과되었습니다. 다시 시도해 주세요.',
+      }[err.code] || '위치를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      true,
+    );
   }
   window.matchMedia('(max-width: 899.98px)').addEventListener('change', () => {
     document.querySelector('.main-col').inert = !detailEl.hidden && isCompact();
