@@ -3259,7 +3259,7 @@ try {
         const onScreen = (answers) => answers.map(([name, note]) => (note ? name + '\n' + note : name));
         assert.deepEqual(
           [await text('step'), await text('title'), await text('hint'), await tab.locator('#quick-options button').allInnerTexts()],
-          ['1 / 5', '어떤 커피를 마시고 싶나요?', '등록된 메뉴 기준', onScreen(coffees)],
+          ['1 / 5', '어떤 커피를 마시고 싶나요?', '', onScreen(coffees)],
         );
         assert.deepEqual(await spoken(), coffees);
         // 답의 이름은 필터에서 쓰는 이름과 같다.
@@ -3301,7 +3301,7 @@ try {
           const card = tab.locator('.quick-cafe').nth(i);
           assert.equal(await card.locator('b').innerText(), shortName(cafe.name));
           assert.equal(await card.locator('.quick-cafe-place').textContent(), cafe.area + ' · ' + shortAddress(cafe.address));
-          assert.equal(await card.locator('.quick-cafe-fit').innerText(), '일치: 디카페인 · 로스터리');
+          assert.equal(await card.locator('.quick-cafe-fit').count(), 0);
         }
 
         // 카페를 눌러 상세를 보고 나오면 어떻게 닫아도, 새로고침한 뒤에도 같은 결과의 그 카페로 돌아온다.
@@ -3354,7 +3354,7 @@ try {
         assert.equal(await tab.evaluate(() => document.activeElement.className), 'dist-title');
         assert(Math.abs(await tab.evaluate(() => document.querySelector('#map').getBoundingClientRect().top)) < 20);
         assert.equal(await tab.locator('#pick-title').innerText(), '조건에 맞는 ' + matched.length + '곳 중 5곳');
-        assert.match(await tab.locator('#pick-how').innerText(), /순위가 아니에요/);
+        assert.match(await tab.locator('#pick-how').innerText(), /^순위가 아니에요\. 답에 맞는 카페 중에서 골랐어요\./);
         assert.deepEqual(await ids(), five);
         assert.equal(await tab.locator('.dist-cluster.is-pick').count(), 5);
 
@@ -3405,7 +3405,6 @@ try {
         await settle(tab);
         assert.deepEqual([param(tab, 'area'), param(tab, 'tab'), param(tab, 'pick'), await ids()], [area, null, '1', inArea]);
 
-        // 모두 상관없음이면 맞는 조건을 적지 않는다.
         await tab.goto(base);
         await rows(tab).first().waitFor();
         await startQuick(tab);
@@ -3432,7 +3431,7 @@ try {
         assert.equal(five.length, 5);
         assert(five.every((id) => matched.some((c) => c.id === id)));
         assert.equal(await tab.locator('#quick-hint').innerText(), '서울 전체 · 플랫화이트 · 로스터리 · 조건에 모두 맞는 ' + matched.length + '곳 중 5곳');
-        assert.deepEqual([...new Set(await tab.locator('.quick-cafe-fit').allInnerTexts())], ['일치: 플랫화이트 · 로스터리']);
+        assert.equal(await tab.locator('.quick-cafe-fit').count(), 0);
         await tab.goBack();
         await settle(tab);
         assert.equal(await tab.locator('#quick-step').innerText(), '4 / 5');

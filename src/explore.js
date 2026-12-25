@@ -2269,7 +2269,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     $('pick-how').textContent = more
       ? pickedFrom
         ? '조건에 맞는 카페 중 지금 위치에서 가까운 곳부터 골랐어요. ' + others
-        : '순위가 아니에요. 답에 따라 정해진 방식으로 섞어서 골라요. 같은 답이면 같은 카페가 나와요.'
+        : '순위가 아니에요. 답에 맞는 카페 중에서 골랐어요.'
       : total
         ? '조건에 모두 맞는 카페를 ' + (pickedFrom ? '가까운 곳부터 ' : '') + '빠짐없이 보여 줘요. 순위가 아니에요.'
         : picks.length
@@ -2682,8 +2682,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         : ['어떤 커피를 마시고 싶나요?', '어떤 카페가 좋나요?'][step];
     $('quick-prev').hidden = areaOnly ? quick.level === firstLevel : step === 0;
     $('quick-actions').hidden = step !== 3;
-    if (step === 0) drawTagStep('coffee', COFFEES, '등록된 메뉴 기준');
-    else if (step === 1) drawTagStep('extra', EXTRAS, '등록된 정보 기준');
+    if (step === 0) drawTagStep('coffee', COFFEES);
+    else if (step === 1) drawTagStep('extra', EXTRAS);
     else if (step === 2) drawPlaceStep();
     else drawResult();
     quickEl.scrollTop = 0;
@@ -2775,7 +2775,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     button.append(note);
     return button;
   }
-  function drawTagStep(field, codes, hint) {
+  function drawTagStep(field, codes) {
     const buttons = [...codes, ''].map((code) => {
       const name = code ? TAG_LABEL[code] : '상관없음';
       const button = quickButton(name, code, quick[field] === code, () =>
@@ -2784,7 +2784,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       return withNote(button, quickNotes[code]);
     });
     $('quick-options').replaceChildren(quickGroup($('quick-title').textContent, buttons, 'is-noted'));
-    $('quick-hint').textContent = hint;
+    $('quick-hint').textContent = '';
   }
   // 구 이름을 몰라도 고를 수 있게 그 구의 동네를 함께 적는다. 여섯 곳까지 적고 나머지는 「등」으로 줄인다.
   // 줄은 이름 사이에서만 바뀐다. 「선릉·대치」가 둘로 나뉘면 다른 동네처럼 보인다.
@@ -2882,7 +2882,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         if (lack) head.append(el('span', 'fit-lack', '일부 일치 ' + has.length + '/' + (has.length + 1)));
         const place = [c.areaName, shortAddress(c.address), pickSpot() && distLabel(c)].filter(Boolean);
         button.append(head, el('span', 'quick-cafe-place', place.join(' · ')));
-        if (has.length) button.append(el('span', 'quick-cafe-fit', '일치: ' + has.join(' · ')));
+        // 모두 맞으면 카페마다 같은 말이 되풀이된다. 빠진 조건이 있을 때만 적는다.
+        if (lack && has.length) button.append(el('span', 'quick-cafe-fit', '일치: ' + has.join(' · ')));
         if (lack) button.append(el('span', 'quick-cafe-fit is-lack', '빠짐: ' + lack));
         button.onclick = () => openFromResult(c.id);
         const item = el('li');
@@ -2944,7 +2945,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   let gliding = false;
   for (const type of ['scrollend', 'wheel', 'touchmove']) quickEl.addEventListener(type, () => (gliding = false), { passive: true });
   function syncMore() {
-    const end = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
+    const actions = $('quick-actions');
+    const floor = actions.hidden ? quickEl.getBoundingClientRect().bottom : actions.getBoundingClientRect().top;
+    // 마지막 답이 몇 px 만 가렸으면 다 보이는 것으로 본다. 그때 화살표를 두면 답을 더 가린다.
+    const end = $('quick-options').getBoundingClientRect().bottom <= floor + 10;
     // 잇따라 누르던 손가락이 드러난 답을 누르지 않게, 화살표를 눌러 끝까지 내려갔으면 사라진 때부터 다시 잰다.
     if (end && gliding && !$('quick-more').hidden) holdTap(quickDown);
     // 키보드로 끝까지 내리면 화살표가 사라진다. 초점은 막 드러난 마지막 답으로 옮긴다.
