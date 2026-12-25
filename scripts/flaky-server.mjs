@@ -40,14 +40,16 @@ export async function flakyServer(port, target, tls) {
     const headers = Object.fromEntries(
       Object.entries(req.headers).filter(([name]) => !/^(sec-|service-worker$|user-agent$|accept$)/.test(name)),
     );
+    // 앱의 답을 기다리는 동안 다음 검사가 값을 바꿀 수 있어, 요청을 받은 때의 것을 쓴다.
+    const { rewrite } = server;
     // 내용을 바꿔 보낼 때는 압축되지 않은 본문이 필요하다.
-    if (server.rewrite) delete headers['accept-encoding'];
+    if (rewrite) delete headers['accept-encoding'];
     const upstream = http.request({ host: '127.0.0.1', port: server.target, path: req.url, method: req.method, headers }, (from) => {
-      if (!server.rewrite) return from.pipe(res.writeHead(from.statusCode, from.headers));
+      if (!rewrite) return from.pipe(res.writeHead(from.statusCode, from.headers));
       const chunks = [];
       from.on('data', (chunk) => chunks.push(chunk));
       from.on('end', () => {
-        const body = server.rewrite(req.url, Buffer.concat(chunks));
+        const body = rewrite(req.url, Buffer.concat(chunks));
         const rest = { ...from.headers };
         for (const name of ['content-length', 'transfer-encoding', 'etag', 'last-modified']) delete rest[name];
         res.writeHead(from.statusCode, rest).end(body);

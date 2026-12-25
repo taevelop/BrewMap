@@ -204,6 +204,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
       </form>
     </article></section>
 </div>
+<p class="detail-note" id="detail-note" role="status" hidden></p>
 <aside class="detail" id="detail" hidden aria-label="카페 상세">
 <div class="detail-head">
 <div class="detail-title-wrap">

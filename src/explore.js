@@ -3538,4 +3538,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 첫 화면부터 잡아 둔 상세 자리(has-detail)는 없는 카페여도 남겨, 화면이 옆으로 밀리지 않게 한다.
     else if (linked) showNote(missingCafe);
   }
+  return {
+    // 화면을 새로 열기 전에 쓰던 메모를 저장한다. 저장하지 못한 메모가 있으면 알리고 false 를 준다.
+    async saveMemos() {
+      await flushMemo();
+      if (!drafts.size) return true;
+      memoAlert.textContent = '저장하지 못한 메모가 있어 새로 보지 않았어요. 메모를 다시 저장하거나 복사해 두세요.';
+      memoAlert.hidden = false;
+      return false;
+    },
+  };
 }

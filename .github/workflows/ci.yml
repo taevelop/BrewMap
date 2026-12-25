@@ -19,6 +19,7 @@ jobs:
   checks:
     name: Source and data
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository

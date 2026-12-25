@@ -1442,8 +1442,9 @@ a:focus-visible {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  max-height: 88vh;
-  max-height: 88dvh;
+  /* 위에는 연결 안내(.detail-note)가 들어갈 자리를 늘 남긴다. */
+  max-height: min(88vh, calc(100vh - 64px - env(safe-area-inset-top, 0px)));
+  max-height: min(88dvh, calc(100dvh - 64px - env(safe-area-inset-top, 0px)));
   z-index: 50;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -2489,6 +2490,37 @@ body:has(.is-expanded) {
 }
 #load-state button {
   margin-left: 8px;
+}
+/* 상세가 목록을 덮는 폭에서만 보인다. 상세 위의 빈 곳에 띄워, 안내가 바뀌어도 상세의 버튼은 움직이지 않는다. */
+.detail-note {
+  display: none;
+}
+@media (max-width: 899.98px) {
+  .has-detail > .detail-note:not([hidden]) {
+    position: fixed;
+    z-index: 55;
+    inset: calc(6px + env(safe-area-inset-top, 0px)) 16px auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    max-width: 480px;
+    min-height: 44px;
+    margin-inline: auto;
+    padding: 4px 14px;
+    border-radius: 16px;
+    background: var(--key);
+    color: var(--on-key);
+    font-size: 13px;
+    line-height: 1.4;
+    word-break: keep-all;
+  }
+  .detail-note:has(button) {
+    padding-right: 4px;
+  }
+  .detail-note button {
+    border-radius: 12px;
+  }
 }
 #load-state a {
   display: inline-flex;

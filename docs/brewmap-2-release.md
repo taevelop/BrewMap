@@ -180,10 +180,29 @@ data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기
 ## 약한 신호와 오프라인
 
 - 화면은 새것이 먼저다. 저장한 화면이 있으면 3초까지만 기다리고, 그 안에 답이 없으면 저장본을 연다. 왕복에 0.4초가 걸리는 느린 연결도 새로 연결해 첫 응답을 받기까지 왕복 네 번, 약 1.6초이므로 답이 오는 연결에서는 새 화면이 나온다. 저장본을 연 뒤에도 새 화면은 계속 받아 다음에 열 때 쓴다.
-- 카페 목록은 화면을 연 지 5초까지 최신 목록(/api/cafes)을 기다린 뒤 저장한 data/public-cafes.json으로 연다. 저장한 목록이 없으면 12초를 기다린다. 저장한 목록으로 열었으면 15초마다, 그리고 연결이 돌아오거나 화면으로 돌아왔을 때 최신 목록을 다시 받는다. 같으면 안내를 지우고, 다르면 「새로 보기」를 보여 준다. 보던 자리가 사라지므로 저절로 바꾸지 않는다.
+- 카페 목록은 화면을 연 지 5초까지 최신 목록(/api/cafes)을 기다린 뒤 저장한 data/public-cafes.json으로 연다. 저장한 목록이 없으면 12초를 기다린다. 저장한 목록으로 열었으면 15초마다, 그리고 연결이 돌아오거나 화면으로 돌아왔을 때 최신 목록을 다시 받는다. 같으면 안내를 지우고, 다르면 「새로 보기」를 보여 준다. 보던 자리가 사라지므로 저절로 바꾸지 않는다. 이때 받은 목록은 탭을 닫을 때까지 sessionStorage(brewmap.receivedCafes.v1)에 두고, 다시 열 때 최신 목록이 또 5초를 넘으면 저장한 목록 대신 쓴다. 「새로 보기」는 쓰던 메모를 먼저 저장한다.
+- 폭 900px 미만에서는 카페 상세가 목록과 안내를 덮으므로, 상세 위의 빈 곳(#detail-note)에 같은 안내와 「새로 보기」를 보여 준다. 그 자리는 늘 비워 두어 안내가 바뀌어도 상세의 버튼이 움직이지 않는다.
 - 서비스 워커는 화면이 쓰는 프로그램, 디자인, 카페 목록 파일을 모두 저장했을 때만 그 화면을 저장한다. 프로그램과 디자인 파일은 내용이 바뀌면 이름도 바뀌므로 새 화면과 예전 파일이 섞이지 않는다. 저장소 이름은 배포마다 달라지고 새 서비스 워커가 예전 저장소를 지운다. 새 화면을 받다가 끊겼으면 예전 화면을 남긴다.
 - 관리자 화면(/admin)과 API 응답(/api)은 저장하지 않는다. 처음 저장한 뒤에는 `/cafe/카페ID`를 서비스 워커가 바로 `/?cafe=카페ID`로 넘겨 오프라인에서도 상세가 열린다.
 - 화면을 여는 데 필요한 파일을 받지 못하거나 15초가 지나면 이유와 「다시 시도」가 나온다(src/start-notice.js). 그 전에 프로그램이 시작되면 그때부터 20초를 다시 재어 저장해 둔 목록으로 열 시간을 준다. 저절로 새로 고치지 않는다. 화면이 열린 뒤의 연결 안내는 src/connection-notice.js에 있다.
+
+### 서비스 워커를 꺼야 할 때
+
+예전 화면에서 벗어나지 못하는 문제가 생기면 service-worker.js를 지우지 말고 전체를 아래 내용으로 바꿔 배포한다. 저장한 화면과 목록을 지우고 스스로 등록을 해제하며, 그 뒤로는 요청에 끼어들지 않는다. 저장·방문·메모 기록은 지우지 않는다. 배포 직후 한 번은 예전 화면이 나올 수 있다.
+
+```js
+// 'brewmap-pwa-__BUILD_ID__' 는 scripts/sync-public.mjs 가 찾는 글자라 남긴다.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = (await caches.keys()).filter((key) => key.startsWith('brewmap-pwa-'));
+    await Promise.all(keys.map((key) => caches.delete(key)));
+    await self.registration.unregister();
+  })());
+});
+```
+
+같은 PR에서 scripts/validate.mjs의 Service worker 검사 다섯 줄 중 cache name 줄을 뺀 네 줄과 CI의 test:signal 두 곳을 뺀다. 프로그램이 화면을 열 때마다 이 파일을 다시 등록하므로 개발자 도구에는 등록이 보일 수 있다. 한동안 오지 않은 방문자도 받아야 하므로 이 파일은 계속 둔다.
 
 ## 지역 추가
 
@@ -198,7 +217,7 @@ data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기
 - npm run build 이후 npm run test:explore를 실행한다. Chrome을 사용하며 BREWMAP_BROWSER로 Playwright 채널을 지정할 수 있다. 로컬 서버 포트는 37182다.
 - 테스트는 공개 목록, 의도적인 API 503 응답과 기본 목록 전환, 서울 가상 자료, 계정·제보 모의 응답을 사용한다. BREWMAP_MAP_QA=1로 실행하면 동네 화면의 벡터 타일과 상세 화면의 OpenStreetMap 타일, 매장 마커를 검사한다. 기본 실행은 외부 지도 연결 실패 시 안내를 검사한다.
 - npm run test:records는 PGlite에서 계정별 권한, 비로그인 저장, 가져오기 충돌, 익명 접근 거부를 검사한다. npm run data:check는 초기 CSV와 공개 목록의 외부 지도 링크를 검사한다.
-- npm run test:signal은 중계 서버로 답하지 않는 서버, 끊긴 연결, 새 배포를 흉내 내어 실제 서비스 워커를 검사한다. 로컬 서버 포트는 37184와 37185다. AdGuard처럼 http 응답을 바꾸는 프로그램이 있는 PC에서는 서비스 워커의 저장소가 지워져 실패한다. 이때는 `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj "/CN=localhost"`로 만든 두 파일의 폴더를 BREWMAP_TEST_TLS로 주면 https로 검사한다. 두 파일은 저장소 밖에 둔다.
+- npm run test:signal은 중계 서버로 답하지 않는 서버, 끊긴 연결, 새 배포를 흉내 내어 실제 서비스 워커를 검사한다. 로컬 서버 포트는 37184부터 37188까지다. 중계 서버 네 개로 검사 네 개를 동시에 돌린다. AdGuard처럼 http 응답을 바꾸는 프로그램이 있는 PC에서는 서비스 워커의 저장소가 지워져 실패한다. 이때는 `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj "/CN=localhost"`로 만든 두 파일의 폴더를 BREWMAP_TEST_TLS로 주면 https로 검사한다. 두 파일은 저장소 밖에 둔다.
 - npm run test:seo는 빌드 결과의 robots.txt, 사이트맵, 공유 미리보기 정보를 검사한다. 로컬 서버 포트는 37183이다.
 - 2.0 이전 기기 저장 목록(brewmap.savedCafes.v1)은 앱을 열 때 새 기록(brewmap.guest.v2)에 더한다. 이전 목록은 고치지 않고, 처리한 목록은 brewmap.savedCafesSeen.v1에 남겨 해제한 카페가 되살아나지 않게 한다. 숨긴 중복 카페 19곳의 기록은 남은 카페로 옮긴다. 메모나 방문일이 서로 다르면 남은 카페의 것을 보여 주고, 숨긴 카페의 것은 지우지 않고 기기에 남긴다.
 - 로그인 전 기록은 이 기기에 저장한다. 로그인 후 계정 메뉴에서 가져오기를 선택하면 비어 있는 항목을 채운다. 계정에 다른 값이 있으면 그 항목은 기기에 남는다.
