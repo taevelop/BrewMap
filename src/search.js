@@ -48,7 +48,8 @@ export const AREA_ALIAS = new Map(
 const suffix = /(에서|근처)+$/;
 const wordsOf = (text) => text.split(/\s+/).filter(Boolean);
 
-export function createSearch({ cafes, districtNames, tagLabel }) {
+// memoOf 는 카페에 남긴 메모를 준다. 메모는 바뀌므로 찾을 때마다 읽는다.
+export function createSearch({ cafes, districtNames, tagLabel, memoOf = () => '' }) {
   const labels = new Map(TAGS);
   const labelOf = (tag) => labels.get(tag) || tagLabel(tag);
   const texts = new Map(
@@ -59,7 +60,8 @@ export function createSearch({ cafes, districtNames, tagLabel }) {
   );
   // 구 이름은 낱말 전체로 찾는다. 「서구」가 「강서구」와 맞으면 안 된다.
   const hasText = (c, text) =>
-    districtNames.has(text) ? wordsOf(texts.get(c.id)).includes(text) : texts.get(c.id).includes(text);
+    (districtNames.has(text) ? wordsOf(texts.get(c.id)).includes(text) : texts.get(c.id).includes(text)) ||
+    Boolean(memoOf(c.id)?.toLowerCase().includes(text));
 
   const partsOf = (areaName) => areaName.split('·');
   // 등록된 동네와 구의 이름. 「성수2가」는 「성수」, 「강남구」는 「강남」으로도 부른다.

@@ -15,6 +15,37 @@ export function writeGuest(storage, id, field, value) {
   storage.setItem(guestKey, JSON.stringify([...entries]));
 }
 
+// 기록한 카페의 이름과 동네. 카페가 문을 닫아 목록에서 빠져도 기록을 알아볼 수 있게 남긴다.
+// 기록이 남은 카페의 것만 둔다. 지금 목록에 없는 카페는 전에 적어 둔 것을 그대로 쓴다.
+const namesKey = 'brewmap.recordNames.v1';
+export function rememberNames(storage, cafes, rows) {
+  let names;
+  try {
+    names = JSON.parse(storage.getItem(namesKey) || '{}');
+  } catch {
+    names = {};
+  }
+  if (!isObject(names)) names = {};
+  const next = {};
+  for (const id of rows.keys()) {
+    const c = cafes.get(id);
+    if (c) next[id] = { name: c.name, area: c.area };
+    else if (isObject(names[id]) && typeof names[id].name === 'string') next[id] = names[id];
+  }
+  if (JSON.stringify(next) !== JSON.stringify(names)) storage.setItem(namesKey, JSON.stringify(next));
+  return next;
+}
+
+// 인스타그램, 카카오톡 같은 앱 안의 브라우저는 저장 공간이 따로라 기록이 그 앱 안에만 남는다.
+const inApps = [
+  [/Instagram/, '인스타그램'],
+  [/KAKAOTALK/i, '카카오톡'],
+  [/FBAN|FBAV/, '페이스북'],
+  [/NAVER\(inapp/, '네이버'],
+  [/ Line\//, '라인'],
+];
+export const inAppName = (ua) => inApps.find(([test]) => test.test(ua))?.[1] || '';
+
 const oldSavedKey = 'brewmap.savedCafes.v1';
 const seenSavedKey = 'brewmap.savedCafesSeen.v1';
 // 숨긴 중복 카페와 남긴 카페의 ID. 부산 18쌍은 artifacts/busan-duplicates-2026-12-22-hide.sql 과 같아야 한다.
@@ -185,7 +216,10 @@ export function mergeRecords(storage, records, valid) {
 }
 
 export async function createRecords({ cafes, account, savedIds, save, rest }) {
-  const valid = new Set(cafes.map((c) => c.id));
+  const byId = new Map(cafes.map((c) => [c.id, c]));
+  const valid = new Set(byId.keys());
+  // 지금 목록에 없는 카페의 이 기기 기록. 문을 닫아도 기록은 남겨 보여 준다.
+  const gone = new Map();
   const saved = new Set(account ? savedIds : []),
     visits = new Map(),
     memos = new Map();
@@ -204,7 +238,11 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
   try {
     guest = readGuest(localStorage);
   } catch {
-    status.textContent = '이 기기의 기록을 읽을 수 없습니다.';
+    guest = null;
+    // 계정 메뉴는 닫혀 있거나 숨어 있다. 목록 위에 보이게 한다. 기록은 지우지 않고 그대로 둔다.
+    status.textContent = '이 기기에 남긴 기록을 읽지 못했어요. 지우지 않고 그대로 두었어요.';
+    document.getElementById('load-state').hidden = false;
+    document.getElementById('load-state').textContent = status.textContent;
   }
   scope.textContent = account ? '계정 기록' : '이 기기에만 저장';
   if (account) {
@@ -232,15 +270,36 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
         .querySelectorAll('[data-tab="visit"],[data-tab="unvisited"]')
         .forEach((b) => (b.disabled = true));
     }
-  } else show(guest);
+  } else if (guest) show(guest);
+  guest ??= new Map();
   function show(rows) {
     for (const values of Object.values(fields)) values.clear();
-    for (const [id, row] of rows) for (const field of Object.keys(fields)) apply(id, field, row[field]);
+    gone.clear();
+    let names = {};
+    try {
+      names = rememberNames(localStorage, byId, rows);
+    } catch {
+      // 이름을 적어 두지 못해도 기록은 보여 준다.
+    }
+    for (const [id, row] of rows) {
+      for (const field of Object.keys(fields)) apply(id, field, row[field]);
+      // 합쳐진 카페의 예전 기록은 남긴 카페에 보인다.
+      if (valid.has(id) || replacedCafes.has(id)) continue;
+      const kept = { id, name: names[id]?.name, area: names[id]?.area };
+      for (const field of Object.keys(fields)) if (row[field]) kept[field] = row[field];
+      if (Object.keys(kept).some((key) => Object.hasOwn(fields, key))) gone.set(id, kept);
+    }
   }
   async function change(id, field, value, importing = false) {
     if (!valid.has(id) || !Object.hasOwn(fields, field)) throw new Error('Invalid record');
-    if (!account) writeGuest(localStorage, id, field, value);
-    else if (field === 'saved') await save(value ? 'POST' : 'DELETE', id);
+    if (!account) {
+      writeGuest(localStorage, id, field, value);
+      try {
+        rememberNames(localStorage, byId, readGuest(localStorage));
+      } catch {
+        // 이름을 적어 두지 못해도 기록은 저장했다.
+      }
+    } else if (field === 'saved') await save(value ? 'POST' : 'DELETE', id);
     else {
       if (!notesReady) throw new Error('Records unavailable');
       await rest('rpc/write_cafe_note', { cafe: id, field, val: value, importing });
@@ -286,6 +345,7 @@ export async function createRecords({ cafes, account, savedIds, save, rest }) {
     saved,
     visits,
     memos,
+    gone,
     account,
     change,
     notesReady,
