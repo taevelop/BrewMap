@@ -216,6 +216,22 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       .filter(Boolean)
       .every((w) => (districtNames.has(w) ? indexed.split(/\s+/).includes(w) : indexed.includes(w)));
   }
+  // 「해운대에서」, 「성수역」처럼 장소 이름에 붙여 쓴 말을 뗀다. 「명동」이 「명」이 되지 않게 두 글자는 남긴다.
+  const plainWord = (word) =>
+    word
+      .replace(/^(에서|근처)+$/, '')
+      .replace(/^(..+?)(에서|근처)+$/, '$1')
+      .replace(/^(..+)[역동]$/, '$1');
+  let asTyped = null;
+  let usedQuery = '';
+  // 친 글 그대로는 등록된 카페가 하나도 없을 때만 붙여 쓴 말을 떼고 찾는다. 다른 조건에 따라 바뀌지 않는다.
+  function query() {
+    if (view.q === asTyped) return usedQuery;
+    const plain = view.q.split(/\s+/).map(plainWord).filter(Boolean).join(' ');
+    const finds = (q) => cafes.some((c) => passQuery(c, q));
+    asTyped = view.q;
+    return (usedQuery = plain && !finds(view.q) && finds(plain) ? plain : view.q);
+  }
   function passView(c) {
     if (view.tab === 'saved') return saved.has(c.id);
     if (view.tab === 'visit') return visits.has(c.id);
@@ -254,7 +270,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   function getMatched() {
     return CAFES.filter(function (c) {
-      return passQuery(c, view.q) && passView(c) && inPlace(c, view.area) && passTags(c, view.tags);
+      return passQuery(c, query()) && passView(c) && inPlace(c, view.area) && passTags(c, view.tags);
     });
   }
   function getVisible() {
@@ -394,7 +410,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function syncChips(items) {
     const counts = new Map([['all', 0]]);
     for (const c of CAFES) {
-      if (!passView(c) || !passTags(c, view.tags) || !passQuery(c, view.q)) continue;
+      if (!passView(c) || !passTags(c, view.tags) || !passQuery(c, query())) continue;
       counts.set('all', counts.get('all') + 1);
       for (const key of new Set([c.area, c.district])) counts.set(key, (counts.get(key) || 0) + 1);
     }
@@ -456,7 +472,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const plain = !view.q && view.area === 'all' && view.tags.size === 0;
       const noRecords = (view.tab === 'saved' && !saved.size) || (view.tab === 'visit' && !visits.size);
       // 필터나 탭 때문에 안 보이는 카페는 이미 등록돼 있다. 어디에도 없는 것을 검색했을 때만 제보를 권한다.
-      offerReport = !partialList && !noRecords && view.q !== '' && !cafes.some((c) => passQuery(c, view.q));
+      offerReport = !partialList && !noRecords && view.q !== '' && !cafes.some((c) => passQuery(c, query()));
       emptyEl.textContent = '';
       var msg = '';
       if (noRecords && view.tab === 'saved')
@@ -2154,7 +2170,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       view.tab !== 'all' && [tabsEl.querySelector('[data-tab=' + view.tab + ']').textContent, () => (view.tab = 'all')],
       place !== 'all' && [AREA_LABEL[place] || place, () => (view.area === 'all' ? chooseCity('all') : setArea('all'))],
       ...[...view.tags].map((t) => [TAG_LABEL[t], () => view.tags.delete(t)]),
-      view.q && ['“' + view.q + '”', clearSearch],
+      view.q && ['“' + query() + '”', clearSearch],
       nearOn && ['가까운 순', leaveNear],
     ].filter(Boolean);
   }
@@ -2244,7 +2260,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       chip.btn.setAttribute('aria-pressed', String(key === city));
       chip.count.textContent = cafes.filter(
         (c) =>
-          (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, view.q),
+          (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, query()),
       ).length;
     }
     syncUrl();
@@ -2973,7 +2989,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function syncMore() {
     const end = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
     // 잇따라 누르던 손가락이 드러난 답을 누르지 않게, 화살표가 사라진 때부터 다시 잰다.
-    if (end && !$('quick-more').hidden && lastTap?.button === quickDown) lastTap.timeStamp = performance.now();
+    if (end && !$('quick-more').hidden) holdTap(quickDown);
     // 키보드로 끝까지 내리면 화살표가 사라진다. 초점은 막 드러난 마지막 답으로 옮긴다.
     if (end && document.activeElement === quickDown)
       [...$('quick-options').querySelectorAll('button')].pop().focus({ preventScroll: true });
@@ -2990,13 +3006,25 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 누르면 사라지거나 옮겨 가는 버튼이 있다. 이어 누르던 손이 그 자리에 드러난 다른 것을 누르지 않게 0.5초 동안 받지 않는다.
   // 같은 자리를 계속 누르면 그때마다 다시 잰다. 키보드(detail 0)와 스크롤은 막지 않는다.
   const CLEARS = '.cond, .result-reset';
+  // 창을 열거나 목록으로 내려간다. 그 자리에 창의 첫 답이나 창 바깥, 목록의 카페가 온다.
+  const MOVES = '#quick-open, #pick-again, #loc-area, #map-note-area, #result-go';
+  // 다시 누르면 꺼진다.
+  const TOGGLES = '#area-row .chip, #tag-row .chip, #near-btn, #d-save';
   let lastTap = null;
+  // 누른 일이 늦게 끝났으면 끝난 때부터 다시 잰다.
+  function holdTap(button) {
+    if (lastTap?.button === button) lastTap.timeStamp = performance.now();
+  }
   function isStray(e) {
     if (!lastTap || e.timeStamp - lastTap.timeStamp >= 500) return false;
-    const { button, clientX, clientY } = lastTap;
+    const { button, box, clientX, clientY } = lastTap;
+    // 버튼이 있던 자리만 막아, 바로 옆 버튼은 이어서 누를 수 있다.
+    if (button.matches(TOGGLES))
+      return e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
     // 조건을 지우면 줄이 줄거나 사라져 화면 전체가 움직인다. 어디를 눌러도 받지 않는다.
     if (button.matches(CLEARS)) return true;
     if (Math.hypot(e.clientX - clientX, e.clientY - clientY) >= 30) return false;
+    if (button.matches(MOVES)) return true;
     // 화살표는 끝에서 사라진다. 이어 누를 수 있는 것은 그 화살표뿐이다.
     if (button === quickDown || button.matches('.row-arrow')) return !button.contains(e.target);
     // 창 안의 버튼은 창을 닫기도 한다. 창 바깥은 뒤 화면을 보면서 누르는 곳이라 막지 않는다.
@@ -3006,12 +3034,19 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     'click',
     (e) => {
       if (!e.detail) return;
-      const button = e.target.closest('#quick button, .row-arrow, ' + CLEARS);
+      const button = e.target.closest(['#quick button, .row-arrow', CLEARS, MOVES, TOGGLES].join());
       if (isStray(e)) {
         e.preventDefault();
         e.stopPropagation();
         if (Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 30) lastTap.timeStamp = e.timeStamp;
-      } else lastTap = button && { button, timeStamp: e.timeStamp, clientX: e.clientX, clientY: e.clientY };
+      } else
+        lastTap = button && {
+          button,
+          box: button.getBoundingClientRect(),
+          timeStamp: e.timeStamp,
+          clientX: e.clientX,
+          clientY: e.clientY,
+        };
     },
     true,
   );
@@ -3055,7 +3090,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       await records.change(id, 'memo', value);
       if (drafts.get(id) === text) drafts.delete(id);
       render();
-      if (activeId === id) dMemoStatus.textContent = value ? '메모를 저장했습니다.' : '메모를 삭제했습니다.';
+      if (activeId !== id) return;
+      dMemoStatus.classList.remove('is-error');
+      dMemoStatus.textContent = value ? '메모를 저장했습니다.' : '메모를 삭제했습니다.';
     } catch {
       if (activeId === id) {
         dMemoStatus.classList.add('is-error');
@@ -3067,6 +3104,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       }
     }
   }
+  // 새로고침하거나 탭을 닫거나 다른 앱으로 넘어가면 상세를 닫을 때처럼 저장한다.
+  // 휴대폰은 숨긴 탭을 알리지 않고 닫기도 해서 떠날 때(pagehide)만으로는 모자라다.
+  window.addEventListener('pagehide', flushMemo);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushMemo();
+  });
   let openedFrom = null;
   function openDetail(id, byKeyboard = false) {
     var c = byId.get(id);
@@ -3267,6 +3310,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     userError = pos.coords.accuracy || 0;
     nearOn = true;
+    holdTap(nearBtn);
     showNote(locationNote(), !!locationNote());
     render();
     if (previewId) showMapPreview(previewId);
@@ -3322,6 +3366,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     try {
       await records.change(id, field, value);
       if (field === 'memo' && drafts.get(id) === text) drafts.delete(id);
+      if (field === 'saved') holdTap(dSave);
       render();
       if (activeId === id) {
         status.textContent =

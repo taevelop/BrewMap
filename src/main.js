@@ -2891,6 +2891,8 @@ async function accountRest(path, body) {
   const response = await fetch(supabaseProjectUrl + '/rest/v1/' + path, {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
+    // 메모를 쓰다가 화면을 떠나도 끝까지 보낸다.
+    keepalive: Boolean(body),
     headers: {
       apikey: supabasePublishableKey,
       authorization: 'Bearer ' + token,

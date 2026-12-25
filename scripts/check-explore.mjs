@@ -336,6 +336,8 @@ try {
   await click('#near-btn');
   await page.waitForSelector('#near-btn[aria-pressed=true]');
   assert.match(await page.locator('#list .row').first().innerText(), /에어리커피/);
+  // 켠 버튼을 0.5초 안에 다시 누르면 받지 않는다.
+  await page.waitForTimeout(500);
   await click('#near-btn');
   await click('#more');
   assert.equal(await page.locator('#list .row').count(), 80);
@@ -442,6 +444,19 @@ try {
     await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
     assert.equal(note.val, 'updated');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'd-memo-save');
+    // 저장을 누르지 않고 떠나도 계정에 남는다. 바꾸지 않았으면 보내지 않는다.
+    const hide = () => page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    note = null;
+    await hide();
+    await page.waitForTimeout(300);
+    assert.equal(note, null);
+    await page.fill('#d-memo', 'updated later');
+    await hide();
+    await page.waitForSelector('#d-memo-status:text("메모를 저장했습니다")');
+    assert.equal(note.val, 'updated later');
     await click('#report-this');
     await page.fill('[data-report-detail]', 'changed');
     await click('[data-report-form] button');
@@ -543,6 +558,8 @@ try {
           still = scrollY === last ? still + 1 : 0;
         }
       });
+    // 켜고 끄는 버튼은 0.5초 안에 다시 누르면 받지 않는다. 다시 누르기 전에 기다린다.
+    const pause = (tab) => tab.waitForTimeout(500);
     // 창을 닫으면 방문 기록이 창을 열기 전으로 옮겨진다. 컴퓨터가 바쁘면 settle 보다 늦다.
     const closed = async (tab) => {
       await tab.waitForFunction(() => !history.state?.brewmapOverlay);
@@ -722,6 +739,88 @@ try {
         await tab.mouse.wheel(0, 300);
         await tab.waitForFunction((y) => scrollY > y, from, { timeout: 400 });
       }
+    };
+    // 이어 눌러도 한 번 누른 것과 같다. 두 번째 누름이 새로 나온 창이나 그 자리에 온 카페에 닿거나, 켠 것을 바로 끄지 않는다.
+    const pressScreens = { 320: 568, 390: 664, 430: 932, 844: 390, 1440: 900 };
+    const nearby = { latitude: 37.5446, longitude: 127.0557, accuracy: 20 };
+    const pressTargets = [
+      ['#result-go', { city: '서울' }, {}],
+      ['#quick-open', {}, { step: '1 / 5' }],
+      ['#pick-again', { city: '서울', coffee: 'decaf', pick: '1' }, { step: '1 / 5' }],
+      ['#area-row [data-key="서울/망원"]', { city: '서울' }, { area: '서울/망원', on: 'true' }],
+      ['#tag-row [data-key=decaf]', {}, { coffee: 'decaf', on: 'true' }],
+      ['#near-btn', {}, { on: 'true' }],
+      ['#d-save', { cafe: actual[0].id }, { detail: true, on: 'true' }],
+    ];
+    const openPress = async (tab, selector, query) => {
+      await tab.goto('about:blank');
+      await tab.goto(base + '/?' + new URLSearchParams(query));
+      await tab.waitForSelector('#shell:not([inert]) #list .row');
+      const button = tab.locator(selector);
+      // 화면 가장자리에 두면 아래에 붙은 조건 줄이 가린다. 「보기」는 그 줄에 있어 늘 보인다.
+      if (selector !== '#result-go') await button.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' }));
+      await settle(tab);
+      return button;
+    };
+    const pressOnce = async (tab, touch, width) => {
+      await tab.setViewportSize({ width, height: pressScreens[width] });
+      await tab.context().grantPermissions(['geolocation'], { origin: base });
+      await tab.context().setGeolocation(nearby);
+      for (const [selector, query, wanted] of pressTargets)
+        for (const [times, gap] of [[2, 120], [3, 350]]) {
+          await tab.goto(base);
+          await tab.evaluate(() => localStorage.clear());
+          const button = await openPress(tab, selector, query);
+          await pressAgain(tab, touch, await middle(button), times, gap);
+          await tab.waitForTimeout(500);
+          await settle(tab);
+          const seen = {
+            detail: await tab.locator('#detail').isVisible(),
+            step: (await tab.locator('#quick').isVisible()) ? await tab.locator('#quick-step').innerText() : null,
+            on: await button.getAttribute('aria-pressed'),
+            area: param(tab, 'area'),
+            coffee: param(tab, 'coffee'),
+          };
+          const nothing = { detail: false, step: null, on: null, area: null, coffee: query.coffee ?? null };
+          assert.deepEqual(seen, { ...nothing, ...wanted }, [width, selector, times, gap].join(' '));
+        }
+    };
+    // 천천히 다시 누르면 꺼지고, 서로 다른 버튼은 빠르게 이어 눌러도 모두 받는다. 키보드는 막지 않는다.
+    const pressFreely = async (tab, touch) => {
+      const press = async (button) => pressAgain(tab, touch, await middle(button), 1, 0);
+      await tab.setViewportSize({ width: 390, height: 664 });
+      await tab.context().grantPermissions(['geolocation'], { origin: base });
+      await tab.context().setGeolocation(nearby);
+      for (const [selector, query, { on }] of pressTargets) {
+        if (!on) continue;
+        const button = await openPress(tab, selector, query);
+        const pressed = (value) => tab.waitForSelector(selector + '[aria-pressed=' + value + ']');
+        await press(button);
+        await pressed(true);
+        await tab.waitForTimeout(600);
+        await press(button);
+        await pressed(false);
+        for (const value of [true, false]) {
+          await button.press('Enter');
+          await pressed(value);
+        }
+      }
+      const coffee = tab.locator('#tag-row .chip');
+      await openPress(tab, '#tag-row .chip >> nth=0', {});
+      const [one, two] = [await middle(coffee.nth(0)), await middle(coffee.nth(1))];
+      await tab.evaluate(() => (window.pressedAt = null));
+      if (touch) await Promise.all([tab.touchscreen.tap(one.x, one.y), tab.touchscreen.tap(two.x, two.y)]);
+      else for (const { x, y } of [one, two]) await tab.mouse.click(x, y);
+      await settle(tab);
+      assert.deepEqual([await coffee.nth(0).getAttribute('aria-pressed'), await coffee.nth(1).getAttribute('aria-pressed')], ['true', 'true']);
+      // 창을 연 자리가 아니면 첫 답도 바로 받는다.
+      const open = await middle(await openPress(tab, '#quick-open', {}));
+      await pressAgain(tab, touch, open, 1, 0);
+      const answers = await tab.locator('#quick-options button').evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON()));
+      const far = answers.map((b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })).find((p) => Math.abs(p.y - open.y) > 60);
+      await pressAgain(tab, touch, far, 1, 0);
+      await settle(tab);
+      assert.equal(await tab.locator('#quick-step').innerText(), '2 / 5');
     };
     // 화살표를 끝까지, 그리고 끝난 뒤에도 이어 누른다.
     const pressArrows = async (tab, width) => {
@@ -1032,6 +1131,94 @@ try {
         await save('다른 탭');
         assert.equal(await memo(tab), '고치던 글');
         await other.close();
+      },
+      // 저장을 누르지 않고 새로고침하거나, 다른 곳으로 가거나, 탭을 닫거나, 다른 앱으로 넘어간다.
+      async 'a memo being typed survives leaving'(tab) {
+        const stored = (t) => t.evaluate(() => localStorage.getItem('brewmap.guest.v2'));
+        const open = async (t) => {
+          await t.goto(base + '/?cafe=' + actual[0].id);
+          await t.waitForSelector('#shell:not([inert]) #detail:not([hidden])');
+        };
+        const hide = (t) =>
+          t.evaluate(() => {
+            Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+        const leave = {
+          reload: (t) => t.reload(),
+          address: (t) => t.goto('about:blank'),
+          close: (t) => t.close({ runBeforeUnload: true }),
+          hide,
+        };
+        await open(tab);
+        for (const [name, go] of Object.entries(leave)) {
+          await tab.evaluate(() => localStorage.clear());
+          // 바꾸지 않았거나 빈칸만 친 메모로는 기록이 생기지 않는다.
+          for (const [text, memo] of [[null, null], [' \n', null], ['쓰던 ' + name, '쓰던 ' + name]]) {
+            const other = await tab.context().newPage();
+            await open(other);
+            if (text) await other.fill('#d-memo', text);
+            const gone = name === 'close' && other.waitForEvent('close');
+            await go(other);
+            await gone;
+            const saved = JSON.parse(await stored(tab));
+            assert.deepEqual(saved, memo && [[actual[0].id, { memo }]], name + ' ' + JSON.stringify(text));
+            if (name !== 'close') await other.close();
+          }
+          // 저장한 메모를 고치지 않고 떠나면 그대로다.
+          const before = await stored(tab);
+          const again = await tab.context().newPage();
+          await open(again);
+          assert.equal(await again.inputValue('#d-memo'), '쓰던 ' + name);
+          await hide(again);
+          await again.close();
+          assert.equal(await stored(tab), before);
+        }
+      },
+      async 'place words with endings still find cafes'(tab) {
+        const conds = () => tab.locator('.cond').allTextContents();
+        const find = async (q, query = {}) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await rows(tab).first().waitFor();
+          await tab.fill('#search', q);
+          return {
+            ids: await rows(tab).evaluateAll((l) => l.map((e) => e.dataset.id)),
+            count: await tab.locator('#result-count').innerText(),
+          };
+        };
+        for (const [q, plain] of [
+          ['해운대에서 디카페인', '해운대 디카페인'],
+          ['성수역 핸드드립', '성수 핸드드립'],
+          ['서면역 디카페인', '서면 디카페인'],
+          ['서면역 근처 디카페인', '서면 디카페인'],
+          ['전포동', '전포'],
+          ['망원동', '망원'],
+          ['해운대역근처에서', '해운대'],
+        ]) {
+          const wanted = await find(plain);
+          assert(wanted.ids.length > 0, plain);
+          assert.deepEqual(await find(q), wanted, q);
+          // 무엇으로 찾았는지는 걸린 조건에 나온다. 친 글과 주소는 그대로 둔다.
+          assert.deepEqual([await conds(), await tab.inputValue('#search'), param(tab, 'q')], [['“' + plain + '”'], q, q]);
+          assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false);
+        }
+        // 다른 도시에만 있으면 0곳이지만, 도시 버튼의 숫자로 어디에 있는지 보이고 새 카페 제보를 권하지 않는다.
+        assert.equal((await find('성수역 핸드드립', { city: '부산' })).ids.length, 0);
+        assert(Number(await tab.locator('#city-row [data-key=서울] .chip-count').innerText()) > 0);
+        assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false);
+        // 그대로 찾아 나오는 것이 있으면 떼지 않는다. 「명동」을 「명」으로, 「동」을 빈말로 바꾸지도 않는다.
+        for (const q of ['강남역', '명동', '동', '성수']) {
+          const { count } = await find(q);
+          assert.deepEqual(await conds(), ['“' + q + '”']);
+          assert(Number(count.match(/(\d+)곳/)[1]) > 0, q);
+        }
+        assert(Number((await find('강남역')).count.match(/(\d+)곳/)[1]) < Number((await find('강남')).count.match(/(\d+)곳/)[1]));
+        // 떼고 찾아도 없으면 친 글 그대로 보여 주고 제보를 권한다.
+        for (const q of ['없는커피XYZ역', '근처', '에서']) {
+          assert.equal((await find(q)).ids.length, 0, q);
+          assert.deepEqual([await conds(), await tab.locator('#empty-report-wrap').isVisible()], [['“' + q + '”'], true]);
+        }
       },
       async 'numbers stay clear of the map buttons'(tab) {
         const covered = (district) =>
@@ -3109,6 +3296,7 @@ try {
         const plain = await ids();
         assert.notDeepEqual(plain, nearest(matched));
         assert.doesNotMatch(await how(), /가까운/);
+        await pause(tab);
         await tab.click('#near-btn');
         await tab.waitForSelector('#near-btn[aria-pressed=true]');
         assert.deepEqual(await ids(), nearest(matched));
@@ -3160,6 +3348,7 @@ try {
           await tab.click('#near-btn');
           await tab.waitForSelector('#near-btn[aria-pressed=' + on + ']');
           await settle(tab);
+          await pause(tab);
         };
         const city = '/?' + new URLSearchParams({ city: '서울', coffee: 'decaf' });
         for (const width of [390, 1440]) {
@@ -3857,8 +4046,10 @@ try {
           assert.equal(await inSight('#result-count'), true, at);
           // 큰 화면은 목록이 이미 보인다. 그때는 버튼이 없다.
           assert.equal((await tab.locator('#result-go').isVisible()) !== (await inSight('#list .row')), true, at);
+          await pause(tab);
           await chip.click();
           assert.deepEqual([await conds(), param(tab, 'area'), param(tab, 'city')], [['서울'], null, '서울'], at);
+          await pause(tab);
           await chip.click();
           await tab.click('#tag-row [data-key=decaf]');
           assert.deepEqual([await conds(), await count()], [[area, '디카페인'], inArea.filter((c) => c.capabilities.includes('decaf')).length], at);
@@ -4128,6 +4319,12 @@ try {
           ['fast finger taps clear one thing ' + width, (tab) => clearOnce(tab, true, width)],
         ]),
       ),
+      ...Object.fromEntries(
+        [320, 390, 430, 844].map((width) => ['fast finger taps act once ' + width, (tab) => pressOnce(tab, true, width)]),
+      ),
+      'fast mouse presses act once 1440': (tab) => pressOnce(tab, false, 1440),
+      'separate mouse presses all count': (tab) => pressFreely(tab, false),
+      'separate finger taps all count': (tab) => pressFreely(tab, true),
       'slow mouse presses clear again': (tab) => clearSlowly(tab, false),
       'slow finger taps clear again': (tab) => clearSlowly(tab, true),
       ...Object.fromEntries(
@@ -4882,6 +5079,7 @@ try {
             throw new Error('full');
           };
         });
+        await pause(tab);
         await tab.click('#d-save');
         await settle(tab);
         assert.match(await tab.locator('#record-status').innerText(), /저장하지 못했습니다/);
