@@ -86,7 +86,8 @@ export function createTileMap(svg, cafes, bounds, onStations) {
       discardUnused(new Set());
       layer.remove();
     },
-    draw(cam, areaSelected) {
+    // ink 는 지도를 크게 폈을 때 숫자 원을 줄인 비율이다. 큰 도로도 같은 만큼 가늘게 한다.
+    draw(cam, areaSelected, ink = 1) {
       const level = Math.log2(cam.z / scale);
       const used = new Set();
       if (cam.z <= 1 || (level < 12 && !areaSelected)) {
@@ -96,7 +97,7 @@ export function createTileMap(svg, cafes, bounds, onStations) {
       const zoom = Math.min(14, Math.round(level));
       const span = 256 / 2 ** zoom;
       // 타일은 14단계까지만 있어 더 확대하면 도로도 함께 커진다. 카페 숫자보다 굵어지지 않게 늦춘다.
-      layer.style.setProperty('--road-scale', 2 ** (Math.min(0, zoom - level) / 2));
+      layer.style.setProperty('--road-scale', 2 ** (Math.min(0, zoom - level) / 2) / ink);
       // Include the extra area exposed by SVG's xMidYMid meet at wide or tall aspect ratios.
       const ratio = svg.clientWidth / (svg.clientHeight || 1) || 4 / 3;
       const dx = Math.max(0, cam.h * ratio - cam.w) / 2;

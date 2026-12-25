@@ -34,7 +34,8 @@ const hits = (box, o) =>
       ) < o.r;
 
 // 카페(원)와 지도 버튼(사각형)을 피해 이름을 놓는다. 좌표는 지도 왼쪽 위에서 잰 px 이다.
-// 버튼 뒤에 있거나 둘레가 모두 막힌 역은 돌려주지 않는다.
+// 버튼 뒤에 있거나 둘레가 모두 막힌 역은 돌려주지 않는다. 앞에 놓은 이름을 뒤의 이름이 피한다.
+// gap 을 준 것(카페 이름)은 그 반지름의 원 바로 바깥에 놓는다.
 export function placeStations(stations, obstacles, { width, height, size }) {
   const taken = [...obstacles];
   const placed = [];
@@ -47,7 +48,7 @@ export function placeStations(stations, obstacles, { width, height, size }) {
     const w = (name.length * size) / 2 + 2;
     const h = size * 0.62 + 1;
     // 역 점이 카페 숫자에 가리면 이름을 숫자 바로 바깥에 놓는다.
-    const spot = [dot, 13]
+    const spot = (station.gap ? [station.gap] : [dot, 13])
       .flatMap((gap) => [
         [0, gap + 2 + h],
         [0, -gap - 2 - h],
