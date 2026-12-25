@@ -121,7 +121,7 @@ a {
 .link-btn,
 .near-btn,
 .search-clear,
-.reset-btn {
+.result-reset {
   transition: transform 120ms ease-out;
 }
 .row:active,
@@ -134,7 +134,7 @@ a {
 .link-btn:active,
 .near-btn:active,
 .search-clear:active,
-.reset-btn:active {
+.result-reset:active {
   transform: scale(0.97);
 }
 button:focus-visible,
@@ -513,26 +513,6 @@ a:focus-visible {
 .chip.is-on .chip-count {
   color: var(--on-key);
 }
-.reset-row {
-  padding-left: 44px;
-}
-.reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.reset-btn .glyph {
-  width: 16px;
-  height: 16px;
-}
 .dist-card {
   padding: 14px 16px;
   display: flex;
@@ -881,6 +861,9 @@ a:focus-visible {
   fill: none;
   pointer-events: none;
 }
+.map-name-body path {
+  pointer-events: none;
+}
 .map-name:focus-visible .map-name-ring {
   stroke: var(--key);
   stroke-width: 2;
@@ -1138,7 +1121,7 @@ a:focus-visible {
   bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + var(--keyboard, 0px));
   z-index: 5;
   display: flex;
-  /* 조건이 많아 한 줄에 못 들어가면 결과 수와 「보기」를 아랫줄로 내려 조건을 모두 보여 준다. */
+  /* 조건이 많아 한 줄에 못 들어가면 결과 수와 「보기」를 아랫줄로 내린다. 조건은 한 줄로 두고 옆으로 민다. */
   flex-wrap: wrap;
   align-items: center;
   gap: 0 10px;
@@ -1150,19 +1133,44 @@ a:focus-visible {
   background: var(--card);
   box-shadow: var(--sheet-shadow);
 }
-.result-conds {
+.result-picked {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  max-height: 132px;
-  overflow-y: auto;
+}
+.result-scroll {
+  position: relative;
+  min-width: 0;
+}
+.result-conds {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 48px;
+  mask-image: linear-gradient(to right, var(--fade-start, #000), #000 32px calc(100% - 32px), var(--fade-end, #000));
+}
+.result-conds::-webkit-scrollbar {
+  display: none;
+}
+/* 조건이 더 있는 쪽 끝을 흐리게 한다. 마우스를 쓰는 화면에서는 같은 자리에 화살표가 나온다. */
+.result-conds:has(~ .is-next:not([hidden])) {
+  --fade-end: transparent;
+}
+.result-conds:has(~ .is-prev:not([hidden])) {
+  --fade-start: transparent;
+}
+.result-bar .row-arrow {
+  background: none;
+}
+.result-bar .row-arrow.is-prev {
+  left: 0;
 }
 /* 보이는 높이는 32px, 누르는 영역은 44px 이다. */
 .cond {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: none;
   min-width: 44px;
   max-width: 100%;
   height: 44px;
@@ -1188,6 +1196,18 @@ a:focus-visible {
   width: 14px;
   height: 14px;
   color: var(--quiet);
+}
+/* 조건과 달리 상자가 없는 글자 버튼이다. 조건을 옆으로 밀어도 제자리에 있다. */
+.result-reset {
+  flex: none;
+  height: 44px;
+  padding: 0 8px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
 }
 .result-side {
   display: flex;
@@ -1907,7 +1927,7 @@ a:focus-visible {
   .link-btn,
   .near-btn,
   .search-clear,
-  .reset-btn {
+  .result-reset {
     transition: none;
   }
   .is-landing :is(.visit-ink, .visit-wave) {
@@ -2162,9 +2182,9 @@ body:has(.is-expanded) {
   font-size: 13px;
   padding: 20px;
 }
+/* 지도를 못 받아도 칸은 그대로 둔다. 줄이면 아래 버튼이 누르는 순간에 움직인다. */
 #d-map.unavailable {
   display: flex;
-  height: auto;
 }
 #d-map.unavailable :is(img, div, a) {
   display: none;

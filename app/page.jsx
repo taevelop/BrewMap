@@ -80,20 +80,17 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <p id="records-file-status" role="status"></p>
 </div>
 </details>
-<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}#shell[inert] #reset-row{display:block!important;height:44px;visibility:hidden}</style>')
+<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}</style>')
 if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] #records-file{display:block!important;visibility:hidden}</style>')</script>
-<section class="filters" aria-label="필터">
-<div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 필터"></div></div>
+<section class="filters" aria-label="조건">
+<div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 조건"></div></div>
 <div class="filter-line">
 <span class="filter-label" aria-hidden="true">지역</span>
-<div class="chip-row" id="area-row" role="group" aria-label="지역 필터"></div>
+<div class="chip-row" id="area-row" role="group" aria-label="지역 조건"></div>
 </div>
 <div class="filter-line">
 <span class="filter-label" aria-hidden="true">커피</span>
-<div class="chip-row" id="tag-row" role="group" aria-label="커피·조건 필터"></div>
-</div>
-<div class="reset-row" id="reset-row" hidden>
-<button id="reset-btn" class="reset-btn" type="button"><svg class="glyph" aria-hidden="true"><use href="#glyph-rotate-ccw"></use></svg><span>필터 초기화</span></button>
+<div class="chip-row" id="tag-row" role="group" aria-label="커피 조건"></div>
 </div>
 </section>
 <section class="card dist-card" id="map" aria-label="지역 분포">
@@ -160,7 +157,10 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 </section>
 <div class="result-bar" id="result-bar" hidden>
-<div class="result-conds" id="result-conds" role="group" aria-label="걸린 조건"></div>
+<div class="result-picked">
+<div class="result-scroll"><div class="result-conds" id="result-conds" role="group" aria-label="걸린 조건"></div></div>
+<button class="result-reset" id="reset-btn" type="button" aria-label="고른 조건 모두 지우기" hidden>모두 지우기</button>
+</div>
 <div class="result-side">
 <p class="result-count" id="result-count" tabindex="-1" data-result-count aria-live="polite"></p>
 <button class="result-go" id="result-go" type="button" aria-label="목록 보기">보기 <span aria-hidden="true">↓</span></button>

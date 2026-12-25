@@ -5,7 +5,7 @@ import seoul from './seoul.json';
 import busan from './busan.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
-import { TAIL, lineY, nameLines, nameSize, placeName } from './map-name.js';
+import { lineY, nameLines, nameShape, nameSize, placeName } from './map-name.js';
 import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
@@ -257,7 +257,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var tabsEl = document.getElementById('tabs');
   var areaRow = document.getElementById('area-row');
   var tagRow = document.getElementById('tag-row');
-  var resetRow = document.getElementById('reset-row');
   var resetBtn = document.getElementById('reset-btn');
   var distSvg = document.getElementById('dist-svg');
   var distLead = document.getElementById('dist-lead');
@@ -322,7 +321,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 줄의 버튼은 모두 Tab 으로 갈 수 있으므로 화살표는 초점을 받지 않는다.
   const withMouse = window.matchMedia('(hover: hover) and (pointer: fine)');
   const glide = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-  const syncArrows = [areaRow, tagRow].map((row) => {
+  const syncArrows = [areaRow, tagRow, $('result-conds')].map((row) => {
     const [prev, next] = [-1, 1].map((side) => {
       const arrow = el('button', 'row-arrow ' + (side < 0 ? 'is-prev' : 'is-next'));
       arrow.type = 'button';
@@ -383,7 +382,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       chip.btn.setAttribute('aria-pressed', String(on));
       chip.count.textContent = String(items.filter((c) => c.capabilities.includes(code)).length);
     });
-    resetRow.hidden = !(city !== 'all' || view.q || view.area !== 'all' || view.tags.size > 0);
   }
   // 고른 조건을 카페에 나온 이름으로. 동네는 도시 전체에서 찾을 때 조건이 아니다.
   const answers = ({ area, tags }) => [
@@ -438,7 +436,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       else if (noRecords)
         msg = '아직 방문 도장을 찍은 카페가 없어요. 다녀온 카페에 첫 도장을 남겨 보세요.';
       else if (plain && view.tab === 'unvisited') msg = '이 지역에서 아직 방문하지 않은 카페가 없어요.';
-      else msg = '조건에 맞는 카페가 없어요. 검색어나 필터를 바꿔 보세요.';
+      else msg = '조건에 맞는 카페가 없어요. 검색어나 조건을 바꿔 보세요.';
       const words = view.q.split(/\s+/);
       const none = districts.find(
         (d) =>
@@ -903,6 +901,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 지도 안에 그려서 이름표 위에서 시작한 끌기와 휠도 지도가 받는다.
   let nameEl = null;
   let nameBox = null;
+  // 확대하는 동안에는 점들의 사이가 계속 바뀐다. 이름표가 튀지 않게 자리를 두고, 멈추면 한 번만 다시 고른다.
+  let nameTimer = 0;
+  const holdName = () => {
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => {
+      if (distSvg.classList.contains('is-panning')) return holdName();
+      nameTimer = 0;
+      renderLabels();
+    }, 180);
+  };
   // 고른 카페를 가리키는 점이나 숫자의 자리와 크기.
   const chosenSpot = () =>
     mapCam.z < mapMaxZoom
@@ -910,25 +918,41 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       : [...cafeCoords[previewId], dotRadius(previewId) + 1];
   function renderName(room) {
     if (!nameLayerEl) return;
+    let last = nameBox;
     nameBox = null;
     const spot = room?.scale && previewId && chosenSpot();
-    const [x, y] = spot ? pxIn(room)(spot) : [];
+    const toPx = spot && pxIn(room);
+    const [x, y] = spot ? toPx(spot) : [];
     if (!spot || x < 0 || y < 0 || x > room.width || y > room.height) {
       nameLayerEl.textContent = '';
       nameEl = null;
       return;
     }
     const { width, height, scale } = room;
-    if (nameEl?.dataset.id !== previewId || nameEl.dataset.room !== String(width)) drawName(width);
+    if (nameEl?.dataset.id !== previewId || nameEl.dataset.room !== String(width)) {
+      drawName(width);
+      last = null;
+    }
     const size = { w: Number(nameEl.dataset.w), h: Number(nameEl.dataset.h) };
-    nameBox = placeName({ x, y, r: (spot[2] / mapCam.z) * scale }, size, room);
-    const { left, top, above } = nameBox;
-    const tail = Math.max(14, Math.min(size.w - 14, x - left));
-    const [from, to] = above ? [size.h - 0.5, size.h + TAIL] : [0.5, -TAIL];
-    const [hit, body] = nameEl.children;
-    // 넓힌 자리는 점의 반대쪽으로만 늘려 점과 그 옆을 덮지 않는다.
-    hit.setAttribute('y', above ? Math.min(0, size.h - 44) : 0);
-    body.lastChild.setAttribute('d', 'M' + (tail - 6) + ' ' + from + 'h12L' + tail + ' ' + to + 'Z');
+    const radius = (r) => (r / mapCam.z) * scale;
+    const others = clusterSpots.includes(spot)
+      ? clusterSpots.filter((other) => other !== spot)
+      : [...shownIds].filter((id) => id !== previewId).map((id) => [...cafeCoords[id], dotRadius(id) + 1]);
+    const marks = [];
+    for (const other of others) {
+      const [ox, oy] = toPx(other);
+      if (Math.abs(ox - x) < size.w + 40 && Math.abs(oy - y) < size.h + 40) marks.push({ x: ox, y: oy, r: radius(other[2]) });
+    }
+    if (last && (last.z !== mapCam.z || distSvg.classList.contains('is-panning'))) holdName();
+    const moving = !!last && nameTimer > 0;
+    nameBox = placeName({ x, y, r: radius(spot[2]) }, size, room, moving ? [] : marks, last, moving);
+    nameBox.z = mapCam.z;
+    const { left, top } = nameBox;
+    const { tail, hit } = nameShape(nameBox, { x, y }, size);
+    const [hitEl, body] = nameEl.children;
+    hitEl.setAttribute('x', hit.x);
+    hitEl.setAttribute('y', hit.y);
+    body.lastChild.setAttribute('d', tail);
     const at = (px, start, span, whole) => start + span / 2 + (px - whole / 2) / scale;
     nameEl.setAttribute(
       'transform',
@@ -952,7 +976,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     nameEl = make(
       'g',
       { class: 'map-name', role: 'button', tabindex: 0, 'aria-label': name + ' 상세 보기' },
-      make('rect', { class: 'map-name-hit', x: Math.min(0, (w - 44) / 2), width: Math.max(44, w), height: Math.max(44, h) }),
+      make('rect', { class: 'map-name-hit', width: Math.max(44, w), height: Math.max(44, h) }),
       make('g', { class: 'map-name-body' }, make('rect', { width: w, height: h, rx: 12 }), make('path', {})),
       make('rect', { class: 'map-name-ring', x: -3, y: -3, width: w + 6, height: h + 6, rx: 15 }),
       ...lines.map((line, i) => make('text', { x: w / 2, y: lineY(i) }, line)),
@@ -2041,23 +2065,48 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         button.setAttribute('aria-label', label + ' 조건 풀기');
         button.append(el('span', 'cond-label', label));
         button.insertAdjacentHTML('beforeend', '<svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>');
-        button.onclick = () => {
-          // 목록을 내려 보고 있었으면 바뀐 목록의 처음부터 보여 준다.
-          const reading = listTop() < resultBar.getBoundingClientRect().top;
-          clear();
-          render();
-          if (reading) goToList('auto');
-        };
+        button.onclick = () => clearFromBar(clear);
         return button;
       }),
     );
+    // 조건이 하나면 × 로 푼다. 저장·방문 탭과 가까운 순은 이 버튼이 풀지 않는다.
+    resetBtn.hidden = conds.length < 2 || (city === 'all' && !view.q && !view.tags.size);
     syncResultGo();
   }
-  function syncResultGo() {
-    $('result-go').hidden = listTop() < resultBar.getBoundingClientRect().bottom + 24;
+  // 브라우저는 조금 보이는 조건에 초점이 가면 줄을 끝까지 밀어 주지 않는다. 누를 때는 손 밑에서 움직이지 않게 둔다.
+  $('result-conds').addEventListener('focusin', (e) => {
+    if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  function clearFromBar(clear) {
+    // 목록을 내려 보고 있었거나 목록으로 가는 중이었으면 바뀐 목록의 처음부터 보여 준다.
+    // 가는 중에 조건을 풀면 지도 위 내용의 높이가 바뀌어, 처음에 정한 도착 자리가 맞지 않는다.
+    const going = performance.now() < goingUntil;
+    const reading = listTop() < resultBar.getBoundingClientRect().top;
+    clear();
+    render();
+    if (!going && !reading) return;
+    goToList(going ? 'smooth' : 'auto');
+    // 줄이 사라졌으면 보고 있는 목록에서 이어 간다.
+    if (resultBar.hidden) listEl.querySelector('.row')?.focus({ preventScroll: true });
   }
+  function syncResultGo() {
+    // 줄이 목록 바로 위 제자리에 있어도 첫 카페가 화면 아래에 있으면 버튼을 남긴다.
+    const top = listTop();
+    $('result-go').hidden = top < resultBar.getBoundingClientRect().bottom + 24 && top < window.innerHeight - 60;
+  }
+  // 목록으로 부드럽게 가는 중인지. 스크롤이 이어지는 동안 늘리고, 멈추면 곧 끝난다.
+  let goingUntil = 0;
+  window.addEventListener(
+    'scroll',
+    () => {
+      const now = performance.now();
+      if (now < goingUntil) goingUntil = now + 300;
+    },
+    { passive: true },
+  );
   function goToList(behavior = glide()) {
-    scrollBy({ top: listTop() - resultBar.offsetHeight - 16, behavior });
+    goingUntil = behavior === 'smooth' ? performance.now() + 500 : 0;
+    scrollTo({ top: scrollY + listTop() - resultBar.offsetHeight - 16, behavior });
   }
   $('result-go').onclick = () => {
     resultCount.focus({ preventScroll: true });
@@ -2832,14 +2881,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       setArea(b.dataset.areaKey);
     });
   }
-  resetBtn.addEventListener('click', function () {
-    if (city !== 'all') chooseCity('all');
-    clearSearch();
-    view.area = 'all';
-    fitAreaBounds('all');
-    view.tags.clear();
-    render();
-  });
+  resetBtn.onclick = () =>
+    clearFromBar(() => {
+      if (city !== 'all') chooseCity('all');
+      clearSearch();
+      view.area = 'all';
+      fitAreaBounds('all');
+      view.tags.clear();
+    });
   function leaveNear() {
     nearOn = false;
     stopAsking();
@@ -2957,7 +3006,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
               : value
                 ? '저장한 카페에 추가했습니다.'
                 : '저장 목록에서 뺐습니다.';
-        if (newVisit) visitCard.classList.add('is-landing');
+        if (newVisit) {
+          visitCard.classList.add('is-landing');
+          stampedAt = performance.now();
+        }
       }
     } catch {
       if (activeId === id) {
@@ -2975,7 +3027,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
   }
   dSave.onclick = () => change('saved', !saved.has(activeId));
-  dVisit.onclick = () => change('visit', visits.has(activeId) ? null : dDate.value || todayStr());
+  // 빠르게 두 번 누르면 방금 찍은 도장이 지워진다. 두 번째 누름과, 도장이 내려오는 동안의 누름은 받지 않는다.
+  // 터치는 두 번째 누름도 첫 번째로 세는 브라우저가 있어 시간도 본다. 키보드(detail 0)는 막지 않는다.
+  let stampedAt = -Infinity;
+  dVisit.onclick = (e) => {
+    const has = visits.has(activeId);
+    if (e.detail > 1 || (e.detail && has && performance.now() - stampedAt < 700)) return;
+    change('visit', has ? null : dDate.value || todayStr());
+  };
   // 빈 도장 자리를 눌러도 찍힌다. 지우는 것은 버튼으로만 한다.
   $('visit-slot').onclick = () => {
     if (!visits.has(activeId)) dVisit.click();
