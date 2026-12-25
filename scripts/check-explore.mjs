@@ -4,6 +4,7 @@ import { plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from '../src
 import { cafeReportUrl, newCafeReportUrl } from '../src/report-form.js';
 import { getMapProvider } from '../src/map-services.js';
 import { COFFEES, EXTRAS, pickCafes, placesIn } from '../src/quick-pick.js';
+import { AREA_ALIAS } from '../src/search.js';
 import { busanAreas } from '../src/busan-areas.js';
 import { BUSAN_AREAS, BUSAN_AREA_CODES } from './busan-areas.mjs';
 import { mergeStations, placeStations } from '../src/station-labels.js';
@@ -1275,9 +1276,126 @@ try {
         for (const c of station) assert((await find('성수역 ' + c.name)).ids.includes(c.id), c.name);
         assert.equal(Number((await find('서울역')).count.match(/(\d+)곳/)[1]), actual.filter((c) => [c.name, c.area, c.areaName, c.address].join(' ').includes('서울역')).length);
         // 떼고 찾아도 없으면 친 글 그대로 보여 주고 제보를 권한다.
-        for (const q of ['없는커피XYZ역', '근처', '에서', '부산역', '부산역 근처']) {
+        for (const q of ['없는커피XYZ역', '근처', '에서']) {
           assert.equal((await find(q)).ids.length, 0, q);
           assert.deepEqual([await conds(), await tab.locator('#empty-report-wrap').isVisible()], [['“' + q + '”'], true]);
+        }
+      },
+      async 'everyday place names find their neighborhoods'(tab) {
+        const cityName = { busan: '부산', seoul: '서울' };
+        const areaOf = (c) => cityName[c.city] + '/' + c.area;
+        const known = new Set(catalog.map(areaOf));
+        for (const [word, areas] of AREA_ALIAS) for (const area of areas) assert(known.has(area), word + ' ' + area);
+        // 예전 부산 목록에는 새 상권이 없다.
+        if (actual !== catalog) return;
+        const open = async (q, query = {}) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams({ ...query, q }));
+          await tab.waitForSelector('#shell:not([inert])');
+          return tab.evaluate(() => {
+            while (!document.querySelector('#more').hidden) document.querySelector('#more').click();
+            return [...document.querySelectorAll('#list .row')].map((e) => e.dataset.id).sort();
+          });
+        };
+        const inAreas = (areas, more = () => true) => catalog.filter((c) => areas.includes(c.area) && more(c)).map((c) => c.id);
+        const seongsu = ['성수2가', '연무장길', '뚝섬', '서울숲'];
+        const anguk = ['북촌', '삼청', '인사·안국'];
+        const hongdae = ['연남동', '상수'];
+        for (const [q, areas] of [
+          ['남포', ['남포·광복', '중앙동']],
+          ['남포동', ['남포·광복', '중앙동']],
+          ['온천장', ['부산대·금정']],
+          ['온천장역 근처', ['부산대·금정']],
+          ['부산대', ['부산대·금정']],
+          ['센텀', ['센텀시티']],
+          ['초량', ['동구']],
+          ['부산역', ['동구']],
+          ['부산역 근처', ['동구']],
+          ['성수동', seongsu],
+          ['성수동에서', seongsu],
+          ['안국', anguk],
+          ['안국역', anguk],
+          ['북촌', ['북촌', '삼청']],
+          ['삼청동', ['북촌', '삼청']],
+          ['인사동', ['인사·안국']],
+          ['종로', ['인사·안국']],
+          ['충무로', ['필동']],
+          ['동대문', ['광희동']],
+          ['신사', ['가로수길']],
+          ['신사역', ['가로수길']],
+          ['도산공원', ['압구정']],
+          ['용리단길', ['용산']],
+          ['홍대', hongdae],
+          ['홍대역', hongdae],
+          ['홍대입구역', hongdae],
+          ['홍대입구역 근처에서', hongdae],
+          // 주소에 동을 적은 카페가 몇 곳뿐이어도 그 이름의 지역을 모두 찾는다.
+          ['역삼동', ['역삼']],
+          ['청담동', ['청담']],
+          ['망미동', ['망미·수영']],
+          ['광안동', ['광안리·남천']],
+        ]) {
+          const ids = new Set(await open(q));
+          for (const id of inAreas(areas)) assert(ids.has(id), q + ' ' + id);
+          assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false, q);
+        }
+        // 글자로 찾던 카페는 별명이 생겨도 남는다. 종로구의 다른 동네도 그대로 나온다.
+        const jongno = new Set(await open('종로'));
+        for (const c of catalog.filter((c) => c.address.includes('종로'))) assert(jongno.has(c.id), c.id);
+        // 이름이 비슷해도 다른 곳은 섞이지 않는다.
+        for (const [q, areas] of [
+          ['부산역', ['동구']],
+          ['성수동', seongsu],
+          ['홍대', hongdae],
+          ['도산공원', ['압구정']],
+          ['동대문', ['광희동']],
+        ])
+          assert.deepEqual(await open(q), inAreas(areas).sort(), q);
+        assert.deepEqual(await open('동대문구'), []);
+        assert.match(await tab.locator('#empty').innerText(), /동대문구에는 아직 등록된 카페가 없어요/);
+        // 메뉴와 함께 써도 되고, 주소로 열거나 직접 쳐도 같다.
+        const decaf = inAreas(hongdae, (c) => c.capabilities.includes('decaf')).sort();
+        assert.deepEqual(await open('홍대입구역 근처 디카페인'), decaf);
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        await tab.fill('#search', '홍대 디카페인');
+        assert.equal(await tab.locator('#result-count').innerText(), '카페 ' + decaf.length + '곳');
+        assert.deepEqual(await tab.locator('.cond').allTextContents(), ['“홍대 디카페인”']);
+        // 다른 도시를 고르면 0곳이지만 새 카페 제보는 권하지 않는다.
+        assert.deepEqual(await open('홍대', { city: '부산' }), []);
+        assert.equal(await tab.locator('#empty-report-wrap').isVisible(), false);
+      },
+      // 영문 이름, 메뉴의 다른 이름, 구 이름처럼 짧은 줄에 없는 말로 찾아도 왜 나왔는지 보인다.
+      async 'rows show the words that found them'(tab) {
+        await tab.setViewportSize({ width: 320, height: 740 });
+        const plain = async (id) => {
+          const c = actual.find((c) => c.id === id);
+          await tab.goto(base + '/?q=' + encodeURIComponent(shortName(c.name)));
+          return tab.locator('#list [data-id="' + id + '"]').innerText();
+        };
+        const e55 = actual.find((c) => c.name.includes('E55'));
+        assert.doesNotMatch(await plain(e55.id), /E55/);
+        for (const q of ['E55', '라떼', '핸드드립', 'decaf', 'cold brew', '강남구', '구포동', 'roasters', '강남구 라떼']) {
+          await tab.goto(base + '/?q=' + encodeURIComponent(q));
+          await rows(tab).first().waitFor();
+          const seen = await rows(tab).evaluateAll((list) =>
+            list.map((row) => ({
+              text: row.innerText,
+              cut: [...row.querySelectorAll('.is-full')].some((e) => e.scrollWidth > e.clientWidth),
+              // 찾은 메뉴는 맨 앞에 굵게 있어 「…」 뒤에 숨지 않는다.
+              strong: [...row.querySelectorAll('.row-tags b')].every((b) => b.getBoundingClientRect().right <= row.getBoundingClientRect().right),
+            })),
+          );
+          for (const { text, cut, strong } of seen) {
+            for (const word of q.toLowerCase().split(' ')) assert(text.toLowerCase().includes(word), q + ' ' + text);
+            assert.deepEqual([cut, strong], [false, true], q + ' ' + text);
+          }
+        }
+        // 검색하지 않은 목록과, 찾은 말이 이미 보이는 줄은 짧은 모양 그대로다.
+        for (const url of ['/', '/?q=' + encodeURIComponent('망원'), '/?q=' + encodeURIComponent('망원 카페')]) {
+          await tab.goto(base + url);
+          await rows(tab).first().waitFor();
+          assert.equal(await tab.locator('#list .is-full, #list .row-tags b').count(), 0, url);
         }
       },
       async 'a cafe is found by its other spelling'(tab) {
@@ -2240,8 +2358,8 @@ try {
             });
           }
         assert.equal((await open({ area: '부산/영도' })).area, '부산/영도');
-        // 이제 상권 이름과 구 이름 어느 쪽으로도 찾는다.
-        for (const word of ['서면', '남포', '오시리아', '망미', '광안리'])
+        // 이제 상권 이름과 구 이름 어느 쪽으로도 찾는다. 「남포」처럼 별명이 있는 말은 따로 검사한다.
+        for (const word of ['서면', '광복', '오시리아', '망미', '광안리'])
           assert.equal(
             (await open({ city: '부산', q: word })).count,
             busan((c) => [c.area, c.name, c.address].join(' ').includes(word)),

@@ -1319,6 +1319,11 @@ a:focus-visible {
 .row-tags:has(b:nth-of-type(4)) {
   white-space: normal;
 }
+/* 검색한 말이 든 이름과 주소는 잘리지 않게 한다. */
+.row-name.is-full,
+.row-where.is-full {
+  white-space: normal;
+}
 /* Tab 으로 옮겨 온 줄이 위에 붙은 조건 줄에 가려지지 않게 한다. */
 .list-card .row {
   scroll-margin-block: 72px;

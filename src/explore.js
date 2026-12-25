@@ -10,6 +10,7 @@ import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
 import { cafeRowHtml, menuHtml, menuOf, plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from './cafe-row.js';
+import { createSearch } from './search.js';
 import { COFFEES, EXTRAS, inPlace, pickCafes, placesIn } from './quick-pick.js';
 export function mountExplore({ cafes, records, startReport, tagLabel, partialList }) {
   const $ = (id) => document.getElementById(id);
@@ -158,82 +159,19 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   // 도시가 섞여 보일 때만 동네 앞에 도시를 붙인다.
   const placeOf = (c) => (city === 'all' ? c.city + ' ' : '') + c.areaName;
-  // 고른 메뉴를 앞에 놓고 굵게 적는다.
-  function menuLine(c) {
-    const menu = shortMenuOf(c, view.tags);
-    const chosen = menu.filter((t) => view.tags.has(t));
+  // 검색으로 찾은 메뉴와 고른 메뉴를 앞에 놓고 굵게 적는다. 「라떼」로 찾았으면 「에스프레소(라떼)」다.
+  function menuLine(c, found = new Map()) {
+    const menu = shortMenuOf(c, new Set([...found.keys(), ...view.tags]));
+    const chosen = [...menu.filter((t) => found.has(t)), ...menu.filter((t) => view.tags.has(t) && !found.has(t))];
+    const label = (t) => (TAG_LABEL[t] || tagLabel(t)) + (found.get(t)?.length ? '(' + found.get(t).join(' ') + ')' : '');
     return {
-      tags: [...chosen, ...menu.filter((t) => !view.tags.has(t))].map((t) => TAG_LABEL[t] || tagLabel(t)),
+      tags: [...chosen, ...menu.filter((t) => !chosen.includes(t))].map(label),
       chosen: chosen.length,
       confidence: c.confidence,
     };
   }
-  var TAG_SYNONYM = {
-    espresso_machine: '에스프레소 아메리카노 라떼 카페라떼 카푸치노 espresso americano latte',
-    filter_coffee: '핸드드립 드립 필터 브루잉 푸어오버 filter drip handdrip pour over brewing',
-    cold_brew: '콜드브루 더치 더치커피 cold brew dutch',
-    decaf: '디카페인 디카프 카페인프리 decaf decaffeinated',
-    decaf_bean: '디카페인원두 디카페인 원두 decaf bean',
-    single_origin: '싱글오리진 싱글 단종 single origin',
-    house_blend: '하우스블렌드 블렌드 블렌딩 house blend',
-    roastery: '로스터리 로스팅 자가배전 roastery roasting',
-    bean_sales: '원두 원두판매 홀빈 bean beans',
-    dripbag_sales: '드립백 드립백판매 dripbag drip bag',
-    flat_white: '플랫화이트 flat white',
-    specialty_coffee: '스페셜티 specialty',
-  };
-  // 이름을 달리 적어 찾는 카페. 검색에만 쓰고 화면에는 나오지 않는다.
-  const CAFE_ALIAS = {
-    'myeongdong-coffee-hanyakbang': '까페한약방', // 커피한약방
-  };
-  const indexes = new Map();
-  function passQuery(c, q) {
-    if (!q) return true;
-    let indexed = indexes.get(c.id);
-    if (!indexed) {
-      const tagText = c.capabilities
-        .map((t) => (TAG_LABEL[t] || tagLabel(t)) + ' ' + (TAG_SYNONYM[t] || ''))
-        .join(' ');
-      indexed = [c.city, c.name, CAFE_ALIAS[c.id], c.address, AREA_LABEL[c.area] || c.area, c.area, tagText].join(' ').toLowerCase();
-      indexes.set(c.id, indexed);
-    }
-    // 구 이름은 낱말 전체로 찾는다. 「서구」가 「강서구」와 맞으면 안 된다.
-    return q
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean)
-      .every((w) => (districtNames.has(w) ? indexed.split(/\s+/).includes(w) : indexed.includes(w)));
-  }
-  // 등록된 동네와 구의 이름. 「성수2가」는 「성수」, 「강남구」는 「강남」으로도 부른다.
-  const placeNames = new Set(
-    [...cafes.map((c) => c.areaName), ...districtNames]
-      .flatMap((name) => name.split('·'))
-      .flatMap((name) => [name, name.replace(/(\d*가|[동구군])$/, '')])
-      .filter((name) => name.length > 1),
-  );
-  // 「성수역」의 「성수」처럼 등록된 곳의 역이면 그곳 전체를 찾는다. 주소에 「성수역」이 든 카페도 여기에 든다.
-  const placeOfStation = (word) => (word.endsWith('역') && placeNames.has(word.slice(0, -1)) ? word.slice(0, -1) : word);
-  const cityNames = new Set(cafes.map((c) => c.city));
-  // 「해운대에서」, 「성수역」처럼 장소 이름에 붙여 쓴 말을 뗀다. 「명동」이 「명」이 되지 않게 두 글자는 남긴다.
-  // 「서울역」은 「서울」이 되면 도시 전체가 나오므로 「역」을 남긴다.
-  const plainWord = (word) => {
-    const place = word.replace(/^(에서|근처)+$/, '').replace(/^(..+?)(에서|근처)+$/, '$1');
-    const short = place.replace(/^(..+)[역동]$/, '$1');
-    return cityNames.has(short) ? place : short;
-  };
-  let asTyped = null;
-  let usedQuery = '';
-  // 등록된 곳의 역 이름은 늘 그곳으로 찾는다. 그 밖에는 등록된 카페가 하나도 없을 때만 붙여 쓴 말을 떼고 찾는다.
-  // 다른 조건에 따라 바뀌지 않는다.
-  function query() {
-    if (view.q === asTyped) return usedQuery;
-    const words = view.q.split(/\s+/);
-    const typed = words.some((w) => placeOfStation(w) !== w) ? words.map(placeOfStation).join(' ') : view.q;
-    const plain = words.map(plainWord).filter(Boolean).join(' ');
-    const finds = (q) => cafes.some((c) => passQuery(c, q));
-    asTyped = view.q;
-    return (usedQuery = [typed, plain].find((q) => q && finds(q)) ?? view.q);
-  }
+  const search = createSearch({ cafes, districtNames, tagLabel });
+  const passQuery = (c) => search.passes(c, view.q);
   function passView(c) {
     if (view.tab === 'saved') return saved.has(c.id);
     if (view.tab === 'visit') return visits.has(c.id);
@@ -272,7 +210,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   function getMatched() {
     return CAFES.filter(function (c) {
-      return passQuery(c, query()) && passView(c) && inPlace(c, view.area) && passTags(c, view.tags);
+      return passQuery(c) && passView(c) && inPlace(c, view.area) && passTags(c, view.tags);
     });
   }
   function getVisible() {
@@ -411,7 +349,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function syncChips(items) {
     const counts = new Map([['all', 0]]);
     for (const c of CAFES) {
-      if (!passView(c) || !passTags(c, view.tags) || !passQuery(c, query())) continue;
+      if (!passView(c) || !passTags(c, view.tags) || !passQuery(c)) continue;
       counts.set('all', counts.get('all') + 1);
       for (const key of new Set([c.area, c.district])) counts.set(key, (counts.get(key) || 0) + 1);
     }
@@ -440,13 +378,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       lack: answers(answer).filter(([key]) => key === lack).map(label)[0],
     };
   }
-  const rowHtml = (c) =>
-    cafeRowHtml({
+  const rowHtml = (c) => {
+    const { tags, ...more } = search.reasons(c, view.q);
+    return cafeRowHtml({
       id: c.id,
       name: c.name,
       area: placeOf(c),
       address: c.address,
-      ...menuLine(c),
+      ...more,
+      ...menuLine(c, tags),
       saved: saved.has(c.id),
       visited: visits.has(c.id),
       distance: distLabel(c),
@@ -454,6 +394,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       active: c.id === activeId,
       fit: currentPick()?.lacks.has(c.id) ? fitOf(view, currentPick().lacks.get(c.id)) : null,
     });
+  };
   let limit = 40;
   function renderList(items) {
     const visible = items.slice(0, limit);
@@ -466,7 +407,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const plain = !view.q && view.area === 'all' && view.tags.size === 0;
       const noRecords = (view.tab === 'saved' && !saved.size) || (view.tab === 'visit' && !visits.size);
       // 필터나 탭 때문에 안 보이는 카페는 이미 등록돼 있다. 어디에도 없는 것을 검색했을 때만 제보를 권한다.
-      offerReport = !partialList && !noRecords && view.q !== '' && !cafes.some((c) => passQuery(c, query()));
+      offerReport = !partialList && !noRecords && view.q !== '' && !cafes.some((c) => passQuery(c));
       emptyEl.textContent = '';
       var msg = '';
       if (noRecords && view.tab === 'saved')
@@ -2104,7 +2045,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function openArea(area) {
     if (!area) return;
     const has = (key) => cafes.some((c) => c.area === key);
-    const search = (words) => (view.q = (view.q + ' ' + words).trim());
+    const addWords = (words) => (view.q = (view.q + ' ' + words).trim());
     // 주소의 이름이 constructor 같은 객체 기본 속성이면 없는 지역으로 본다.
     const own = (names, key) => (Object.hasOwn(names, key) ? names[key] : null);
     const seoulName = own({ 도산: '서울/청담', 삼각지: '서울/남영·서울역' }, area.replace(/^서울\//, ''));
@@ -2117,7 +2058,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       else {
         // 여러 상권으로 나뉜 곳은 구 이름으로 찾아 예전과 같은 카페를 모두 보여 준다.
         if (city !== '부산') chooseCity('부산');
-        search(old.district);
+        addWords(old.district);
       }
     } else {
       // 새 상권 주소로 들어왔는데 목록이 아직 예전 것이면 그 상권이 있던 예전 지역을 연다.
@@ -2125,7 +2066,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         (key) => busanAreas[key].areas.includes(name) && has('부산/' + key),
       );
       if (before) setArea('부산/' + before);
-      else search(area);
+      else addWords(area);
     }
   }
 
@@ -2142,7 +2083,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       view.tab !== 'all' && [tabsEl.querySelector('[data-tab=' + view.tab + ']').textContent, () => (view.tab = 'all')],
       place !== 'all' && [AREA_LABEL[place] || place, () => (view.area === 'all' ? chooseCity('all') : setArea('all'))],
       ...[...view.tags].map((t) => [TAG_LABEL[t], () => view.tags.delete(t)]),
-      view.q && ['“' + query() + '”', clearSearch],
+      view.q && ['“' + search.used(view.q) + '”', clearSearch],
       nearOn && ['가까운 순', leaveNear],
     ].filter(Boolean);
   }
@@ -2233,7 +2174,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       markEmpty(
         chip,
         !cafes.some(
-          (c) => (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c, query()),
+          (c) => (key === 'all' || key === c.city) && passView(c) && passTags(c, view.tags) && passQuery(c),
         ),
       );
     }
