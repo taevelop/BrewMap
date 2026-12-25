@@ -282,6 +282,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var dVisit = document.getElementById('d-visit');
   var dVisitLabel = document.getElementById('d-visit-label');
   var dDate = document.getElementById('d-date');
+  const visitCard = document.getElementById('visit-card');
   var dMemo = document.getElementById('d-memo');
   var dMemoSave = document.getElementById('d-memo-save');
   var dMemoStatus = document.getElementById('d-memo-status');
@@ -2272,6 +2273,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     dVisitLabel.textContent = on ? '방문 완료' : '방문 도장 찍기';
     if (on) dDate.value = visits.get(c.id);
     else dDate.value = todayStr();
+    visitCard.classList.toggle('is-on', on);
+    if (!on) visitCard.classList.remove('is-landing');
+    $('visit-day').textContent = dDate.value.replaceAll('-', '.');
   }
   function isCompact() {
     return window.matchMedia('(max-width: 899.98px)').matches;
@@ -2704,6 +2708,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     document.body.classList.add('detail-open');
     document.querySelector('.main-col').inert = isCompact();
     $('record-status').textContent = '';
+    visitCard.classList.remove('is-landing');
     showShare('');
     if (locNote.textContent === missingCafe) showNote('');
     previewMap(c);
@@ -2915,6 +2920,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const controls = [dSave, dVisit, dDate, dMemoSave, dMemo];
     const focused = document.activeElement;
     const text = dMemo.value;
+    const newVisit = field === 'visit' && value && !visits.has(id);
     if (field === 'memo') drafts.set(id, text);
     controls.forEach((b) => (b.disabled = true));
     status.classList.remove('is-error');
@@ -2931,12 +2937,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
               : '메모를 삭제했습니다.'
             : field === 'visit'
               ? value
-                ? '방문일을 기록했습니다.'
+                ? newVisit
+                  ? '방문 도장을 찍었어요. 지금까지 ' + visits.size + '곳에 다녀왔어요.'
+                  : '방문일을 기록했습니다.'
                 : '방문 기록을 지웠습니다.'
               : value
                 ? '저장한 카페에 추가했습니다.'
                 : '저장 목록에서 뺐습니다.';
-        if (field === 'visit' && value) dVisit.classList.add('stamp-pop');
+        if (newVisit) visitCard.classList.add('is-landing');
       }
     } catch {
       if (activeId === id) {
@@ -2955,7 +2963,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   dSave.onclick = () => change('saved', !saved.has(activeId));
   dVisit.onclick = () => change('visit', visits.has(activeId) ? null : dDate.value || todayStr());
-  dVisit.onanimationend = () => dVisit.classList.remove('stamp-pop');
+  // 빈 도장 자리를 눌러도 찍힌다. 지우는 것은 버튼으로만 한다.
+  $('visit-slot').onclick = () => {
+    if (!visits.has(activeId)) dVisit.click();
+  };
   dDate.max = todayStr();
   dDate.onchange = () => {
     if (!dDate.checkValidity() || !dDate.value) return syncVisitBtn(byId.get(activeId));

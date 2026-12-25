@@ -1664,19 +1664,128 @@ a:focus-visible {
   font-size: 14px;
   font-weight: 600;
 }
-@keyframes stamp-pop {
+/* 도장 자리는 찍기 전에도 비워 두어 찍은 뒤에 버튼이 밀리지 않는다. */
+.visit-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.visit-side {
+  display: grid;
+  flex: 1 1 0;
+  gap: 8px;
+  min-width: 0;
+}
+.visit-slot {
+  position: relative;
+  flex: 0 0 104px;
+  height: 104px;
+}
+.visit-slot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.visit-empty {
+  stroke: var(--quiet);
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+.visit-empty circle {
+  stroke-dasharray: 5 6;
+}
+.visit-card:not(.is-on) .visit-slot {
+  cursor: pointer;
+}
+.visit-card.is-on .visit-empty,
+.visit-card:not(.is-on) .visit-stamp {
+  display: none;
+}
+.visit-stamp {
+  color: var(--green);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.visit-ink,
+.visit-wave {
+  transform-origin: 52px 52px;
+}
+.visit-ink {
+  transform: rotate(-10deg);
+}
+.visit-ink circle:first-child {
+  fill: var(--green-soft);
+  stroke-width: 4;
+}
+.visit-ink text {
+  fill: currentColor;
+  stroke: none;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-anchor: middle;
+}
+.visit-ink .visit-day {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.visit-wave {
+  opacity: 0;
+}
+/* 위에서 내려와 눌리고, 찍히는 순간 잉크가 번진다. */
+@keyframes stamp-land {
   0% {
-    transform: scale(0.86);
+    opacity: 0;
+    transform: translateY(-26px) rotate(14deg) scale(2);
   }
-  55% {
-    transform: scale(1.06);
+  45% {
+    opacity: 1;
+    transform: rotate(-10deg) scale(0.9);
+  }
+  60% {
+    transform: rotate(-10deg) scale(0.9);
+  }
+  80% {
+    transform: rotate(-10deg) scale(1.07);
   }
   100% {
-    transform: scale(1);
+    transform: rotate(-10deg);
   }
 }
-.btn-stamp.stamp-pop {
-  animation: stamp-pop 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+@keyframes stamp-wave {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+.is-landing .visit-ink {
+  animation: stamp-land 620ms cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+.is-landing .visit-wave {
+  animation: stamp-wave 520ms 280ms ease-out;
+}
+@media (max-width: 359.98px) {
+  .visit-card {
+    gap: 10px;
+  }
+  .visit-side .btn-stamp {
+    padding-inline: 8px;
+  }
+  .visit-side .date-field {
+    gap: 6px;
+    padding-inline: 8px;
+  }
 }
 .date-field {
   display: flex;
@@ -1801,7 +1910,7 @@ a:focus-visible {
   .reset-btn {
     transition: none;
   }
-  .btn-stamp.stamp-pop {
+  .is-landing :is(.visit-ink, .visit-wave) {
     animation: none;
   }
 }
@@ -1822,7 +1931,6 @@ a:focus-visible {
   width: 100%;
   text-align: left;
 }
-#record-status:empty,
 #share-status:empty,
 #sync-status:empty {
   display: none;
@@ -1954,8 +2062,19 @@ body:has(.is-expanded) {
 .dist-cap {
   font-size: 11px;
 }
-#record-scope {
+/* 두 안내가 같은 자리를 쓴다. 저장한 뒤 문구가 바뀌어도 아래 버튼이 밀리지 않는다. */
+.record-note {
+  display: grid;
+  align-items: center;
+  min-height: 38px;
   text-align: center;
+  word-break: keep-all;
+}
+.record-note > * {
+  grid-area: 1 / 1;
+}
+.record-note:has(#record-status:not(:empty)) #record-scope {
+  visibility: hidden;
 }
 #record-status {
   color: var(--green);

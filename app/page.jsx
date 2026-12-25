@@ -249,15 +249,23 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <p id="share-status" role="status"></p>
 <input class="share-url" id="share-url" type="text" readonly aria-label="공유할 주소" hidden />
-<p id="record-scope"></p><p id="record-status" role="status"></p>
+<div class="record-note"><p id="record-scope"></p><p id="record-status" role="status"></p></div>
 <section class="d-block">
 <h3 class="block-label">방문 도장</h3>
+<div class="visit-card" id="visit-card">
+<div class="visit-slot" id="visit-slot" aria-hidden="true">
+<svg class="visit-empty" viewBox="0 0 104 104"><circle cx="52" cy="52" r="48" /><use href="#glyph-coffee" x="36" y="34" width="32" height="32" /></svg>
+<svg class="visit-stamp" viewBox="0 0 104 104"><circle class="visit-wave" cx="52" cy="52" r="48" /><g class="visit-ink"><circle cx="52" cy="52" r="48" /><circle cx="52" cy="52" r="42" /><use href="#glyph-coffee" x="37" y="13" width="30" height="30" /><text x="52" y="62">방문</text><text class="visit-day" id="visit-day" x="52" y="79"></text></g></svg>
+</div>
+<div class="visit-side">
 <button class="btn-stamp" id="d-visit" type="button" aria-pressed="false">
 <svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg><span id="d-visit-label">방문 도장 찍기</span>
 </button>
 <div class="date-field">
 <label class="date-label" for="d-date">방문일</label>
 <input id="d-date" type="date" />
+</div>
+</div>
 </div>
 </section>
 <section class="d-block">
