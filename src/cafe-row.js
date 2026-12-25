@@ -5,11 +5,11 @@ export const TAGS = [
   ['decaf', '디카페인'],
   ['decaf_bean', '디카페인 원두'],
   ['single_origin', '싱글오리진'],
+  ['house_blend', '하우스블렌드'],
   ['flat_white', '플랫화이트'],
   ['roastery', '로스터리'],
   ['bean_sales', '원두판매'],
   ['dripbag_sales', '드립백'],
-  ['house_blend', '하우스블렌드'],
   ['specialty_coffee', '스페셜티'],
   ['espresso_machine', '에스프레소'],
 ];
@@ -67,14 +67,18 @@ export const menuHtml = ({ tags, chosen = 0, confidence }) =>
     ...(confidence === 'X' ? ['<b>메뉴 미확인</b>'] : []),
     ...tags.map((tag, i) => (i < chosen ? `<b>${esc(tag)}</b>` : esc(tag))),
   ].join(' · ');
-export function cafeRowHtml({ id, name, area, address, tags, chosen, confidence, saved, visited, distance, memo, active, fit }) {
+// fullName, before, after 는 검색한 말이 짧은 줄에 보이지 않을 때만 온다. 그때는 줄을 바꿔서라도 끝까지 보인다.
+export function cafeRowHtml(row) {
+  const { id, name, area, address, tags, chosen, confidence, saved, visited, distance, memo, active, fit } = row;
+  const { fullName = false, before = [], after = [] } = row;
+  const wrap = (on) => (on ? ' is-full' : '');
   const marks =
     (saved ? `<span class="tag tag-saved">${glyph('bookmark')}저장</span>` : '') +
     (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '');
   return (
     `<button class="row${active ? ' is-active' : ''}" type="button" data-id="${esc(id)}"${active ? ' aria-current="true"' : ''}>` +
-    `<span class="row-top"><span class="row-name">${esc(shortName(name))}</span><span class="row-marks">${marks}</span></span>` +
-    `<span class="row-meta"><span class="row-where">${esc(area + ' · ' + shortAddress(address))}</span>` +
+    `<span class="row-top"><span class="row-name${wrap(fullName)}">${esc(fullName ? name : shortName(name))}</span><span class="row-marks">${marks}</span></span>` +
+    `<span class="row-meta"><span class="row-where${wrap(before.length || after.length)}">${esc(area + ' · ' + [...before, shortAddress(address), ...after].join(' '))}</span>` +
     (distance ? `<span class="row-dist">${esc(distance)}</span>` : '') +
     `</span><span class="row-tags">${menuHtml({ tags, chosen, confidence })}</span>` +
     (fit
