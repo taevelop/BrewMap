@@ -14,7 +14,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
   const params = new URLSearchParams(location.search);
-  let city = cities.includes(params.get('city')) ? params.get('city') : 'all';
+  let city = 'all';
   let CAFES = [],
     AREAS = [],
     tileMap = null;
@@ -2112,6 +2112,81 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   let leftAt = 0;
   const overlayState = () => history.state?.brewmapOverlay;
   const openOverlay = () => (quickEl.open ? quick.mode : !detailEl.hidden ? activeId : mapExpanded ? 'map' : null);
+  // 제목을 눌러 처음 화면으로 갈 때마다 방문 기록에 새 화면을 쌓는다. 번호가 다른 칸으로 가면 그 칸의 주소로 화면을 다시 만든다.
+  let pageNo = history.state?.brewmapPage ?? 0;
+  // 주소에 넣지 않는 것(펼친 줄 수, 보던 자리, 지도 위치, 가까운 순). 새로고침하면 사라진다.
+  const pages = new Map();
+  function keepPage() {
+    pages.set(pageNo, { limit, scroll: scrollY, near: nearOn, map: keptMap() });
+  }
+  const keptMap = () => ({ city, cam: { ...mapCam }, districtZoom, cafe: previewId });
+  function returnMap(kept) {
+    if (kept?.city !== city) return;
+    districtZoom = kept.districtZoom;
+    mapCam = { ...kept.cam };
+    applyMapCam();
+    if (shownIds.has(kept.cafe)) showMapPreview(kept.cafe);
+  }
+  // 열린 창을 방문 기록은 그대로 두고 화면에서만 닫는다.
+  function hideOverlays() {
+    hideDetail();
+    quickEl.close();
+    if (mapExpanded) setMapExpanded(false);
+  }
+  function goHome() {
+    if (leaving) return;
+    if (conditions().length || openOverlay()) {
+      keepPage();
+      history.scrollRestoration = 'manual';
+      pageNo += 1;
+      history.pushState({ ...history.state, brewmapPage: pageNo, brewmapOverlay: null }, '', '/');
+      history.scrollRestoration = 'auto';
+    }
+    hideOverlays();
+    leaveNear();
+    limit = 40;
+    showUrl(new URLSearchParams());
+    scrollTo(0, 0);
+  }
+  function turnPage() {
+    const wanted = overlayState();
+    const linked = new URLSearchParams(location.search);
+    keepPage();
+    pageNo = history.state?.brewmapPage ?? 0;
+    const kept = pages.get(pageNo);
+    hideOverlays();
+    leaveNear();
+    nearOn = !!kept?.near;
+    showUrl(linked);
+    if (kept) {
+      limit = kept.limit;
+      renderList(getVisible());
+      returnMap(kept.map);
+    }
+    resumeOverlay(wanted);
+    // 브라우저가 옮긴 뒤에 보던 자리로 돌아간다.
+    requestAnimationFrame(() => scrollTo(0, kept?.scroll ?? 0));
+  }
+  function resumeOverlay(wanted) {
+    if (byId.has(wanted)) openDetail(wanted);
+    else if (wanted === 'map') {
+      setMapExpanded(true);
+      returnMap(history.state.brewmapMap);
+    } else if (quickModes.includes(wanted)) openQuick(wanted, history.state.brewmapQuick);
+    else return false;
+    return true;
+  }
+  const homeLink = $('home-link');
+  homeLink.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    goHome();
+  });
+  // 창 뒤로 비쳐 보이는 제목을 눌러도 처음 화면으로 간다.
+  function onTitle({ clientX: x, clientY: y }) {
+    const box = homeLink.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  }
   function enterOverlay(value) {
     if (leaving) return;
     const state = { ...history.state, brewmapOverlay: value };
@@ -2140,11 +2215,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     'popstate',
     (event) => {
       const wanted = overlayState();
-      if (!leaving && !wanted && !openOverlay()) return;
+      const turned = (history.state?.brewmapPage ?? 0) !== pageNo;
+      if (!leaving && !wanted && !openOverlay() && !turned) return;
       // 같은 화면 안의 이동이라 Next 라우터가 주소를 되돌리지 않게 한다.
       event.stopImmediatePropagation();
       const left = leaving;
       leaving = false;
+      if (turned) {
+        turnPage();
+        if (!overlayState()) history.scrollRestoration = 'auto';
+        return;
+      }
       // 앞으로 가기로 연 창을 닫으면 브라우저가 예전 자리로 되돌린다. 닫을 때 보던 자리를 지킨다.
       if (left && history.scrollRestoration === 'auto') requestAnimationFrame(() => scrollTo(0, leftAt));
       if (left && openOverlay()) enterOverlay(openOverlay());
@@ -2153,10 +2234,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         openQuick(wanted, history.state.brewmapQuick);
       } else {
         quickEl.close();
+        // 큰 지도에서 연 상세는 큰 지도 위에 쌓여 있다. 앞으로 가기로 다시 열 때 한 칸을 더 쌓지 않게 먼저 접는다.
+        setMapExpanded(false);
         if (byId.has(wanted)) openDetail(wanted);
         else {
-          closeDetail();
-          setMapExpanded(wanted === 'map');
+          hideDetail();
+          if (resumeOverlay(wanted)) (dpEl.hidden ? mapExpandBtn : dpOpen).focus({ preventScroll: true });
         }
       }
       if (!overlayState()) history.scrollRestoration = 'auto';
@@ -2367,7 +2450,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (!quickEl.open && quickModes.includes(overlayState())) leaveOverlay();
   });
   quickEl.addEventListener('click', (e) => {
-    if (e.target === quickEl) quickEl.close();
+    if (e.target !== quickEl) return;
+    if (onTitle(e)) goHome();
+    else quickEl.close();
   });
   // 빠르게 두 번 누르면 같은 자리에 나온 다음 질문까지 답하게 된다.
   $('quick-options').addEventListener('click', (e) => e.detail > 1 && e.stopPropagation(), true);
@@ -2425,9 +2510,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   let openedFrom = null;
   function openDetail(id, byKeyboard = false) {
-    if (mapExpanded) setMapExpanded(false);
     var c = byId.get(id);
     if (!c) return;
+    if (mapExpanded) {
+      // 상세를 닫거나 뒤로 가면 보던 큰 지도로 돌아온다. 새로고침한 뒤에도 돌아올 수 있게 지도 위치를 함께 둔다.
+      if (!leaving && overlayState() === 'map') {
+        history.replaceState({ ...history.state, brewmapMap: keptMap() }, '');
+        history.pushState(history.state, '');
+      }
+      setMapExpanded(false);
+    }
     if (!detailEl.hidden && activeId !== id) flushMemo();
     var isNew = activeId !== id;
     var wasHidden = detailEl.hidden;
@@ -2614,7 +2706,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     document.querySelector('.main-col').inert = !detailEl.hidden && isCompact();
   });
   dClose.addEventListener('click', closeDetail);
-  backdropEl.addEventListener('click', closeDetail);
+  backdropEl.addEventListener('click', (e) => (onTitle(e) ? goHome() : closeDetail()));
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (!detailEl.hidden) closeDetail();
@@ -2796,30 +2888,35 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     renderList(getVisible());
     if ($('more').hidden) listEl.children[next]?.focus({ preventScroll: true });
   };
-  view.q = params.get('q') || '';
-  view.tab = ['visit', 'saved', 'unvisited'].includes(params.get('tab'))
-    ? params.get('tab')
-    : location.hash === '#saved'
-      ? 'saved'
-      : 'all';
-  view.tags = new Set((params.get('coffee') || '').split(',').filter((k) => Object.hasOwn(TAG_LABEL, k)));
-  if (!records.notesReady && ['visit', 'unvisited'].includes(view.tab)) view.tab = 'all';
+  // 주소에 담긴 조건으로 화면을 만든다.
+  function showUrl(params) {
+    pickFor = null;
+    view.q = params.get('q') || '';
+    view.tab = ['visit', 'saved', 'unvisited'].includes(params.get('tab'))
+      ? params.get('tab')
+      : location.hash === '#saved'
+        ? 'saved'
+        : 'all';
+    view.tags = new Set((params.get('coffee') || '').split(',').filter((k) => Object.hasOwn(TAG_LABEL, k)));
+    if (!records.notesReady && ['visit', 'unvisited'].includes(view.tab)) view.tab = 'all';
+    chooseCity(cities.includes(params.get('city')) ? params.get('city') : 'all');
+    openArea(params.get('area'));
+    searchInput.value = view.q;
+    searchClear.hidden = !view.q;
+    if (params.get('pick') === '1' && city !== 'all' && view.tab === 'all' && !view.q) startPick();
+    else render();
+    if (view.tags.size) showChip(tagRow, tagRow.querySelector('.is-on'));
+  }
   buildChips();
   distSvg.setAttribute('role', 'group');
   bindMapInteractions();
-  chooseCity(city);
-  new ResizeObserver(applyMapCam).observe(distSvg);
-  openArea(params.get('area'));
-  searchInput.value = view.q;
-  searchClear.hidden = !view.q;
   // 미리 넣은 목록을 내려 보고 있었으면, 메모가 붙어 줄이 길어져도 보던 카페를 그 자리에 둔다.
   const reading =
     listEl.getBoundingClientRect().top < 0 &&
     [...listEl.children].find((row) => row.getBoundingClientRect().bottom > 0);
   const readingTop = reading && reading.getBoundingClientRect().top;
-  if (params.get('pick') === '1' && city !== 'all' && view.tab === 'all' && !view.q) startPick();
-  else render();
-  if (view.tags.size) showChip(tagRow, tagRow.querySelector('.is-on'));
+  showUrl(params);
+  new ResizeObserver(applyMapCam).observe(distSvg);
   const kept = reading && [...listEl.children].find((row) => row.dataset.id === reading.dataset.id);
   if (kept) scrollBy(0, kept.getBoundingClientRect().top - readingTop);
   // 화면이 잠겨 있으면 상세 제목으로 초점을 옮기지 못한다.
@@ -2827,10 +2924,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 상세 창을 연 채 새로고침했으면 다시 연다.
   const linked = params.get('cafe');
   const linkedId = byId.has(linked) ? linked : replacedCafes.get(linked);
-  if (byId.has(overlayState())) openDetail(overlayState());
-  else if (overlayState() === 'map') setMapExpanded(true);
-  else if (quickModes.includes(overlayState())) openQuick(overlayState(), history.state.brewmapQuick);
-  else {
+  if (!resumeOverlay(overlayState())) {
     if (overlayState()) history.replaceState({ ...history.state, brewmapOverlay: null }, '', location.href);
     // 카페 주소로 바로 들어왔다. render 가 지금 칸의 주소에서 카페를 뺐으므로, 닫거나 뒤로 가면 목록이 남는다.
     if (byId.has(linkedId)) openDetail(linkedId, true);

@@ -179,15 +179,21 @@ a:focus-visible {
   gap: 8px;
 }
 .app-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
   flex: none;
   margin-right: auto;
+}
+/* 누르는 높이만 44px 이다. 위아래 여백과 겹쳐 제목 줄은 높아지지 않는다. */
+.app-title a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-block: -10px;
+  border-radius: 8px;
 }
 .app-mark {
   flex: none;
