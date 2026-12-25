@@ -2816,9 +2816,41 @@ body:has(.is-expanded) {
   background: var(--key);
   color: var(--on-key);
 }
+/* 아래에 내용이 더 있다는 표시. 자리를 차지하지 않고 누름도 막지 않는다. */
+.quick-more {
+  position: sticky;
+  bottom: 0;
+  height: 0;
+  pointer-events: none;
+}
+.quick-more:has(+ .quick-actions:not([hidden])) {
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+}
+.quick-more::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 44px;
+  background: linear-gradient(transparent, var(--card));
+}
+.quick-more .glyph {
+  position: absolute;
+  bottom: 6px;
+  left: calc(50% - 14px);
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  transform: rotate(-90deg);
+}
 /* 가로로 든 휴대폰을 크게 확대하면 위아래에 붙은 줄이 카드를 거의 다 가린다. */
 @media (max-height: 300px) {
   .quick-actions {
     position: static;
+  }
+  .quick-more:has(+ .quick-actions:not([hidden])) {
+    bottom: 0;
   }
 }

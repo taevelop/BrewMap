@@ -4324,6 +4324,67 @@ try {
           assert.equal(await tab.locator('#quick-options [data-key=roastery]').getAttribute('aria-pressed'), 'true');
         }
       },
+      // 창 밖에 답이 더 있으면 화살표가 보이고, 끝까지 내리면 사라진다.
+      async 'quick pick shows when more is below'(tab) {
+        for (const [width, height] of [[667, 375], [320, 568], [390, 844], [1440, 900]]) {
+          await tab.setViewportSize({ width, height });
+          await tab.goto('about:blank');
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+          await tab.click('#quick-open');
+          for (const key of ['decaf', '', ...placeKeys('서울/망원'), null]) {
+            const at = [width, key].join(' ');
+            await tab.waitForSelector('.quick:not(.is-turning)');
+            const look = () =>
+              tab.evaluate(() => {
+                const quick = document.getElementById('quick');
+                const actions = document.getElementById('quick-actions');
+                const end = actions.hidden ? quick.getBoundingClientRect().bottom : actions.getBoundingClientRect().top;
+                const answers = [...document.querySelectorAll('#quick-options button')].map((e) => e.getBoundingClientRect().bottom);
+                const more = document.querySelector('#quick-more .glyph');
+                const box = more.getBoundingClientRect();
+                return [Math.max(...answers) > end + 10, more.getClientRects().length > 0 && box.bottom <= end + 1 && box.top > quick.getBoundingClientRect().top];
+              });
+            const [cut, told] = await look();
+            assert.equal(told, cut, at);
+            if (width === 667 && key === 'decaf') assert.equal(told, true);
+            await tab.evaluate(() => (document.getElementById('quick').scrollTop = 9999));
+            await settle(tab);
+            assert.deepEqual(await look(), [false, false], at);
+            if (key !== null) await tab.click('#quick-options [data-key="' + key + '"]');
+          }
+        }
+      },
+      // 창을 닫는 버튼을 빠르게 두 번 눌러도 뒤 화면은 눌리지 않는다. 잠시 뒤에 누르면 눌린다.
+      async 'fast second tap does not reach the page'(tab) {
+        const seen = () => tab.evaluate(() => [document.querySelector('#detail').hidden, document.querySelector('#dist-preview').hidden, location.search]);
+        const hit = {};
+        for (const [width, height] of [[390, 844], [667, 375], [1440, 900]])
+          for (const id of ['quick-map', 'quick-close']) {
+            await tab.setViewportSize({ width, height });
+            await tab.goto('about:blank');
+            await tab.goto(base);
+            await rows(tab).first().waitFor();
+            await tab.click('#quick-open');
+            for (const key of ['decaf', '', '서울', 'all']) await tab.click('#quick-options [data-key="' + key + '"]');
+            await tab.waitForSelector('.quick:not(.is-turning)');
+            const { x, y, width: w, height: h } = await tab.locator('#' + id).boundingBox();
+            const tap = (dx = 0) => tab.mouse.click(x + w / 2 + dx, y + h / 2);
+            await tap();
+            await tab.waitForTimeout(90);
+            const before = await seen();
+            await tap(4);
+            await settle(tab);
+            const after = await seen();
+            assert.deepEqual(after.slice(0, 2), [true, true], width + ' ' + id);
+            assert.equal(after[2], before[2] || after[2], width + ' ' + id);
+            await tab.waitForTimeout(600);
+            await tap();
+            await settle(tab);
+            hit[id] = hit[id] || String(await seen()) !== String(after);
+          }
+        assert.equal(hit['quick-map'], true);
+      },
       async 'total failure shows only retry'(tab) {
         await tab.route(/\/(api\/cafes|data\/.*)$/, (r) => r.fulfill({ status: 503, json: {} }));
         await tab.goto(base);

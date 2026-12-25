@@ -2675,6 +2675,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (seen) seen.focus();
     else $('quick-title').focus({ preventScroll: true });
     enterOverlay(mode);
+    syncMore();
   }
   // 다음 질문은 오른쪽에서, 이전 질문은 왼쪽에서 들어온다. 넘어가는 동안에는 새 질문이 눌리지 않는다.
   const TURN = 240;
@@ -2926,6 +2927,27 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (onTitle(e)) goHome();
     else quickEl.close();
   });
+  // 창 아래에 답이 더 있으면 화살표로 알린다. 가로로 든 휴대폰에서는 답 사이에서 딱 잘려 더 있는지 알 수 없다.
+  function syncMore() {
+    $('quick-more').hidden = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
+  }
+  quickEl.addEventListener('scroll', syncMore, { passive: true });
+  const watchQuick = new ResizeObserver(syncMore);
+  for (const node of [quickEl, quickEl.firstElementChild]) watchQuick.observe(node);
+  // 창을 닫는 버튼을 빠르게 두 번 누르면 두 번째는 같은 자리에 드러난 뒤 화면의 카페나 버튼을 누르게 된다.
+  let lastTap = null;
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (!e.detail) return;
+      if (quickEl.contains(e.target)) lastTap = e;
+      else if (lastTap && e.timeStamp - lastTap.timeStamp < 500 && Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 30) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
   // 빠르게 두 번 누르면 같은 자리에 나온 다음 질문까지 답하게 된다.
   $('quick-options').addEventListener('click', (e) => e.detail > 1 && e.stopPropagation(), true);
   $('quick-close').onclick = () => quickEl.close();
