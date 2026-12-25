@@ -623,8 +623,14 @@ try {
     });
     // 같은 자리를 이어 누른다. 마우스는 브라우저처럼 몇 번째 누름인지도 센다.
     // 화면이 바뀌기를 기다렸다 누르면 간격이 늘어나므로, 앞의 누름이 끝나지 않아도 정한 때에 누른다.
+    // 컴퓨터가 바빠 누름이 0.5초 가까이 벌어지면 이어 누른 것이 아니다. 실제 간격을 재어 두고, 실패하면 그 검사만 다시 돌린다.
+    const slowPresses = new Set();
     const pressAgain = async (tab, touch, { x, y }, times, gap) => {
       if (!touch) await tab.mouse.move(x, y);
+      await tab.evaluate(() => {
+        if (!window.pressedAt) addEventListener('pointerdown', (e) => window.pressedAt.push(e.timeStamp), true);
+        window.pressedAt = [];
+      });
       const start = Date.now();
       const sent = [];
       for (let i = 1; i <= times; i++) {
@@ -633,6 +639,8 @@ try {
         else sent.push(tab.mouse.down({ clickCount: i }), tab.mouse.up({ clickCount: i }));
       }
       await Promise.all(sent);
+      const widest = await tab.evaluate(() => Math.max(0, ...window.pressedAt.slice(1).map((at, i) => at - window.pressedAt[i])));
+      if (widest > 450) slowPresses.add(tab);
     };
     const middle = async (locator) => {
       const { x, y, width, height } = await locator.boundingBox();
@@ -4882,6 +4890,7 @@ try {
     };
     const touch = ['near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
+    const again = new Set();
     // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
     // 이어 누르기 검사는 대부분 기다리는 시간이라 옆에서 2개씩 따로 돌린다. 오래 걸리는 것부터 시작해 끝에 하나만 남지 않게 한다.
     const long = /^(quick pick (map|zooms|arrow)|closing the result|old results|a new quick pick|the page follows)/;
@@ -4909,8 +4918,14 @@ try {
           await check(tab);
           console.log('PASS', name);
         } catch (error) {
-          failed.push(name);
-          console.error('FAIL', name, error.message);
+          if (slowPresses.has(tab) && !again.has(name)) {
+            again.add(name);
+            queue.push(next);
+            console.log('AGAIN', name);
+          } else {
+            failed.push(name);
+            console.error('FAIL', name, error.message);
+          }
         }
         await context.close();
       }
