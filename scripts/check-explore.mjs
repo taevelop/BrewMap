@@ -1216,7 +1216,7 @@ try {
         assert.equal(await tab.locator('#shell').evaluate((e) => e.inert), true);
         await tab.clock.runFor(2000);
         await tab.waitForSelector('#shell:not([inert])');
-        assert.match(await tab.locator('#load-state').innerText(), /기본 목록/);
+        assert.match(await tab.locator('#load-state').innerText(), /저장해 둔 목록/);
       },
       async 'cafe links do not move the page sideways'(tab) {
         await tab.addInitScript(() => {

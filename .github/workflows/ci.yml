@@ -56,6 +56,7 @@ jobs:
     env:
       NEXT_PUBLIC_ENABLE_ACCOUNTS: ${{ matrix.accounts }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository
@@ -77,6 +78,9 @@ jobs:
 
       - name: Check search and share metadata
         run: npm run test:seo
+
+      - name: Test weak signal, offline and new deployments
+        run: npm run test:signal
 
   # 병합에 필요한 검사 이름이다. 위의 검사가 모두 통과해야 통과한다.
   validate:

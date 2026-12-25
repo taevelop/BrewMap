@@ -1,0 +1,58 @@
+const RETRY_EVERY = 15000;
+
+// 화면이 열린 뒤 목록 위에 나오는 연결 안내.
+// list 는 지금 보이는 목록이다. latest: 최신, saved: 연결이 안 돼 저장해 둔 것, base: 서버 오류로 대신 보여 주는 것.
+// isLatest 는 최신 목록을 받아 지금 보이는 목록과 같은지 알려 준다. 받지 못하면 실패한다.
+export function watchConnection(state, list, isLatest) {
+  // 방금 최신 목록을 받았으면 브라우저가 끊겼다고 해도 믿지 않는다.
+  let offline = !navigator.onLine && list !== 'latest';
+
+  function show() {
+    const text = offline
+      ? '인터넷이 끊겼어요. ' +
+        (list === 'latest' ? '지금 보이는 카페는 계속 볼 수 있어요.' : '저장해 둔 목록이라 최신 정보와 다를 수 있어요.')
+      : {
+          latest: '',
+          saved: '연결이 약해요. 저장해 둔 목록이라 최신 정보와 다를 수 있어요.',
+          base: '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.',
+          outdated: '카페 정보가 바뀌었어요.',
+        }[list];
+    state.hidden = !text;
+    state.textContent = text;
+    if (list !== 'outdated' || offline) return;
+    // 보던 자리가 사라지므로 저절로 바꾸지 않는다.
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'chip';
+    reload.textContent = '새로 보기';
+    reload.onclick = () => location.reload();
+    state.append(reload);
+  }
+
+  // 저장해 둔 목록을 보고 있는 동안에만 최신 목록을 다시 받아 본다.
+  async function check() {
+    if (list !== 'saved' || document.hidden) return;
+    const same = await isLatest().catch(() => null);
+    // 아직 연결되지 않거나, 겹쳐 보낸 다른 확인이 먼저 끝났다.
+    if (same === null || list !== 'saved') return;
+    list = same ? 'latest' : 'outdated';
+    offline = false;
+    clearInterval(timer);
+    show();
+  }
+
+  const timer = setInterval(check, RETRY_EVERY);
+  if (list !== 'saved') clearInterval(timer);
+  window.addEventListener('offline', () => {
+    offline = true;
+    show();
+  });
+  window.addEventListener('online', async () => {
+    await check();
+    offline = false;
+    show();
+  });
+  document.addEventListener('visibilitychange', check);
+  show();
+  check();
+}

@@ -2140,13 +2140,33 @@ body:has(.is-expanded) {
   margin-block: -6px;
 }
 /* 카페를 불러오는 동안(#shell[inert]) 목록이 뜬 뒤와 같은 자리를 잡아 화면이 밀리지 않게 한다. */
+/* 1초 안에 열리면 아무것도 보이지 않는다. 늦어지면 누를 수 없는 것을 흐리게 하고 화면 아래에 이유를 띄운다. */
+@keyframes still-loading {
+  to {
+    opacity: 0.35;
+  }
+}
+@keyframes loading-note {
+  to {
+    visibility: visible;
+  }
+}
+#shell[inert] :is(.search-line, #quick-chips, .quick-open, .tabs, .filters, #map) {
+  animation: still-loading 150ms 1s forwards;
+}
 #shell[inert] #load-state {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  position: fixed;
+  z-index: 60;
+  inset: auto 16px calc(24px + env(safe-area-inset-bottom));
+  width: fit-content;
+  margin-inline: auto;
+  padding: 12px 18px;
+  border-radius: 20px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 14px;
+  visibility: hidden;
+  animation: loading-note 0s 1s forwards;
 }
 #shell[inert] .dist-side p:empty::before {
   visibility: hidden;
@@ -2466,6 +2486,9 @@ body:has(.is-expanded) {
   align-items: flex-start;
   gap: 12px;
   font-size: 15px;
+}
+#load-state button {
+  margin-left: 8px;
 }
 #load-state a {
   display: inline-flex;

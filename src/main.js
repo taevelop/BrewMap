@@ -4,6 +4,13 @@ import { cafeMapLinks } from './place-links.js';
 import { getMapProvider } from './map-services.js';
 import { restoreSaved } from './records.js';
 import { busanAreas } from './busan-areas.js';
+import { watchConnection } from './connection-notice.js';
+
+const CATALOG_PATH = '/data/public-cafes.json';
+const CAFES_TIMEOUT = 12000;
+// 저장해 둔 목록이 있으면 화면을 연 지 5초까지만 최신 목록을 기다린다. 서비스 워커가 화면을 3초 기다린 뒤에도 2초가 남는다.
+const SAVED_LIST_WAIT = 5000;
+const SAVED_LIST_MIN_WAIT = 1000;
 
 const capabilityCatalog = [
   { key: 'filter_coffee', label: '필터커피', group: '커피 종류', isMvpFilter: true },
@@ -166,6 +173,9 @@ let mapViewport = { ...defaultMapViewport };
 let cafes = [];
 let cafeLoadState = 'loading';
 let cafeLoadErrorMessage = '';
+// 화면에 있는 목록의 출처. 뜻은 connection-notice.js 에 있다.
+let cafeListSource = 'latest';
+let lateCafes = null;
 
 const defaultAdminLogs = [
   { id: 'log-seed-1', action: 'seed', targetTable: 'cafes', targetId: 'busan-coffee', summary: '네이버 저장 목록 기반 실제 카페 seed 데이터 반영', at: '2026. 6. 16.' },
@@ -2562,30 +2572,65 @@ async function assertExpectedResponse(response, label, expectedTypes) {
   }
 }
 
-async function loadSupabaseCafes() {
-  // 첫 화면은 이 파일을 받는 동안 목록을 미리 요청해 둔다(app/page.jsx). 다시 시도할 때는 새로 요청한다.
-  const early = window.earlyCafes;
-  delete window.earlyCafes;
-  const response = await (early
-    ? Promise.race([
-        early,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Cafe API timed out')), 12000)),
-      ])
-    : fetch('/api/cafes' + (hasAdminSurface ? '?links=full' : ''), { cache: 'no-cache', signal: AbortSignal.timeout(12000) }));
+async function readCafes(response) {
   await assertExpectedResponse(response, 'Cafe API', ['application/json']);
 
   const payload = await response.json().catch(() => {
     throw new Error('Cafe API response is not valid JSON.');
   });
   if (!Array.isArray(payload.cafes)) throw new Error('Cafe API response is invalid.');
+  return payload.cafes.map(normalizeCafePayload);
+}
 
-  cafes = payload.cafes.map(normalizeCafePayload);
+function requestCafes() {
+  return fetch('/api/cafes' + (hasAdminSurface ? '?links=full' : ''), { cache: 'no-cache', signal: AbortSignal.timeout(CAFES_TIMEOUT) }).then(readCafes);
+}
+
+function rejectAfter(ms) {
+  return new Promise((_, reject) => {
+    setTimeout(() => reject(new DOMException('Cafe API timed out', 'TimeoutError')), ms);
+  });
+}
+
+// 서비스 워커가 배포마다 저장해 두는 공개 목록. 한 번도 저장하지 못했으면 없다.
+async function savedCatalog() {
+  try {
+    return await window.caches.match(CATALOG_PATH);
+  } catch {
+    return undefined;
+  }
+}
+
+async function loadSupabaseCafes() {
+  // 첫 화면은 이 파일을 받는 동안 목록을 미리 요청해 둔다(app/page.jsx). 다시 시도할 때는 새로 요청한다.
+  if (window.earlyCafes) {
+    lateCafes = window.earlyCafes.then(readCafes);
+    // 아래에서 기다리기 전에 실패해도 오류가 남지 않게 한다. 기다릴 때 다시 처리한다.
+    lateCafes.catch(() => {});
+    delete window.earlyCafes;
+    const wait = (await savedCatalog())
+      ? Math.max(SAVED_LIST_MIN_WAIT, SAVED_LIST_WAIT - performance.now())
+      : CAFES_TIMEOUT;
+    cafes = await Promise.race([lateCafes, rejectAfter(wait)]);
+  } else {
+    cafes = await requestCafes();
+  }
   cafeLoadState = 'success';
+  cafeListSource = 'latest';
+}
+
+// 저장해 둔 목록으로 연 뒤에 쓴다. 처음 보낸 요청이 늦게라도 오면 그것을 쓰고, 다음부터 새로 요청한다.
+async function isLatestCafeList() {
+  const pending = lateCafes ? Promise.race([lateCafes, rejectAfter(CAFES_TIMEOUT)]) : requestCafes();
+  lateCafes = null;
+  const text = (list) =>
+    JSON.stringify(sortCafes(list).map((cafe) => ({ ...cafe, capabilities: [...cafe.capabilities].sort() })));
+  return text(await pending) === text(cafes);
 }
 
 async function loadSeedCafeFallback(cause) {
   try {
-    const response = await fetch('/data/seed-cafes.csv', { cache: 'no-store' });
+    const response = await fetch('/data/seed-cafes.csv', { cache: 'no-store', signal: AbortSignal.timeout(CAFES_TIMEOUT) });
     await assertExpectedResponse(response, 'Seed CSV', ['text/csv', 'text/plain', 'application/octet-stream', 'application/vnd.ms-excel']);
 
     const csvText = await response.text();
@@ -2622,8 +2667,12 @@ async function loadCafes() {
   try {
     await loadSupabaseCafes();
   } catch (error) {
+    // 서버가 오류로 답한 것과 달리, 답이 오지 않았으면 다시 연결됐을 때 최신 목록으로 바꿀 수 있다.
+    cafeListSource = ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? 'saved' : 'base';
     try {
-      const response = await fetch('/data/public-cafes.json', { cache: 'no-store' });
+      const response =
+        (cafeListSource === 'saved' && (await savedCatalog())) ||
+        (await fetch(CATALOG_PATH, { cache: 'no-store', signal: AbortSignal.timeout(CAFES_TIMEOUT) }));
       await assertExpectedResponse(response, 'Catalog snapshot', ['application/json']);
       const rows = await response.json();
       if (!Array.isArray(rows) || !rows.length) throw new Error('Empty catalog snapshot');
@@ -2835,8 +2884,9 @@ async function startExplore(root, modules) {
   const state = document.getElementById('load-state');
   const [{ mountExplore }, { createRecords }] = await modules;
   if (cafeLoadState === 'error') throw new Error('Cafe load failed');
-  state.hidden = !cafeLoadErrorMessage;
-  state.textContent = cafeLoadErrorMessage ? '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.' : '';
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--ground')) throw new Error('Styles are missing');
+  state.hidden = true;
+  state.textContent = '';
   const items = activeCafes()
     .filter((c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude))
     .map((c) => {
@@ -2873,6 +2923,7 @@ async function startExplore(root, modules) {
   // API 대신 저장해 둔 목록을 보여 줄 때는 최신이 아닐 수 있어, 검색해서 없다고 등록되지 않은 카페로 볼 수 없다.
   mountExplore({ cafes: items, records, startReport, tagLabel, partialList: Boolean(cafeLoadErrorMessage) });
   root.inert = false;
+  watchConnection(state, cafeListSource, isLatestCafeList);
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) location.reload();
   });
@@ -2938,15 +2989,6 @@ async function startBrewMap() {
 }
 
 startBrewMap().catch((error) => {
-  const state=document.getElementById('load-state');
-  if(state){
-    state.hidden=false;
-    state.textContent='화면을 불러올 수 없습니다. ';
-    const retry=document.createElement('a');
-    retry.href=location.href;
-    retry.textContent='다시 시도';
-    state.append(retry);
-    document.querySelector('#shell').inert=false;
-  }
+  window.startFailed?.();
   console.error(`BrewMap failed to start. ${error.message}`);
 });
