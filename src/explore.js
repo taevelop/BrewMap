@@ -5,7 +5,7 @@ import seoul from './seoul.json';
 import busan from './busan.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
-import { lineY, nameLines, nameShape, nameSize, placeName } from './map-name.js';
+import { lineY, nameLines, nameShape, nameSize, PICKS, placeName } from './map-name.js';
 import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
@@ -986,7 +986,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 추천한 카페의 이름은 두 줄로 좁힌 것도 놓아 보고 다른 추천을 덜 가리는 쪽을 쓴다.
     const layouts = (moving ? [last.max] : pinned ? [170, 100] : [170]).map((max) => layName(width, max));
     const boxes = layouts.map((size) =>
-      placeName({ x, y, r: radius(spot[2]) }, size, room, moving ? [] : marks, last?.max === size.max ? last : null, moving),
+      placeName(
+        { x, y, r: radius(spot[2]) },
+        size,
+        room,
+        moving ? [] : marks,
+        last?.max === size.max ? last : null,
+        moving,
+        pinned ? PICKS : undefined,
+      ),
     );
     const best = boxes[1]?.cost < boxes[0].cost ? 1 : 0;
     const size = layouts[best];

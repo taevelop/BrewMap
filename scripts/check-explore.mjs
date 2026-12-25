@@ -4391,12 +4391,12 @@ try {
       // 추천 지도의 이름표는 벌려 놓은 다른 컵과, 선이 가리키는 실제 자리를 덮지 않는다.
       async 'cafe name keeps off the picks'(tab) {
         const one = actual.find((c) => c.city === 'busan');
-        // 붙은 두 곳은 벌어지고 선이 생긴다. 나머지는 그 위, 아래, 옆에 이름표 하나쯤 떨어져 있다.
-        const spots = [[0, 0], [2, 3], [-34, 6], [30, -40], [-60, 55]];
+        // 붙은 두 곳은 벌어지고 선이 생긴다. 이름이 길면 한 줄로는 옆 카페를 가리는 자리다.
+        const spots = [[0, 0], [-3, 4], [-120, 40], [60, -90], [30, -60]];
         const cafes = spots.map(([north, east], i) => ({
           ...one,
           id: 'pick-' + i,
-          name: ['커피', '바이스벌사 로스터리', '히떼 로스터리', '모모스커피 마린시티점', '노스커피'][i],
+          name: ['문래커피', '양지커피', '스테레오스코프 갤러리아 명품관', '앤드쏘온', '러스트'][i],
           latitude: one.latitude + north / 111320,
           longitude: one.longitude + east / (111320 * Math.cos((one.latitude * Math.PI) / 180)),
         }));

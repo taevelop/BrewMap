@@ -29,21 +29,22 @@ export const lineY = (i) => PAD.y + LINE * (i + 0.5);
 // marks 는 이름표가 피할 다른 카페의 점과 숫자, last 는 바로 앞에 놓았던 자리다.
 const SIDES = { top: 0, bottom: 120, right: 160, left: 160 };
 // 바로 옆이 붐비면 꼬리를 이만큼 늘려 조금 떨어진 곳에 놓는다.
-const LIFTS = [0, 14, 28, 42];
 // 점 하나를 가운데까지 덮을 때의 값. 가장자리만 걸치면 그만큼 적게 친다.
-const HIDDEN = 600;
+const USUAL = { lifts: [0, 14, 28, 42], hidden: 600 };
+// 추천한 카페는 다섯 곳뿐이라 하나만 가려도 빠진 것처럼 보인다. 꼬리를 더 늘려서라도 피한다.
+export const PICKS = { lifts: [...USUAL.lifts, 56, 70], hidden: 1500 };
 // 놓은 자리는 점을 눈에 띄게 더 드러낼 때만 옮긴다. 지도를 움직이는 동안(moving)에는 지도 밖이나 버튼에 걸릴 때만 옮긴다.
 const STAY = 250;
 const STAY_MOVING = 450;
 const distance = (box, { x, y }) =>
   Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
-export function placeName({ x, y, r }, { w, h }, { width, height, buttons }, marks, last, moving) {
+export function placeName({ x, y, r }, { w, h }, { width, height, buttons }, marks, last, moving, { lifts, hidden } = USUAL) {
   const edge = 6;
   let best = null;
   // 이름표가 닿을 수 있는 곳의 점만 본다.
-  const far = r + TAIL + LIFTS.at(-1);
+  const far = r + TAIL + lifts.at(-1);
   const near = marks.filter((m) => Math.abs(m.x - x) < w + far + m.r && Math.abs(m.y - y) < h + far + m.r);
-  for (const lift of LIFTS)
+  for (const lift of lifts)
     for (const [side, dislike] of Object.entries(SIDES)) {
       const upright = side === 'top' || side === 'bottom';
       const reach = Math.max(0, (upright ? w : h) / 2 - 16);
@@ -71,7 +72,7 @@ export function placeName({ x, y, r }, { w, h }, { width, height, buttons }, mar
           const tail = upright
             ? { left: x, right: x, top: Math.min(y, box.bottom), bottom: Math.max(y, box.top) }
             : { top: y, bottom: y, left: Math.min(x, box.right), right: Math.max(x, box.left) };
-          for (const m of near) cost += HIDDEN * Math.max(0, 1 - Math.min(distance(box, m), distance(tail, m)) / m.r);
+          for (const m of near) cost += hidden * Math.max(0, 1 - Math.min(distance(box, m), distance(tail, m)) / m.r);
           if (last?.side === side && last.shift === shift && last.lift === lift) cost -= moving ? STAY_MOVING : STAY;
           if (!best || cost < best.cost) best = { ...box, side, shift, lift, cost };
         }
