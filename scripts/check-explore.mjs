@@ -4184,7 +4184,7 @@ try {
         await settle(tab);
         assert.deepEqual([await look(), await tab.evaluate(() => scrollY)], [home, 0]);
         assert.match(await tab.locator('.top').innerText(), /저장 1/);
-        await tab.click('#home-link');
+        await tab.click('.app-mark');
         await tab.goBack();
         await settle(tab);
         assert.deepEqual([await look(), await rows(tab).count(), await tab.evaluate(() => scrollY)], [from, count, 1500]);
@@ -4211,7 +4211,9 @@ try {
         await tab.evaluate(() => scrollTo(0, 0));
         await tab.click('#quick-open');
         await tab.click('#quick-options [data-key=filter_coffee]');
-        const title = await tab.locator('#home-link').boundingBox();
+        const title = await tab.getByRole('heading', { level: 1 }).getByRole('link', { name: '브루맵 커피 지도, 처음 화면으로', exact: true }).boundingBox();
+        assert(title.height >= 44);
+        assert.match(await tab.locator('.app-title').innerText(), /^브루맵/);
         await tab.mouse.click(title.x + 40, title.y + title.height / 2);
         await settle(tab);
         assert.deepEqual(await look(), home);

@@ -179,6 +179,9 @@ a:focus-visible {
   gap: 8px;
 }
 .app-title {
+  display: flex;
+  align-items: center;
+  min-height: 1.15em;
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -1742,6 +1745,9 @@ a:focus-visible {
 .visit-empty circle {
   stroke-dasharray: 5 6;
 }
+.visit-empty use {
+  stroke-width: 24;
+}
 .visit-card:not(.is-on) .visit-slot {
   cursor: pointer;
 }
@@ -1764,6 +1770,11 @@ a:focus-visible {
 .visit-ink circle:first-child {
   fill: var(--green-soft);
   stroke-width: 4;
+}
+/* 핀 속의 점은 뚫려 있어 도장 바탕이 보인다. */
+.visit-ink use {
+  fill: currentColor;
+  stroke: none;
 }
 .visit-ink text {
   fill: currentColor;
