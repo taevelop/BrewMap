@@ -2112,11 +2112,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const { mode, step } = quick;
     const areaOnly = mode === 'area';
     $('quick-step').textContent = areaOnly ? '지역 고르기' : step === 3 ? '결과' : step + 1 + ' / 3';
-    $('quick-title').textContent = areaOnly ? '지역은?' : ['커피 종류는?', '추가 조건은?', '동네는?'][step];
+    $('quick-title').textContent = areaOnly ? '지역은?' : ['어떤 커피를 마시고 싶나요?', '어떤 카페가 좋나요?', '어느 동네로 갈까요?'][step];
     $('quick-prev').hidden = areaOnly || step === 0;
     $('quick-actions').hidden = step !== 3;
     if (step === 0) drawTagStep('coffee', COFFEES, '등록된 메뉴 기준');
-    else if (step === 1) drawTagStep('extra', EXTRAS, '바라는 조건 하나를 골라 주세요');
+    else if (step === 1) drawTagStep('extra', EXTRAS, '등록된 정보 기준');
     else if (step === 2) drawPlaceStep();
     else drawResult();
     quickEl.scrollTop = 0;
@@ -2145,13 +2145,31 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     button.onclick = choose;
     return button;
   }
+  const quickNotes = {
+    filter_coffee: '물을 부어 천천히 내린 커피, 핸드드립 포함',
+    decaf: '카페인을 줄인 커피',
+    cold_brew: '찬물로 오래 우린 커피',
+    flat_white: '에스프레소에 우유를 넣은 부드러운 커피',
+    single_origin: '한 산지의 원두로 내린 커피가 있는 곳',
+    specialty_coffee: '품질 평가가 높은 원두를 쓰는 곳',
+    roastery: '원두를 직접 볶는 곳',
+    bean_sales: '원두를 사 갈 수 있는 곳',
+  };
   function drawTagStep(field, codes, hint) {
-    const buttons = [...codes, ''].map((code) =>
-      quickButton(code ? TAG_LABEL[code] : '상관없음', code, quick[field] === code, () =>
-        goQuick({ [field]: code, step: quick.step + 1 }),
-      ),
-    );
-    $('quick-options').replaceChildren(quickGroup($('quick-title').textContent, buttons));
+    const buttons = [...codes, ''].map((code) => {
+      const name = code ? TAG_LABEL[code] : '상관없음';
+      const button = quickButton(name, code, quick[field] === code, () => goQuick({ [field]: code, step: quick.step + 1 }));
+      if (code) {
+        // 화면 읽기 프로그램이 이름과 설명을 붙여 읽지 않게 나눈다.
+        const note = el('span', 'quick-note', quickNotes[code]);
+        note.id = 'quick-note-' + code;
+        button.setAttribute('aria-label', name);
+        button.setAttribute('aria-describedby', note.id);
+        button.append(note);
+      }
+      return button;
+    });
+    $('quick-options').replaceChildren(quickGroup($('quick-title').textContent, buttons, 'is-noted'));
     $('quick-hint').textContent = hint;
   }
   function drawPlaceStep() {

@@ -2573,24 +2573,53 @@ try {
         await tab.reload();
         await tab.waitForSelector('#quick[open]');
 
-        // 답은 버튼뿐이고 카페 수를 적지 않는다. 도시를 고르기 전에는 동네가 없다.
+        // 답은 버튼뿐이고 카페 수를 적지 않는다. 화면 읽기 프로그램에는 이름과 설명을 나누어 준다. 도시를 고르기 전에는 동네가 없다.
+        const cdp = await tab.context().newCDPSession(tab);
+        const spoken = async () => {
+          const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+          const names = nodes.filter((n) => n.role?.value === 'button').map((n) => [n.name.value, n.description?.value || '']);
+          return names.filter(([name]) => !['이전 질문', '닫기'].includes(name));
+        };
+        const coffees = [
+          ['필터커피', '물을 부어 천천히 내린 커피, 핸드드립 포함'],
+          ['디카페인', '카페인을 줄인 커피'],
+          ['콜드브루', '찬물로 오래 우린 커피'],
+          ['플랫화이트', '에스프레소에 우유를 넣은 부드러운 커피'],
+          ['상관없음', ''],
+        ];
+        const extras = [
+          ['싱글오리진', '한 산지의 원두로 내린 커피가 있는 곳'],
+          ['스페셜티', '품질 평가가 높은 원두를 쓰는 곳'],
+          ['로스터리', '원두를 직접 볶는 곳'],
+          ['원두판매', '원두를 사 갈 수 있는 곳'],
+          ['상관없음', ''],
+        ];
+        const onScreen = (answers) => answers.map(([name, note]) => (note ? name + '\n' + note : name));
         assert.deepEqual(
-          [await text('step'), await text('title'), await tab.locator('#quick-options button').allTextContents()],
-          ['1 / 3', '커피 종류는?', ['필터커피', '디카페인', '콜드브루', '상관없음']],
+          [await text('step'), await text('title'), await text('hint'), await tab.locator('#quick-options button').allInnerTexts()],
+          ['1 / 3', '어떤 커피를 마시고 싶나요?', '등록된 메뉴 기준', onScreen(coffees)],
         );
+        assert.deepEqual(await spoken(), coffees);
+        // 답의 이름은 필터에서 쓰는 이름과 같다.
+        const chips = await tab.locator('#tag-row [data-key]').evaluateAll((all) => all.map((chip) => chip.textContent.replace(/[\d\s]+$/, '')));
+        for (const [name] of [...coffees, ...extras]) assert(name === '상관없음' || chips.includes(name), name);
         assert.equal(await tab.locator('#quick-prev').isVisible(), false);
         await option('decaf').press('Enter');
         assert.deepEqual(
-          [await text('step'), await focused(tab), await tab.locator('#quick-options button').allTextContents()],
-          ['2 / 3', 'quick-title', ['싱글오리진', '스페셜티', '로스터리', '원두판매', '상관없음']],
+          [await text('step'), await text('title'), await focused(tab), await tab.locator('#quick-options button').allInnerTexts()],
+          ['2 / 3', '어떤 카페가 좋나요?', 'quick-title', onScreen(extras)],
         );
+        assert.deepEqual(await spoken(), extras);
         await tab.click('#quick-prev');
         assert.equal(await option('decaf').getAttribute('aria-pressed'), 'true');
         // 빠르게 두 번 눌러도 다음 질문까지 답하지 않는다.
         await option('decaf').dblclick();
         assert.equal(await text('step'), '2 / 3');
         await option('roastery').press('Enter');
-        assert.deepEqual([await text('step'), await tab.locator('#quick-options [role=group]').count()], ['3 / 3', 1]);
+        assert.deepEqual(
+          [await text('step'), await text('title'), await tab.locator('#quick-options [role=group]').count()],
+          ['3 / 3', '어느 동네로 갈까요?', 1],
+        );
         await option('서울').press('Enter');
         assert.deepEqual([await text('step'), await focused(tab)], ['3 / 3', '서울']);
         assert.equal(await option('all').innerText(), '서울 전체');
@@ -2718,6 +2747,79 @@ try {
         assert.equal(await motion(), 'sheet-in');
         await tab.emulateMedia({ reducedMotion: 'reduce' });
         assert.equal(await motion(), 'none');
+      },
+      async 'quick pick finds flat whites'(tab) {
+        const option = (key) => tab.locator('#quick-options [data-key="' + key + '"]');
+        const cards = () => tab.locator('.quick-cafe').evaluateAll((list) => list.map((card) => card.dataset.id));
+        const has = (c, ...tags) => tags.every((t) => c.capabilities.includes(t));
+        // 필터에서 고른 플랫화이트는 질문에서도 눌려 있다.
+        await tab.goto(base + '/?coffee=flat_white');
+        await rows(tab).first().waitFor();
+        await tab.click('#quick-open');
+        assert.equal(await option('flat_white').getAttribute('aria-pressed'), 'true');
+        for (const key of ['flat_white', 'roastery', '서울', 'all']) await option(key).click();
+        const matched = placed.filter((c) => c.city === '서울' && has(c, 'flat_white', 'roastery'));
+        const five = await cards();
+        assert.equal(five.length, 5);
+        assert(five.every((id) => matched.some((c) => c.id === id)));
+        assert.equal(await tab.locator('#quick-hint').innerText(), '서울 전체 · 플랫화이트 · 로스터리 · 조건에 모두 맞는 ' + matched.length + '곳 중 5곳');
+        assert.deepEqual([...new Set(await tab.locator('.quick-cafe-fit').allInnerTexts())], ['일치: 플랫화이트 · 로스터리']);
+        await tab.goBack();
+        await settle(tab);
+        assert.equal(await tab.locator('#quick').isVisible(), false);
+        await tab.goForward();
+        await tab.waitForSelector('#quick[open]');
+        assert.deepEqual(await cards(), five);
+        await tab.reload();
+        await tab.waitForSelector('#quick[open]');
+        assert.deepEqual(await cards(), five);
+        await tab.click('#quick-map');
+        await settle(tab);
+        assert.deepEqual([param(tab, 'coffee'), param(tab, 'pick')], ['flat_white,roastery', '1']);
+        assert.equal(await tab.locator('#tag-row [data-key=flat_white]').getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(await rows(tab).evaluateAll((list) => list.map((row) => row.dataset.id)), five);
+      },
+      // 단계가 바뀌어도 창과 제목, 버튼이 같은 자리에 있어야 다음 답을 고르기 쉽다.
+      async 'quick pick keeps its size'(tab) {
+        for (const [width, height] of [[390, 844], [320, 568], [667, 375], [768, 1024], [1440, 900]]) {
+          const at = width + 'x' + height;
+          await tab.setViewportSize({ width, height });
+          await tab.emulateMedia({ reducedMotion: 'reduce' });
+          await tab.goto('about:blank');
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+          await tab.click('#quick-open');
+          const places = () =>
+            tab.evaluate(() => {
+              const box = (id) => {
+                const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+                return [x, y, width, height].map(Math.round).join(' ');
+              };
+              const title = box('quick-title').split(' ', 2).join(' ');
+              return { window: box('quick'), title, close: box('quick-close'), prev: box('quick-prev') };
+            });
+          const { prev: hidden, ...first } = await places();
+          assert.equal(hidden, '0 0 0 0');
+          let prev;
+          for (const key of ['decaf', 'roastery', '서울', 'all']) {
+            await tab.click('#quick-options [data-key="' + key + '"]');
+            const now = await places();
+            prev ??= now.prev;
+            assert.deepEqual(now, { ...first, prev }, at + ' ' + key);
+          }
+          // 결과의 아래 버튼은 늘 보이고, 끝까지 내리면 마지막 카페가 그 위로 다 올라온다.
+          const { actions, last } = await tab.evaluate(() => {
+            const quick = document.getElementById('quick');
+            const box = (e) => e.getBoundingClientRect();
+            const actions = [...quick.querySelectorAll('.quick-actions button')].map((e) => {
+              const { x, y, width, height } = box(e);
+              return e.contains(document.elementFromPoint(x + width / 2, y + 2)) && e.contains(document.elementFromPoint(x + width / 2, y + height - 2));
+            });
+            quick.scrollTop = quick.scrollHeight;
+            return { actions, last: box(quick.querySelector('li:last-child')).bottom <= box(quick.querySelector('.quick-actions')).top };
+          });
+          assert.deepEqual([actions, last], [[true, true], true], at);
+        }
       },
       async 'quick pick follows the nearby switch'(tab) {
         const here = { latitude: 37.4979, longitude: 127.0276 };
