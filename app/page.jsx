@@ -304,7 +304,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <h2 class="quick-title" id="quick-title" tabindex="-1" aria-describedby="quick-step quick-hint"></h2>
 <p class="quick-hint" id="quick-hint"></p>
 <div id="quick-options"></div>
-<div class="quick-more" id="quick-more" aria-hidden="true" hidden><svg class="glyph"><use href="#glyph-left"></use></svg></div>
+<div class="quick-more" id="quick-more" hidden><button id="quick-down" type="button" aria-label="아래로 더 보기"><svg class="glyph" aria-hidden="true"><use href="#glyph-left"></use></svg></button></div>
 <div class="quick-actions" id="quick-actions">
 <button class="btn-soft" id="quick-again" type="button">다시 고르기</button>
 <button class="btn-soft quick-map" id="quick-map" type="button">지도에서 보기</button>

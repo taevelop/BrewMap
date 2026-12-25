@@ -652,14 +652,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const z = mapCam.z * zoom;
       const at = (x, y) => [(x - midX) * z * px, (y - midY) * z * px];
       // 필터를 풀었을 때와 지금 필터의 숫자를 모두 본다.
-      const numbers = [...(pinned ? [] : [CAFES]), shown].flatMap((items) =>
-        groupCafes(items, z, 23, pinned ? (c) => c.id : undefined)
-          .filter((g) => g.cafes.some(inside))
-          .map((g) => {
-            const [x, y] = at(g.sx / g.n, g.sy / g.n);
-            return { x, y, r: (pinned ? PIN : numberRadius(g.n)) * px + 2 };
-          }),
-      );
+      const numbers = [...(pinned ? [] : [CAFES]), shown].flatMap((items) => {
+        const groups = groupCafes(items, z, 23, pinned ? (c) => c.id : undefined).filter((g) => g.cafes.some(inside));
+        for (const g of groups) [g.x, g.y] = [g.sx / g.n, g.sy / g.n];
+        // 추천 표시는 벌려 놓은 자리로 잰다.
+        if (pinned) spreadPins(groups, z);
+        return groups.map((g) => {
+          const [x, y] = at(g.x, g.y);
+          return { x, y, r: (pinned ? PIN : numberRadius(g.n)) * px + 2 };
+        });
+      });
       // 내 위치도 버튼에 가리지 않게 한다.
       if (spot) {
         const [x, y] = at(...spot);
@@ -755,6 +757,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         ? name + '에는 조건에 맞는 카페가 없어요.'
         : name + '에는 「' + AREA_LABEL[view.area] + '」 카페가 없어요. 모두 보려면 지역에서 「전체」를 누르세요.';
     }
+    if (currentPick() && lastDistItems.length) return '컵을 누르면 카페 정보가 나와요.';
     if (streetView) return '숫자를 눌러 확대하고 카페 한 곳을 선택하면 정보를 볼 수 있어요.';
     if (city === 'all') return '도시 이름이나 숫자를 눌러 카페를 둘러보세요.';
     return (city === '부산' ? '구·군이나' : '구나') + ' 숫자를 눌러 확대해 보세요.';
@@ -1184,8 +1187,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   const PIN = 10;
   // 가까이 붙은 추천 카페를 겹치지 않을 만큼만 벌린다.
-  function spreadPins(pins) {
-    const apart = (2 * PIN + 2) / mapCam.z;
+  function spreadPins(pins, z = mapCam.z) {
+    const apart = (2 * PIN + 2) / z;
     for (let pass = 0; pass < 24; pass++)
       pins.forEach((a, i) =>
         pins.slice(i + 1).forEach((b) => {
@@ -2537,16 +2540,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (byId.has(value)) url.searchParams.set('cafe', value);
     else url.searchParams.delete('cafe');
     if (overlayState()) return history.replaceState(state, '', url);
+    // 새로 여는 창은 앞 창의 답을 이어받지 않는다. 상세의 칸에 brewmapQuick 이 있으면 추천 결과 위에 쌓인 상세다.
+    if (!quickModes.includes(value)) delete state.brewmapQuick;
     // 창을 닫을 때 그 사이 움직인 목록 위치가 되돌아가지 않게 한다.
     history.scrollRestoration = 'manual';
     history.pushState(state, '', url);
   }
-  function leaveOverlay() {
+  // 질문 창은 질문마다 한 칸을 쓴다. 닫으면 그 칸을 모두 지나 창을 열기 전으로 간다.
+  // 추천 결과 위에 쌓인 상세는 한 칸만 지나 결과로 돌아간다. all 을 주면 밑에 있는 질문 창의 칸까지 모두 지난다.
+  function leaveOverlay(all = false) {
     if (leaving || !overlayState()) return;
     leaving = true;
     leftAt = scrollY;
-    // 질문 창은 질문마다 한 칸을 쓴다. 닫으면 그 칸을 모두 지나 창을 열기 전으로 간다.
-    history.go(-1 - (quickModes.includes(overlayState()) ? quick.depth : 0));
+    const under = history.state.brewmapQuick;
+    const steps = quickModes.includes(overlayState()) ? quick.depth : all && under ? 1 + (under.depth ?? 0) : 0;
+    history.go(-1 - steps);
   }
   function collapseMap() {
     setMapExpanded(false);
@@ -2571,8 +2579,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       }
       // 앞으로 가기로 연 창을 닫으면 브라우저가 예전 자리로 되돌린다. 닫을 때 보던 자리를 지킨다.
       if (left && history.scrollRestoration === 'auto') requestAnimationFrame(() => scrollTo(0, leftAt));
-      if (left && openOverlay()) enterOverlay(openOverlay());
-      else if (quickModes.includes(wanted)) {
+      if (left && openOverlay()) {
+        // 추천 결과 위에서 창을 바꾼 것이면 결과의 칸을 덮지 않고 그 위에 쌓는다.
+        if (quickModes.includes(wanted) && !quickEl.open) history.pushState(history.state, '');
+        enterOverlay(openOverlay());
+      } else if (quickModes.includes(wanted)) {
         hideDetail();
         openQuick(wanted, history.state.brewmapQuick, again);
       } else {
@@ -2609,7 +2620,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   const districtFor = (place, area) =>
     (area && placesIn(cafes, place).find(({ key, areas }) => key === area || areas.some((a) => a.key === area))?.key) || null;
   function openQuick(mode, kept, again = false) {
-    closeDetail();
+    // 새로 열 때는 떠 있던 상세나 큰 지도의 칸을 비운다. 앞 추천 위에 쌓였으면 그 칸까지 비워야, 새 창을 닫을 때 앞 추천이 다시 나오지 않는다.
+    hideDetail();
+    if (!kept && !quickModes.includes(overlayState())) leaveOverlay(true);
     const depth = kept?.depth ?? 0;
     if (quickEl.open && depth < quick.depth) {
       // 이전 질문으로 돌아왔다. 나중에 고른 답도 눌린 채로 둔다.
@@ -2661,8 +2674,14 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function drawQuick() {
     const { mode, step } = quick;
     const areaOnly = mode === 'area';
-    $('quick-step').textContent = areaOnly ? '지역 고르기' : step === 3 ? '결과' : step + 1 + ' / 3';
-    $('quick-title').textContent = areaOnly ? '지역은?' : ['어떤 커피를 마시고 싶나요?', '어떤 카페가 좋나요?', '어느 동네로 갈까요?'][step];
+    // 도시, 구, 동네도 한 화면씩이라 저마다 한 단계로 센다.
+    const at = (areaOnly ? 0 : step) + (step === 2 ? quick.level - firstLevel : 0) + 1;
+    const count = at + ' / ' + ((areaOnly ? 0 : 2) + 3 - firstLevel);
+    $('quick-step').textContent = areaOnly ? '지역 고르기 ' + count : step === 3 ? '결과' : count;
+    $('quick-title').textContent =
+      step === 2
+        ? '어느 ' + ['도시로', quick.city === '부산' ? '구·군으로' : '구로', '동네로'][quick.level] + ' 갈까요?'
+        : ['어떤 커피를 마시고 싶나요?', '어떤 카페가 좋나요?'][step];
     $('quick-prev').hidden = areaOnly ? quick.level === firstLevel : step === 0;
     $('quick-actions').hidden = step !== 3;
     if (step === 0) drawTagStep('coffee', COFFEES, '등록된 메뉴 기준');
@@ -2898,27 +2917,18 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 누른 「지역 고르기」는 안내와 함께 사라진다. 고른 지역 버튼으로 초점을 옮긴다.
     (areaRow.querySelector('.is-on') || $('city-row').querySelector('.is-on')).focus();
   }
-  // 결과만 보고 닫았다. 지도는 고른 곳으로 옮기되 커피, 동네, 검색어 조건은 「지도에서 보기」를 눌러야 들어간다.
-  // 같은 도시에 이미 동네나 추천을 걸어 두었거나 옮기면 목록이 비는 때는 보던 화면을 그대로 둔다.
-  function followPlace({ city: place, area }) {
-    if (place === city && (view.area !== 'all' || currentPick())) return;
-    if (!cafes.some((c) => c.city === place && passView(c) && passTags(c, view.tags) && passQuery(c, view.q))) return;
-    if (place === city) fitAreaBounds('all');
-    else chooseCity(place);
+  // 결과만 보고 닫았다. 아무 조건도 없던 화면이면 고른 도시를 목록과 지도에 함께 보여 준다.
+  // 하나라도 걸어 두었으면 보던 화면을 그대로 둔다. 커피와 동네는 「지도에서 보기」를 눌러야 들어간다.
+  function followCity(place) {
+    if (conditions().length) return;
+    chooseCity(place);
     render();
-    if (area === 'all') return;
-    const district = area.slice(place.length + 1);
-    if (districtMarks.has(district)) return zoomToDistrict(district);
-    districtZoom = 1;
-    fitBounds(areaBounds[area]);
-    uncoverNumbers(areaBounds[area], (c) => c.area === area, lastDistItems);
-    districtZoom = mapCam.z;
   }
   // 닫기 버튼, Esc, 바깥 누르기가 모두 여기로 온다. 뒤로 가기로 닫혔으면 기록이 이미 옮겨져 있다.
   quickEl.addEventListener('close', () => {
     // 이전 질문으로 가는 중에 닫으면 방문 기록이 옮겨진 뒤 그 질문이 다시 나온다. 두 번 옮겨 사이트를 벗어나지 않게 한다.
     if (!quickEl.open && !stepping && quickModes.includes(overlayState())) {
-      if (quick.step === 3 && !quickEl.returnValue) followPlace(quickAnswer());
+      if (quick.step === 3 && !quickEl.returnValue) followCity(quick.city);
       leaveOverlay();
     }
   });
@@ -2928,23 +2938,37 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     else quickEl.close();
   });
   // 창 아래에 답이 더 있으면 화살표로 알린다. 가로로 든 휴대폰에서는 답 사이에서 딱 잘려 더 있는지 알 수 없다.
+  const quickDown = $('quick-down');
+  let lastTap = null;
   function syncMore() {
-    $('quick-more').hidden = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
+    const end = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
+    // 잇따라 누르던 손가락이 드러난 답을 누르지 않게, 화살표가 사라진 때부터 다시 잰다.
+    if (end && !$('quick-more').hidden && lastTap?.button === quickDown) lastTap.timeStamp = performance.now();
+    // 키보드로 끝까지 내리면 화살표가 사라진다. 초점은 막 드러난 마지막 답으로 옮긴다.
+    if (end && document.activeElement === quickDown)
+      [...$('quick-options').querySelectorAll('button')].pop().focus({ preventScroll: true });
+    $('quick-more').hidden = end;
   }
+  // 제목 줄과 화살표 사이에 보이던 만큼 내린다. 화살표에 가려 있던 답이 맨 위로 온다.
+  quickDown.onclick = () => {
+    const top = quickEl.querySelector('.quick-head').getBoundingClientRect().bottom;
+    quickEl.scrollBy({ top: Math.max(60, quickDown.getBoundingClientRect().top - top), behavior: glide() });
+  };
   quickEl.addEventListener('scroll', syncMore, { passive: true });
   const watchQuick = new ResizeObserver(syncMore);
   for (const node of [quickEl, quickEl.firstElementChild]) watchQuick.observe(node);
-  // 창을 닫는 버튼을 빠르게 두 번 누르면 두 번째는 같은 자리에 드러난 뒤 화면의 카페나 버튼을 누르게 된다.
-  let lastTap = null;
+  // 창 안의 버튼을 빠르게 두 번 누르면 두 번째는 같은 자리에 드러난 뒤 화면이나 화살표에 가렸던 답을 누르게 된다.
+  // 창 바깥은 뒤 화면을 보면서 누르는 곳이라 막지 않는다.
   window.addEventListener(
     'click',
     (e) => {
       if (!e.detail) return;
-      if (quickEl.contains(e.target)) lastTap = e;
-      else if (lastTap && e.timeStamp - lastTap.timeStamp < 500 && Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 30) {
+      const twice = lastTap && e.timeStamp - lastTap.timeStamp < 500 && Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 30;
+      const button = e.target.closest('#quick button');
+      if (twice && (!quickEl.contains(e.target) || (lastTap.button === quickDown && button !== quickDown))) {
         e.preventDefault();
         e.stopPropagation();
-      }
+      } else lastTap = button && { button, timeStamp: e.timeStamp, clientX: e.clientX, clientY: e.clientY };
     },
     true,
   );
