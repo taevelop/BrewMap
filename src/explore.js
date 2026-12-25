@@ -3539,8 +3539,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     else if (linked) showNote(missingCafe);
   }
   return {
-    // 화면을 새로 열기 전에 쓰던 메모를 저장한다. 저장하지 못한 메모가 있으면 알리고 false 를 준다.
-    async saveMemos() {
+    // 화면을 새로 열기 전에 보던 큰 지도의 자리를 남기고 쓰던 메모를 저장한다. 저장하지 못한 메모가 있으면 알리고 false 를 준다.
+    async keepWork() {
+      if (overlayState() === 'map') history.replaceState({ ...history.state, brewmapMap: keptMap() }, '');
       await flushMemo();
       if (!drafts.size) return true;
       memoAlert.textContent = '저장하지 못한 메모가 있어 새로 보지 않았어요. 메모를 다시 저장하거나 복사해 두세요.';

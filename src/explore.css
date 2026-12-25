@@ -1442,7 +1442,7 @@ a:focus-visible {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  /* 위에는 연결 안내(.detail-note)가 들어갈 자리를 늘 남긴다. */
+  /* 위에는 연결 안내(.float-note)가 들어갈 자리를 늘 남긴다. */
   max-height: min(88vh, calc(100vh - 64px - env(safe-area-inset-top, 0px)));
   max-height: min(88dvh, calc(100dvh - 64px - env(safe-area-inset-top, 0px)));
   z-index: 50;
@@ -2088,8 +2088,31 @@ body:has(.is-expanded) {
 .filter-line:has(#city-row > button:nth-child(2):last-child) {
   display: none;
 }
+/* 연결 안내는 소개 글과 같은 자리에 나온다. 버튼이 든 안내의 높이를 늘 잡아 두어 아래의 버튼이 움직이지 않는다. */
+.lead-line {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -6px;
+}
+.lead-line > * {
+  grid-area: 1 / 1;
+}
+.lead {
+  font-size: 13px;
+  color: var(--quiet);
+  letter-spacing: -0.01em;
+}
+#shell:not([inert]) .lead:has(+ #load-state:not([hidden])) {
+  visibility: hidden;
+}
 #load-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 
 #d-map-links a {
@@ -2488,39 +2511,46 @@ body:has(.is-expanded) {
   gap: 12px;
   font-size: 15px;
 }
-#load-state button {
-  margin-left: 8px;
-}
-/* 상세가 목록을 덮는 폭에서만 보인다. 상세 위의 빈 곳에 띄워, 안내가 바뀌어도 상세의 버튼은 움직이지 않는다. */
-.detail-note {
+/* 상세, 큰 지도, 빠른 추천이 목록 위의 안내를 덮을 때 대신 보인다. 늘 비워 둔 자리에 띄워 안내가 바뀌어도 버튼이 움직이거나 가려지지 않는다. */
+.float-note {
   display: none;
+  position: fixed;
+  z-index: 61;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 480px;
+  min-height: 44px;
+  margin-inline: auto;
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 13px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.float-note:has(button) {
+  padding-right: 4px;
+}
+.float-note button {
+  border-radius: 12px;
 }
 @media (max-width: 899.98px) {
-  .has-detail > .detail-note:not([hidden]) {
-    position: fixed;
-    z-index: 55;
-    inset: calc(6px + env(safe-area-inset-top, 0px)) 16px auto;
+  .has-detail > .float-note:not([hidden]) {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    width: fit-content;
-    max-width: 480px;
-    min-height: 44px;
-    margin-inline: auto;
-    padding: 4px 14px;
-    border-radius: 16px;
-    background: var(--key);
-    color: var(--on-key);
-    font-size: 13px;
-    line-height: 1.4;
-    word-break: keep-all;
+    inset: calc(6px + env(safe-area-inset-top, 0px)) 16px auto;
   }
-  .detail-note:has(button) {
-    padding-right: 4px;
-  }
-  .detail-note button {
-    border-radius: 12px;
-  }
+}
+/* 오른쪽 위의 「지도 축소하기」 버튼 옆이다. */
+.main-col:has(.is-expanded) ~ .float-note:not([hidden]) {
+  display: flex;
+  inset: calc(12px + env(safe-area-inset-top, 0px)) calc(64px + env(safe-area-inset-right, 0px)) auto
+    calc(12px + env(safe-area-inset-left, 0px));
+}
+.quick > .float-note:not([hidden]) {
+  display: flex;
+  inset: auto 16px calc(var(--quick-height) + 8px);
 }
 #load-state a {
   display: inline-flex;
@@ -2666,13 +2696,19 @@ body:has(.is-expanded) {
   background: var(--amber-soft);
   color: var(--amber);
 }
+/* 창 위에는 연결 안내(.float-note)가 들어갈 자리를 늘 남긴다. */
 .quick {
+  --screen: 100vh;
+  --quick-height: min(
+    540px + env(safe-area-inset-bottom, 0px),
+    var(--screen) * 0.88,
+    var(--screen) - 64px - env(safe-area-inset-top, 0px)
+  );
   width: 100%;
   max-width: 560px;
   /* 질문이 넘어가도 창과 제목, 버튼이 움직이지 않게 높이를 정해 두고 안에서만 스크롤한다. */
-  height: calc(540px + env(safe-area-inset-bottom, 0px));
-  max-height: 88vh;
-  max-height: 88dvh;
+  height: var(--quick-height);
+  max-height: none;
   margin: auto auto 0;
   padding: 0;
   border: 0;
@@ -2684,6 +2720,11 @@ body:has(.is-expanded) {
   scrollbar-gutter: stable both-edges;
   overscroll-behavior: contain;
   word-break: keep-all;
+}
+@supports (height: 100dvh) {
+  .quick {
+    --screen: 100dvh;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .quick {

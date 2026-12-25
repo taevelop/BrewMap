@@ -43,8 +43,10 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 <p id="sync-status" role="status"></p></div>
 </details>
 </div>
-<p style="margin:2px 0 10px;font-size:13px;color:var(--quiet);letter-spacing:-0.01em">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
+<div class="lead-line">
+<p class="lead">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
 <p id="load-state" role="status">카페를 불러오는 중입니다.</p>
+</div>
 <div class="search-line">
 <div class="search-field" id="search-field">
 <svg class="glyph search-glyph" aria-hidden="true"><use href="#glyph-search"></use></svg>
@@ -204,7 +206,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
       </form>
     </article></section>
 </div>
-<p class="detail-note" id="detail-note" role="status" hidden></p>
+<p class="float-note" id="detail-note" role="status" hidden></p>
 <aside class="detail" id="detail" hidden aria-label="카페 상세">
 <div class="detail-head">
 <div class="detail-title-wrap">
@@ -298,6 +300,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <div class="backdrop" id="backdrop" hidden></div>
 <dialog class="quick" id="quick" aria-labelledby="quick-title">
+<p class="float-note" id="quick-note" role="status" hidden></p>
 <div class="quick-body">
 <div class="quick-head">
 <button class="icon-btn" id="quick-prev" type="button" aria-label="이전 질문"><svg class="glyph" aria-hidden="true"><use href="#glyph-left"></use></svg></button>

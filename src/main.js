@@ -2583,7 +2583,7 @@ async function readCafes(response) {
     throw new Error('Cafe API response is not valid JSON.');
   });
   if (!Array.isArray(payload.cafes)) throw new Error('Cafe API response is invalid.');
-  return payload.cafes.map(normalizeCafePayload);
+  return { cafes: payload.cafes.map(normalizeCafePayload), date: response.headers.get('date') };
 }
 
 function requestCafes() {
@@ -2605,18 +2605,20 @@ async function savedCatalog() {
   }
 }
 
-function receivedCatalog() {
+// 며칠 열어 둔 탭에서는 그 사이 새 배포가 저장한 목록(saved)이 더 새로울 수 있다. 휴대폰 시계는 틀릴 수 있어 서버가 보낸 시각을 비교한다.
+function receivedCatalog(saved) {
   try {
-    const list = window.sessionStorage.getItem(RECEIVED_LIST_KEY);
-    return list && new Response(list, { headers: { 'content-type': 'application/json' } });
+    const { cafes: list, date } = JSON.parse(window.sessionStorage.getItem(RECEIVED_LIST_KEY));
+    if (Date.parse(saved?.headers.get('date')) > Date.parse(date)) return null;
+    return new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json' } });
   } catch {
     return null;
   }
 }
 
-function keepReceivedCatalog(list) {
+function keepReceivedCatalog(received) {
   try {
-    window.sessionStorage.setItem(RECEIVED_LIST_KEY, JSON.stringify(list));
+    window.sessionStorage.setItem(RECEIVED_LIST_KEY, JSON.stringify(received));
   } catch {
     // 저장할 수 없으면 다시 열 때 새로 받은 목록만 쓴다.
   }
@@ -2629,12 +2631,12 @@ async function loadSupabaseCafes() {
     // 아래에서 기다리기 전에 실패해도 오류가 남지 않게 한다. 기다릴 때 다시 처리한다.
     lateCafes.catch(() => {});
     delete window.earlyCafes;
-    const wait = (receivedCatalog() || (await savedCatalog()))
+    const wait = ((await savedCatalog()) || receivedCatalog())
       ? Math.max(SAVED_LIST_MIN_WAIT, SAVED_LIST_WAIT - performance.now())
       : CAFES_TIMEOUT;
-    cafes = await Promise.race([lateCafes, rejectAfter(wait)]);
+    ({ cafes } = await Promise.race([lateCafes, rejectAfter(wait)]));
   } else {
-    cafes = await requestCafes();
+    ({ cafes } = await requestCafes());
   }
   cafeLoadState = 'success';
   cafeListSource = 'latest';
@@ -2648,7 +2650,7 @@ async function isLatestCafeList() {
   const text = (list) =>
     JSON.stringify(sortCafes(list).map((cafe) => ({ ...cafe, capabilities: [...cafe.capabilities].sort() })));
   const latest = await pending;
-  if (text(latest) === text(cafes)) return true;
+  if (text(latest.cafes) === text(cafes)) return true;
   keepReceivedCatalog(latest);
   return false;
 }
@@ -2695,9 +2697,10 @@ async function loadCafes() {
     // 서버가 오류로 답한 것과 달리, 답이 오지 않았으면 다시 연결됐을 때 최신 목록으로 바꿀 수 있다.
     cafeListSource = ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? 'saved' : 'base';
     try {
+      const saved = await savedCatalog();
       const response =
-        receivedCatalog() ||
-        (cafeListSource === 'saved' && (await savedCatalog())) ||
+        receivedCatalog(saved) ||
+        (cafeListSource === 'saved' && saved) ||
         (await fetch(CATALOG_PATH, { cache: 'no-store', signal: AbortSignal.timeout(CAFES_TIMEOUT) }));
       await assertExpectedResponse(response, 'Catalog snapshot', ['application/json']);
       const rows = await response.json();
@@ -2947,9 +2950,9 @@ async function startExplore(root, modules) {
     document.getElementById('sync-status').textContent =
       '계정 연결 실패. 현재 기기 기록만 표시합니다. 다시 로그인해 주세요.';
   // API 대신 저장해 둔 목록을 보여 줄 때는 최신이 아닐 수 있어, 검색해서 없다고 등록되지 않은 카페로 볼 수 없다.
-  const { saveMemos } = mountExplore({ cafes: items, records, startReport, tagLabel, partialList: Boolean(cafeLoadErrorMessage) });
+  const { keepWork } = mountExplore({ cafes: items, records, startReport, tagLabel, partialList: Boolean(cafeLoadErrorMessage) });
   root.inert = false;
-  watchConnection(state, cafeListSource, isLatestCafeList, saveMemos);
+  watchConnection(state, cafeListSource, isLatestCafeList, keepWork);
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) location.reload();
   });

@@ -108,6 +108,22 @@ const seenNotes = (page) =>
       .join('\n'),
   );
 
+// 화면에 보이고 눌리는 버튼과 그 자리. 안내가 나오거나 바뀔 때 움직이거나 가려지면 달라진다.
+const pressable = (page, root) =>
+  page.locator(root).evaluate((e) =>
+    [...e.querySelectorAll('button, a, input')]
+      .filter((b) => !b.closest('[role=status]'))
+      .map((b) => [b, b.getBoundingClientRect()])
+      .filter(([b, { x, y, width, height }]) => b.contains(document.elementFromPoint(x + width / 2, y + height / 2)))
+      .map(([b, { x, y }]) => [b.id || b.className, Math.round(x), Math.round(y)].join(' ')),
+  );
+const recover = async (context, server) => {
+  server.set('ok');
+  await context.setOffline(true);
+  await context.setOffline(false);
+};
+const settled = (page, selector) => page.locator(selector).evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+
 // 새 목록에서 빠진, 목록 맨 앞의 카페.
 const closed = sortCafes(catalog)[0];
 const withoutClosed = catalog.filter((c) => c.id !== closed.id);
@@ -393,6 +409,128 @@ const checks = {
     assert.equal(await page.locator(`#list [data-id="${closed.id}"]`).count(), 0);
     assert.match(await page.locator('#more').innerText(), new RegExp(' / ' + withoutClosed.length + '$'));
     await note(page).waitFor({ state: 'hidden' });
+    await context.close();
+  },
+  async 'the note and 새로 보기 stay on top of the big map and the quick pick'({ base, server, visited }) {
+    for (const [width, height] of [[320, 568], [390, 664], [844, 390], [1440, 900]]) {
+      for (const [view, open] of [['#dist-map-wrap', '#map-expand-btn'], ['#quick', '#quick-open']]) {
+        const at = `${view} ${width}`;
+        const { context, page } = await visited({ viewport: { width, height } });
+        server.cafes = withoutClosed;
+        await page.click(open);
+        await settled(page, view);
+        const calm = await pressable(page, view);
+        assert(calm.length >= 3, at + calm);
+        server.set('hang');
+        // 같은 주소를 다시 열면 열려 있던 큰 지도나 질문 창도 다시 열린다.
+        await page.goto(base);
+        await opened(page);
+        await settled(page, view);
+        assert.match(await seenNotes(page), /저장해 둔 목록이라 최신 정보와 다를 수 있어요/, at);
+        assert.deepEqual(await pressable(page, view), calm, at);
+        if (view === '#quick') {
+          await page.locator('#quick-options button').nth(1).click();
+          await page.waitForFunction(() => document.querySelector('#quick-step').textContent.startsWith('2'));
+          await page.waitForSelector('#quick:not(.is-turning)');
+        } else await page.click('#map-zoom-in');
+        const before = await pressable(page, view);
+        const zoom = await page.locator('#map-zoom-badge').innerText();
+
+        await recover(context, server);
+        const reload = page.locator(view === '#quick' ? '#quick-note' : '#detail-note').getByRole('button', { name: '새로 보기' });
+        await reload.waitFor({ timeout: 20000 });
+        assert.match(await seenNotes(page), /카페 정보가 바뀌었어요/, at);
+        assert.deepEqual(await pressable(page, view), before, at);
+        const box = await reload.boundingBox();
+        assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.y >= 0 && box.x + box.width <= width, at + JSON.stringify(box));
+        await reload.click();
+        await page.waitForFunction((id) => !document.querySelector(`#shell[inert], #list [data-id="${id}"]`), closed.id);
+        // 보던 자리와 고르던 답이 그대로다.
+        if (view === '#quick') {
+          assert.match(await page.locator('#quick-step').innerText(), /^2/, at);
+          await page.click('#quick-prev');
+          await page.waitForFunction(() => document.querySelector('#quick-step').textContent.startsWith('1'));
+          assert.equal(await page.locator('#quick-options button').nth(1).getAttribute('aria-pressed'), 'true', at);
+        } else {
+          assert.equal(await page.locator('#dist-map-wrap').evaluate((e) => e.classList.contains('is-expanded')), true, at);
+          assert.equal(await page.locator('#map-zoom-badge').innerText(), zoom, at);
+        }
+        await context.close();
+        server.cafes = catalog;
+      }
+    }
+  },
+  async 'a memo that cannot be saved is not lost by 새로 보기 in the quick pick'({ base, server, visited }) {
+    const { context, page } = await visited();
+    server.cafes = withoutClosed;
+    server.set('hang');
+    await page.goto(base);
+    await opened(page);
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new Error('full');
+      };
+    });
+    const id = await page.locator('#list .row').nth(1).getAttribute('data-id');
+    await page.locator('#list .row').nth(1).click();
+    await page.fill('#d-memo', '창가 자리');
+    await page.click('#d-close');
+    await page.locator('#detail').waitFor({ state: 'hidden' });
+    await page.click('#quick-open');
+    await recover(context, server);
+    await page.locator('#quick-note').getByRole('button', { name: '새로 보기' }).click({ timeout: 20000 });
+    await page.waitForTimeout(500);
+    assert.match(await seenNotes(page), /메모를 저장하지 못해/);
+    await page.click('#quick-close');
+    await page.locator(`#list [data-id="${id}"]`).click();
+    assert.equal(await page.locator('#d-memo').inputValue(), '창가 자리');
+    await context.close();
+  },
+  async 'buttons on the list stay where they are when the note comes and goes'({ base, server, visited }) {
+    for (const [width, height] of [[320, 568], [390, 664], [1440, 900]]) {
+      const { context, page } = await visited({ viewport: { width, height } });
+      const calm = await pressable(page, '.main-col');
+      assert(calm.length > 8, String(calm));
+      await context.setOffline(true);
+      await note(page).filter({ hasText: '인터넷이 끊겼어요' }).waitFor();
+      assert.deepEqual(await pressable(page, '.main-col'), calm, 'offline ' + width);
+      await context.setOffline(false);
+      await note(page).waitFor({ state: 'hidden' });
+      server.cafes = withoutClosed;
+      server.set('hang');
+      await page.goto(base);
+      await opened(page);
+      assert.match(await seenNotes(page), /저장해 둔 목록이라/, String(width));
+      assert.deepEqual(await pressable(page, '.main-col'), calm, 'saved ' + width);
+      await recover(context, server);
+      await note(page).getByRole('button', { name: '새로 보기' }).waitFor({ timeout: 20000 });
+      assert.deepEqual(await pressable(page, '.main-col'), calm, 'outdated ' + width);
+      await context.close();
+      server.cafes = catalog;
+    }
+  },
+  async 'a newer saved list wins over an older one received late'({ base, server, visited, deploy }) {
+    const { context, page } = await visited();
+    const shown = (id) => page.locator(`#list [data-id="${id}"]`).count();
+    server.cafes = withoutClosed;
+    server.set((url) => (url === '/api/cafes' ? { delay: 6000 } : 'ok'));
+    await page.goto(base);
+    await opened(page);
+    await note(page).getByRole('button', { name: '새로 보기' }).waitFor({ timeout: 20000 });
+    // 며칠 뒤 새 배포가 저장된다. 그 목록에서는 다른 카페가 빠졌다.
+    const gone = sortCafes(catalog)[1];
+    deploy(2);
+    const { rewrite } = server;
+    server.rewrite = (url, body) =>
+      url === '/data/public-cafes.json' ? JSON.stringify(catalog.filter((c) => c.id !== gone.id)) : rewrite(url, body);
+    server.set('ok');
+    await page.goto(base);
+    await saved(page, '2');
+    await until(page, readStores, 'brewmap-pwa-build-2');
+    server.set((url) => (url === '/api/cafes' ? 'hang' : 'ok'));
+    await page.goto(base);
+    await opened(page);
+    assert.deepEqual([await shown(closed.id), await shown(gone.id)], [1, 0]);
     await context.close();
   },
   async 'losing the signal again while checking still says it is lost'({ base, server, visited }) {

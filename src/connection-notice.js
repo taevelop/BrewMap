@@ -3,10 +3,10 @@ const RETRY_EVERY = 15000;
 // 화면이 열린 뒤 목록 위에 나오는 연결 안내.
 // list 는 지금 보이는 목록이다. latest: 최신, saved: 연결이 안 돼 저장해 둔 것, base: 서버 오류로 대신 보여 주는 것.
 // isLatest 는 최신 목록을 받아 지금 보이는 목록과 같은지 알려 준다. 받지 못하면 실패한다.
-// saveMemos 는 쓰던 메모를 저장하고, 화면을 새로 열어도 되는지 알려 준다.
-export function watchConnection(state, list, isLatest, saveMemos) {
-  // 좁은 화면에서는 카페 상세가 목록과 그 위의 안내를 덮으므로, 상세 바로 위의 자리에도 같은 안내를 넣는다.
-  const places = [state, document.getElementById('detail-note')];
+// keepWork 는 보던 것과 쓰던 메모를 남기고, 화면을 새로 열어도 되는지 알려 준다.
+export function watchConnection(state, list, isLatest, keepWork) {
+  // 카페 상세, 큰 지도, 빠른 추천이 목록과 그 위의 안내를 덮으므로, 그 위의 자리에도 같은 안내를 넣는다.
+  const places = [state, document.getElementById('detail-note'), document.getElementById('quick-note')];
   // 기록을 불러오지 못했다는 안내가 먼저 나와 있을 수 있다(records.js).
   const startText = state.textContent;
   // 방금 최신 목록을 받았으면 브라우저가 끊겼다고 해도 믿지 않는다.
@@ -32,7 +32,8 @@ export function watchConnection(state, list, isLatest, saveMemos) {
       reload.className = 'chip';
       reload.textContent = '새로 보기';
       reload.onclick = async () => {
-        if (await saveMemos()) location.reload();
+        if (await keepWork()) return location.reload();
+        for (const { firstChild } of places) firstChild.data = '메모를 저장하지 못해 새로 보지 않았어요.';
       };
       place.append(reload);
     }
