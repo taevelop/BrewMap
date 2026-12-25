@@ -13,41 +13,70 @@ export const TAGS = [
   ['specialty_coffee', '스페셜티'],
   ['espresso_machine', '에스프레소'],
 ];
-const tagOrder = new Map(TAGS.map(([code], i) => [code, i]));
 
-// 드문 메뉴부터 보여 준다.
-export function tagSorter(cafes) {
-  const freq = new Map();
-  for (const c of cafes) for (const t of c.capabilities || []) freq.set(t, (freq.get(t) || 0) + 1);
-  return (c) =>
-    [...(c.capabilities || [])].sort(
-      (a, b) =>
-        (freq.get(a) || 0) - (freq.get(b) || 0) || (tagOrder.get(a) ?? 99) - (tagOrder.get(b) ?? 99),
-    );
+// 카페에는 마시는 메뉴부터 적는다. 자리가 모자라면 뒤쪽이 「…」로 잘린다.
+const MENU_ORDER = [
+  'filter_coffee',
+  'decaf',
+  'cold_brew',
+  'flat_white',
+  'single_origin',
+  'roastery',
+  'specialty_coffee',
+  'bean_sales',
+  'decaf_bean',
+  'dripbag_sales',
+  'house_blend',
+  'espresso_machine',
+];
+export const menuOf = (c) =>
+  MENU_ORDER.filter((tag) => c.capabilities.includes(tag)).concat(c.capabilities.filter((tag) => !MENU_ORDER.includes(tag)));
+// 에스프레소는 거의 모든 카페에 있어 고르는 데 도움이 되지 않는다. 다른 메뉴가 없거나 조건으로 골랐을 때만 적는다.
+export function shortMenuOf(c, chosen = new Set()) {
+  const menu = menuOf(c);
+  return menu.length > 1 ? menu.filter((tag) => tag !== 'espresso_machine' || chosen.has(tag)) : menu;
+}
+
+// 괄호 속 영문 이름은 상세에만 적는다. 「(F1963)」 같은 장소와 한글이 든 괄호는 남긴다.
+export const shortName = (name) =>
+  name.replace(/\s*\(([^()]*)\)/g, (all, inside) => (/[A-Za-z]{2}/.test(inside) && !/[가-힣]/.test(inside) ? '' : all));
+// 새 주소와 같은 곳을 가리키는 괄호 속 동과 옛 번지를 뺀다. 함께 적힌 건물이나 층은 남긴다.
+const OLD_LOT = /^[가-힣]+(동|동?\d가)( 산?\d+(-\d+)?)?$/;
+export const plainAddress = (address) =>
+  address
+    .replace(/^부산광역시/, '부산')
+    .replace(/^서울특별시/, '서울')
+    .replace(/\s*\(((?:[^()]|\([^()]*\))*)\)/g, (all, inside) => {
+      const parts = inside.split(', ');
+      const rest = parts.filter((part) => !OLD_LOT.test(part));
+      return rest.length === parts.length ? all : rest.length ? ' (' + rest.join(', ') + ')' : '';
+    });
+// 목록에는 길 이름과 번호만 적는다. 길 이름을 찾지 못한 주소는 구 뒤를 그대로 적는다.
+export function shortAddress(address) {
+  const local = plainAddress(address).replace(/^\S+ \S+[구군] (\S+[읍면] )?/, '');
+  return local.match(/^.*?[로길](?: 지하)? ?\d+(?:-\d+)?(?=[\s,(]|$)/)?.[0] ?? local;
 }
 
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (text) => String(text).replace(/[&<>"']/g, (char) => escapes[char]);
 const glyph = (name) => `<svg class="glyph" aria-hidden="true"><use href="#glyph-${name}"></use></svg>`;
 
-// tags 의 앞쪽 chosen 개는 사용자가 필터로 고른 메뉴다. 「+4」에 가리지 않게 모두 보여 준다.
-export function cafeRowHtml({ id, name, area, address, tags, chosen = 0, confidence, saved, visited, distance, memo, active, fit }) {
+// tags 의 앞쪽 chosen 개는 사용자가 필터로 고른 메뉴다.
+export const menuHtml = ({ tags, chosen = 0, confidence }) =>
+  [
+    ...(confidence === 'X' ? ['<b>메뉴 미확인</b>'] : []),
+    ...tags.map((tag, i) => (i < chosen ? `<b>${esc(tag)}</b>` : esc(tag))),
+  ].join(' · ');
+export function cafeRowHtml({ id, name, area, address, tags, chosen, confidence, saved, visited, distance, memo, active, fit }) {
   const marks =
     (saved ? `<span class="tag tag-saved">${glyph('bookmark')}저장</span>` : '') +
     (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '');
-  const shown = Math.max(4, chosen);
-  const more = tags.length > shown ? ` <span class="row-more">+${tags.length - shown}</span>` : '';
-  const menu =
-    [
-      ...(confidence === 'X' ? ['<span class="row-more">메뉴 미확인</span>'] : []),
-      ...tags.slice(0, shown).map((tag, i) => (i < chosen ? `<b>${esc(tag)}</b>` : esc(tag))),
-    ].join(' · ') + more;
   return (
     `<button class="row${active ? ' is-active' : ''}" type="button" data-id="${esc(id)}"${active ? ' aria-current="true"' : ''}>` +
-    `<span class="row-top"><span class="row-name">${esc(name)}</span><span class="row-marks">${marks}</span></span>` +
-    `<span class="row-meta"><span class="row-where">${esc(area + ' · ' + address)}</span>` +
+    `<span class="row-top"><span class="row-name">${esc(shortName(name))}</span><span class="row-marks">${marks}</span></span>` +
+    `<span class="row-meta"><span class="row-where">${esc(area + ' · ' + shortAddress(address))}</span>` +
     (distance ? `<span class="row-dist">${esc(distance)}</span>` : '') +
-    `</span><span class="row-tags">${menu}</span>` +
+    `</span><span class="row-tags">${menuHtml({ tags, chosen, confidence })}</span>` +
     (fit
       ? `<span class="row-fit"><span class="fit-has">맞는 조건 <b>${esc(fit.has.join(', '))}</b></span> <span class="fit-lack">빠진 조건 <b>${esc(fit.lack)}</b></span></span>`
       : '') +

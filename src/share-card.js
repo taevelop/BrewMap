@@ -19,7 +19,7 @@ export const siteOpenGraph = {
 };
 
 const cafes = new Map(catalog.filter((c) => c.status === 'active').map((c) => [c.id, c]));
-const cityNames = { busan: '부산', seoul: '서울' };
+export const cityNames = { busan: '부산', seoul: '서울' };
 
 // 공개 목록에 없는 카페(숨김, 없는 id)는 undefined.
 export function shareCafe(id) {
