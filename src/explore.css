@@ -2476,6 +2476,35 @@ body:has(.is-expanded) {
   }
 }
 
+.pick-line {
+  stroke: #6b4423;
+  pointer-events: none;
+}
+.pick-spot {
+  fill: #6b4423;
+  pointer-events: none;
+}
+.dist-cluster.is-pick use {
+  fill: none;
+  color: #ffffff;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .pick-line {
+    stroke: #a47551;
+  }
+  .pick-spot {
+    fill: #a47551;
+  }
+  .dist-cluster.is-pick use {
+    color: #0a0a0a;
+  }
+}
+
 /* 빠른 추천 */
 .quick-open {
   width: 100%;

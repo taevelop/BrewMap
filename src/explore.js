@@ -514,6 +514,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 구를 눌러 들어간 배율. 넓은 구도 이 배율부터는 동네 지도로 보여 주고, 더 축소하면 도시 지도로 돌아간다.
   let districtZoom = Infinity;
   var lastDistItems = [];
+  // 추천한 카페를 보여 주는 동안에는 숫자로 묶지 않고 한 곳씩 표시한다.
+  let pinned = false;
   let streetView = false;
   var mapW = 320,
     mapH = 240;
@@ -593,12 +595,19 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     fitBounds(areaBounds[code]);
     uncoverNumbers(areaBounds[code], (c) => inPlace(c, code), getVisible());
   }
-  function fitBounds(b) {
+  function zoomFor(b) {
     var bw = Math.max(0.01, b.maxX - b.minX);
     var bh = Math.max(0.01, b.maxY - b.minY);
     var zx = mapW / (bw * 1.35);
     var zy = mapH / (bh * 1.35);
-    var tz = Math.max(1, Math.min(tileMap.locationZoom * 2, zx, zy));
+    return Math.max(1, Math.min(tileMap.locationZoom * 2, zx, zy));
+  }
+  function boundsOf(spots) {
+    const [xs, ys] = [0, 1].map((i) => spots.map((at) => at[i]));
+    return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  }
+  function fitBounds(b) {
+    var tz = zoomFor(b);
     mapCam.z = tz;
     mapCam.w = mapW / tz;
     mapCam.h = mapH / tz;
@@ -609,11 +618,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 버튼에 가린 숫자는 누를 수 없다. 고른 곳의 숫자가 모두 드러나는 가장 가까운 자리로 지도를 조금 옮기고,
   // 옮기는 것만으로 안 되면 조금 덜 확대한다. 고른 곳은 지도 안에 남긴다.
   const mapOverlays =
-    '#map-back, #map-expand-btn, #map-locate-btn, .map-zoom-pill, #map-zoom-reset, #map-zoom-badge, #map-credit';
+    '#map-back, #map-expand-btn, #map-locate-btn, .map-zoom-pill, #map-zoom-reset, #map-zoom-badge, #map-credit, #geo-credit';
   function uncoverNumbers(bounds, inside, shown, spot = null) {
     const frame = distSvg.getBoundingClientRect();
     const px = Math.min(frame.width / mapW, frame.height / mapH);
-    if (!px || !streetView) return;
+    if (!px || !(streetView || pinned)) return;
     const covers = [...mapWrapEl.querySelectorAll(mapOverlays)]
       .map((node) => node.getBoundingClientRect())
       .filter((box) => box.width)
@@ -643,12 +652,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const z = mapCam.z * zoom;
       const at = (x, y) => [(x - midX) * z * px, (y - midY) * z * px];
       // 필터를 풀었을 때와 지금 필터의 숫자를 모두 본다.
-      const numbers = [CAFES, shown].flatMap((items) =>
-        groupCafes(items, z, 23)
+      const numbers = [...(pinned ? [] : [CAFES]), shown].flatMap((items) =>
+        groupCafes(items, z, 23, pinned ? (c) => c.id : undefined)
           .filter((g) => g.cafes.some(inside))
           .map((g) => {
             const [x, y] = at(g.sx / g.n, g.sy / g.n);
-            return { x, y, r: numberRadius(g.n) * px + 2 };
+            return { x, y, r: (pinned ? PIN : numberRadius(g.n)) * px + 2 };
           }),
       );
       // 내 위치도 버튼에 가리지 않게 한다.
@@ -897,7 +906,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 놓을 이름이 없으면 화면을 재지 않는다. 한 번 끄는 동안은 버튼이 그대로여서 처음 잰 값을 쓴다.
   let dragRoom = null;
   function labelRoom() {
-    if (!streetView || !(previewId || tileMap.stations().length)) return null;
+    if (!(streetView || pinned) || !(previewId || tileMap.stations().length)) return null;
     if (!distSvg.classList.contains('is-panning')) return measureMap();
     if (dragRoom?.z !== mapCam.z) dragRoom = { ...measureMap(), z: mapCam.z };
     return dragRoom;
@@ -917,7 +926,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
     return best.id;
   }
-  // 고른 카페의 이름표. 축소해서 여러 곳이 한 숫자가 되면 그 숫자 위에 놓는다. 도시 지도에는 놓지 않는다.
+  // 고른 카페의 이름표. 축소해서 여러 곳이 한 숫자가 되면 그 숫자 위에 놓는다. 도시 지도에는 추천한 카페에만 놓는다.
   // 지도 안에 그려서 이름표 위에서 시작한 끌기와 휠도 지도가 받는다.
   let nameEl = null;
   let nameBox = null;
@@ -933,7 +942,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   };
   // 고른 카페를 가리키는 점이나 숫자의 자리와 크기.
   const chosenSpot = () =>
-    mapCam.z < mapMaxZoom
+    mapCam.z < mapMaxZoom || pinned
       ? clusterSpots.find(([, , , cafes]) => cafes.some((c) => c.id === previewId))
       : [...cafeCoords[previewId], dotRadius(previewId) + 1];
   function renderName(room) {
@@ -1032,7 +1041,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const toPx = scale && pxIn(room);
     let placed = [];
     if (all.length) {
-      const dots = mapCam.z >= mapMaxZoom;
+      const dots = mapCam.z >= mapMaxZoom && !pinned;
       const spots = dots ? CAFES.map((c) => [...cafeCoords[c.id], 5]) : clusterSpots;
       const obstacles = [...buttons, ...(nameBox ? [nameBox] : [])];
       const block = (at, r) => {
@@ -1091,7 +1100,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   function updateClusterVisibility() {
     const room = labelRoom();
-    var useClusters = mapCam.z < mapMaxZoom || !streetView;
+    var useClusters = mapCam.z < mapMaxZoom || !streetView || pinned;
     if (dotLayerEl) {
       dotLayerEl.style.opacity = useClusters ? '0' : '1';
       dotLayerEl.style.pointerEvents = useClusters ? 'none' : 'auto';
@@ -1173,6 +1182,24 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       for (const g of tight) g.tight = true;
     }
   }
+  const PIN = 10;
+  // 가까이 붙은 추천 카페를 겹치지 않을 만큼만 벌린다.
+  function spreadPins(pins) {
+    const apart = (2 * PIN + 2) / mapCam.z;
+    for (let pass = 0; pass < 24; pass++)
+      pins.forEach((a, i) =>
+        pins.slice(i + 1).forEach((b) => {
+          const [dx, dy] = a.x === b.x && a.y === b.y ? [1, 0] : [b.x - a.x, b.y - a.y];
+          const far = Math.hypot(b.x - a.x, b.y - a.y);
+          if (far >= apart) return;
+          const push = (apart - far) / 2 / Math.hypot(dx, dy);
+          a.x -= dx * push;
+          a.y -= dy * push;
+          b.x += dx * push;
+          b.y += dy * push;
+        }),
+      );
+  }
   const numberRadius = (n) => (n >= 20 ? 11.2 : n >= 10 ? 9.8 : n >= 4 ? 9 : 8);
   // keyOf 를 주면 그 값이 같은 카페끼리, 없으면 화면에서 가까운 카페끼리 묶는다.
   function groupCafes(items, z, reach, keyOf) {
@@ -1219,11 +1246,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const national = city === 'all' && !streetView;
     // 도로가 나오기 전의 도시 지도는 구마다 숫자 하나, 동네 지도는 가까운 카페끼리 묶은 숫자를 쓴다.
     const byDistrict = !national && !streetView && districtMarks.size > 0;
-    const keyOf = national ? (c) => c.city : byDistrict ? (c) => districtOf.get(c.id) : undefined;
+    const keyOf = pinned ? (c) => c.id : national ? (c) => c.city : byDistrict ? (c) => districtOf.get(c.id) : undefined;
     const groups = groupCafes(items, mapCam.z, streetView ? 23 : 28, keyOf);
     for (const g of groups) {
       g.city = g.cafes[0].city;
-      g.district = byDistrict ? g.key : null;
+      g.district = byDistrict && !pinned ? g.key : null;
       g.firstId = g.cafes[0].id;
       g.visited = g.cafes.filter((c) => visits.has(c.id)).length;
       g.saved = g.cafes.filter((c) => saved.has(c.id)).length;
@@ -1233,11 +1260,28 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     var zScale = mapCam.z;
     // tight 는 비켜도 겹치는 작은 구의 숫자다. 글자가 들어가는 만큼만 남기고 원을 줄인다.
     const numberSize = (g) =>
-      g.tight ? 4.6 + 1.6 * String(g.n).length : national ? 14 : numberRadius(g.n);
+      pinned ? PIN : g.tight ? 4.6 + 1.6 * String(g.n).length : national ? 14 : numberRadius(g.n);
     // 자리는 배율과 구별 숫자로만 정해진다. 지도를 끌기만 할 때는 앞서 정한 자리를 그대로 쓴다.
-    const layoutKey = byDistrict && zScale + groups.map((g) => g.district + g.n).join();
+    const layoutKey = byDistrict && zScale + groups.map((g) => g.key + g.n).join();
     const sameLayout = byDistrict && districtLayout?.key === layoutKey;
     if (sameLayout) groups.forEach((g, i) => Object.assign(g, districtLayout.at[i]));
+    else if (pinned) {
+      const spots = groups.map(({ x, y }) => [x, y]);
+      spreadPins(groups);
+      // 벌린 카페는 선으로 실제 자리를 가리킨다.
+      groups.forEach((g, i) => {
+        const [x, y] = spots[i];
+        if (Math.hypot(g.x - x, g.y - y) * zScale < 3) return;
+        const line = document.createElementNS(NS, 'path');
+        line.setAttribute('class', 'pick-line');
+        line.setAttribute('d', 'M' + g.x + ' ' + g.y + 'L' + x + ' ' + y);
+        line.style.strokeWidth = 2 / zScale;
+        const spot = document.createElementNS(NS, 'circle');
+        spot.setAttribute('class', 'pick-spot');
+        for (const [key, value] of Object.entries({ cx: x, cy: y, r: 2.6 / zScale })) spot.setAttribute(key, value);
+        clusterLayerEl.append(line, spot);
+      });
+    }
     else if (byDistrict) {
       spreadNumbers(groups, numberSize);
       districtLayout = { key: layoutKey, at: groups.map(({ x, y, tight }) => ({ x, y, tight })) };
@@ -1289,15 +1333,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     groups.forEach(function (g) {
       var cx = g.x;
       var cy = g.y;
-      const chosen = streetView && g.n === 1 && g.firstId === previewId;
+      const single = (streetView || pinned) && g.n === 1;
+      const chosen = single && g.firstId === previewId;
       var baseR = numberSize(g) * (chosen ? 1.2 : 1);
       clusterSpots.push([cx, cy, baseR + (chosen ? 3.5 : 1), g.cafes]);
       var r = (baseR / zScale).toFixed(5);
       var sw = (1.3 / zScale).toFixed(5);
       var fs = ((national ? 10 : 9) / zScale).toFixed(5);
       var wrap = document.createElementNS(NS, 'g');
-      wrap.setAttribute('class', 'dist-cluster' + (chosen ? ' is-selected' : ''));
-      if (streetView && g.n === 1) wrap.setAttribute('aria-pressed', String(chosen));
+      wrap.setAttribute('class', 'dist-cluster' + (pinned ? ' is-pick' : '') + (chosen ? ' is-selected' : ''));
+      if (single) wrap.setAttribute('aria-pressed', String(chosen));
       wrap.dataset.key = g.district || g.firstId;
       // 보이는 크기는 그대로 두고 누르는 영역만 44px 까지 넓힌다. 옆 숫자의 영역과는 겹치지 않는다.
       const nearest = Math.min(
@@ -1341,7 +1386,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         wrap.append(label);
       }
       wrap.appendChild(bg);
-      wrap.appendChild(txt);
+      if (pinned) {
+        const cup = document.createElementNS(NS, 'use');
+        const size = 11 / zScale;
+        for (const [key, value] of Object.entries({ href: '#glyph-coffee', x: cx - size / 2, y: cy - size / 2, width: size, height: size }))
+          cup.setAttribute(key, value);
+        wrap.append(cup);
+      } else wrap.appendChild(txt);
       // 숫자 전체의 색은 모든 카페가 해당할 때만 쓴다. 일부만 해당하면 점으로 알린다.
       const marks = [];
       if (g.visited && g.visited < g.n) marks.push('has-visit');
@@ -1901,7 +1952,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     dpEl.hidden = false;
     markPreview();
     // 큰 지도에서는 미리보기가 지도 아래쪽을 덮는다. 고른 카페가 그 밑이나 지도 밖에 있으면 보이는 곳까지 지도를 민다.
-    const spot = streetView && chosenSpot();
+    const spot = (streetView || pinned) && chosenSpot();
     if (!spot) return;
     const room = measureMap();
     const [x, y] = pxIn(room)(spot);
@@ -1945,6 +1996,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     shownIds = new Set(items.map((c) => c.id));
     dotEls.forEach(paintDot);
     lastDistItems = items;
+    pinned = !!currentPick();
     updateClusterVisibility();
     renderUserDot();
     renderMapText();
@@ -2255,20 +2307,44 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     pickCam = camNow();
   }
   function fitPick(picks) {
-    // 도시 전체에서 가까운 곳을 골랐거나 다른 동네 카페가 섞였을 때만 원래 범위에서 옮긴다.
-    const whole = view.area === 'all';
-    if (!picks.length || (whole ? !pickedFrom : picks.every((c) => c.area === view.area))) return false;
+    if (!picks.length) return false;
     const spots = picks.map((c) => cafeCoords[c.id]);
-    // 내 위치도 함께 비춘다. 5km 넘게 떨어져 있으면 카페가 다시 뭉치므로 카페만 비춘다.
-    const me = whole && Math.min(...picks.map((c) => distM(pickedFrom, c))) <= 5000 ? mapProj(pickedFrom.lng, pickedFrom.lat) : null;
-    const [xs, ys] = [0, 1].map((i) => [...spots, ...(me ? [me] : [])].map((spot) => spot[i]));
-    const bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
-    if (whole) districtZoom = 1;
-    fitBounds(bounds);
-    if (!whole) return true;
-    // 구를 눌렀을 때처럼 이 배율부터 동네 지도로 보여 준다.
-    uncoverNumbers(bounds, (c) => picks.includes(c), picks, me);
-    districtZoom = mapCam.z;
+    const inPicks = (c) => picks.includes(c);
+    if (view.area === 'all' && pickedFrom) {
+      // 도시 전체에서 가까운 곳을 골랐으면 그곳들과 내 위치를 비춘다. 5km 넘게 떨어져 있으면 카페가 다시 뭉치므로 카페만 비춘다.
+      const me = Math.min(...picks.map((c) => distM(pickedFrom, c))) <= 5000 ? mapProj(pickedFrom.lng, pickedFrom.lat) : null;
+      const bounds = boundsOf([...spots, ...(me ? [me] : [])]);
+      // 구를 눌렀을 때처럼 이 배율부터 동네 지도로 보여 준다.
+      districtZoom = 1;
+      fitBounds(bounds);
+      uncoverNumbers(bounds, inPicks, picks, me);
+      districtZoom = mapCam.z;
+      return true;
+    }
+    // 고른 도시, 구, 동네에서 시작한다. 카페가 겹치면 떨어져 보일 때까지 확대하되, 고른 곳이 지도를 꽉 채우는 데서 멈춘다.
+    // 더 확대하면 어느 동네를 보고 있는지 알기 어렵다. 그래도 겹치는 카페는 spreadPins 가 벌린다.
+    const inside = boundsOf(spots);
+    const area = areaBounds[view.area];
+    districtZoom = Infinity;
+    const place = area && boundsOf([[area.minX, area.minY], [area.maxX, area.maxY], ...spots]);
+    const gap = Math.min(...spots.flatMap((a, i) => spots.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+    const stage = place ? zoomFor(place) : 1;
+    const z = Math.max(stage, Math.min(zoomFor(inside), (2 * PIN + 2) / gap, stage * (place ? 1.35 : 1.2)));
+    const center = (size, low, high, middle) => {
+      const room = size / z / 1.35 / 2;
+      return Math.max(high - room, Math.min(low + room, middle)) - size / z / 2;
+    };
+    mapCam = {
+      z,
+      w: mapW / z,
+      h: mapH / z,
+      x: center(mapW, inside.minX, inside.maxX, place ? (place.minX + place.maxX) / 2 : mapW / 2),
+      y: center(mapH, inside.minY, inside.maxY, place ? (place.minY + place.maxY) / 2 : mapH / 2),
+    };
+    applyMapCam();
+    // 표시가 지도 끝에서 잘리지 않게 그 크기만큼 여유를 둔다.
+    const rim = (PIN + 2) / z;
+    uncoverNumbers(boundsOf(spots.flatMap(([x, y]) => [[x - rim, y - rim], [x + rim, y + rim]])), inPicks, picks);
     return true;
   }
   function populateDetail(c) {
@@ -2578,6 +2654,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         area: repeat ? view.area : area,
       };
     }
+    quickEl.returnValue = '';
     if (!quickEl.open) quickEl.showModal();
     drawQuick();
   }
@@ -2820,10 +2897,29 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 누른 「지역 고르기」는 안내와 함께 사라진다. 고른 지역 버튼으로 초점을 옮긴다.
     (areaRow.querySelector('.is-on') || $('city-row').querySelector('.is-on')).focus();
   }
+  // 결과만 보고 닫았다. 지도는 고른 곳으로 옮기되 커피, 동네, 검색어 조건은 「지도에서 보기」를 눌러야 들어간다.
+  // 같은 도시에 이미 동네나 추천을 걸어 두었거나 옮기면 목록이 비는 때는 보던 화면을 그대로 둔다.
+  function followPlace({ city: place, area }) {
+    if (place === city && (view.area !== 'all' || currentPick())) return;
+    if (!cafes.some((c) => c.city === place && passView(c) && passTags(c, view.tags) && passQuery(c, view.q))) return;
+    if (place === city) fitAreaBounds('all');
+    else chooseCity(place);
+    render();
+    if (area === 'all') return;
+    const district = area.slice(place.length + 1);
+    if (districtMarks.has(district)) return zoomToDistrict(district);
+    districtZoom = 1;
+    fitBounds(areaBounds[area]);
+    uncoverNumbers(areaBounds[area], (c) => c.area === area, lastDistItems);
+    districtZoom = mapCam.z;
+  }
   // 닫기 버튼, Esc, 바깥 누르기가 모두 여기로 온다. 뒤로 가기로 닫혔으면 기록이 이미 옮겨져 있다.
   quickEl.addEventListener('close', () => {
     // 이전 질문으로 가는 중에 닫으면 방문 기록이 옮겨진 뒤 그 질문이 다시 나온다. 두 번 옮겨 사이트를 벗어나지 않게 한다.
-    if (!quickEl.open && !stepping && quickModes.includes(overlayState())) leaveOverlay();
+    if (!quickEl.open && !stepping && quickModes.includes(overlayState())) {
+      if (quick.step === 3 && !quickEl.returnValue) followPlace(quickAnswer());
+      leaveOverlay();
+    }
   });
   quickEl.addEventListener('click', (e) => {
     if (e.target !== quickEl) return;
@@ -2837,7 +2933,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   $('quick-again').onclick = () => stepBack(true);
   $('quick-map').onclick = () => {
     const answer = quickAnswer();
-    quickEl.close();
+    quickEl.close('map');
     clearSearch();
     view.tab = 'all';
     view.tags = answer.tags;
