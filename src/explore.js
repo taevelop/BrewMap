@@ -321,7 +321,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 줄의 버튼은 모두 Tab 으로 갈 수 있으므로 화살표는 초점을 받지 않는다.
   const withMouse = window.matchMedia('(hover: hover) and (pointer: fine)');
   const glide = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-  const syncArrows = [areaRow, tagRow, $('result-conds')].map((row) => {
+  // 걸린 조건의 화살표는 줄 밖에 두고, 끝에 닿으면 흐리게만 한다. 사라지면 이어 누르던 손이 밑의 조건을 누른다.
+  const syncArrows = [
+    [areaRow, areaRow.parentElement, 140],
+    [tagRow, tagRow.parentElement, 140],
+    // 양 끝의 흐린 부분(32px)을 뺀 만큼 옮겨, 흐려서 못 읽은 조건이 다음에 또렷하게 나온다.
+    [$('result-conds'), $('result-arrows'), 64],
+  ].map(([row, place, overlap]) => {
     const [prev, next] = [-1, 1].map((side) => {
       const arrow = el('button', 'row-arrow ' + (side < 0 ? 'is-prev' : 'is-next'));
       arrow.type = 'button';
@@ -329,13 +335,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       arrow.setAttribute('aria-hidden', 'true');
       arrow.innerHTML = '<svg class="glyph"><use href="#glyph-left"></use></svg>';
       arrow.addEventListener('mousedown', (e) => e.preventDefault());
-      arrow.addEventListener('click', () => row.scrollBy({ left: side * (row.clientWidth - 140), behavior: glide() }));
-      row.parentElement.append(arrow);
+      arrow.addEventListener('click', () => row.scrollBy({ left: side * (row.clientWidth - overlap), behavior: glide() }));
+      place.append(arrow);
       return arrow;
     });
     const sync = () => {
-      prev.hidden = row.scrollLeft < 2;
-      next.hidden = row.scrollLeft > row.scrollWidth - row.clientWidth - 2;
+      prev.classList.toggle('is-end', row.scrollLeft < 2);
+      next.classList.toggle('is-end', row.scrollLeft > row.scrollWidth - row.clientWidth - 2);
     };
     row.addEventListener('scroll', sync, { passive: true });
     new ResizeObserver(sync).observe(row);
@@ -2088,6 +2094,26 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 줄이 사라졌으면 보고 있는 목록에서 이어 간다.
     if (resultBar.hidden) listEl.querySelector('.row')?.focus({ preventScroll: true });
   }
+  // 조건을 지우면 줄이 줄거나 사라져, 이어 누르던 손 밑에 다른 버튼이나 지도가 온다. 지운 뒤 0.5초 동안은 화면 어디를 눌러도 받지 않는다.
+  // 지역과 커피 줄의 화살표는 끝에서 사라지므로, 0.5초 안에 같은 자리를 누르면 밑의 버튼을 누르지 않게 한다.
+  // 같은 자리를 계속 누르면 그때마다 다시 잰다. 키보드(detail 0)와 스크롤은 막지 않는다.
+  let lastTap = null;
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (!e.detail) return;
+      const button = e.target.closest('.cond, #reset-btn, .row-arrow');
+      const isArrow = (node) => !!node?.matches('.row-arrow');
+      const soon = lastTap && e.timeStamp - lastTap.timeStamp < 500;
+      const near = soon && Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 30;
+      if (isArrow(lastTap?.button) ? near && !isArrow(button) : soon) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (near) lastTap.timeStamp = e.timeStamp;
+      } else lastTap = button && { button, timeStamp: e.timeStamp, clientX: e.clientX, clientY: e.clientY };
+    },
+    true,
+  );
   function syncResultGo() {
     // 줄이 목록 바로 위 제자리에 있어도 첫 카페가 화면 아래에 있으면 버튼을 남긴다.
     const top = listTop();
@@ -3007,10 +3033,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
               : value
                 ? '저장한 카페에 추가했습니다.'
                 : '저장 목록에서 뺐습니다.';
-        if (newVisit) {
-          visitCard.classList.add('is-landing');
-          stampedAt = performance.now();
-        }
+        if (newVisit) visitCard.classList.add('is-landing');
+        if (newVisit || (field === 'visit' && !value)) stampedAt = performance.now();
       }
     } catch {
       if (activeId === id) {
@@ -3028,13 +3052,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
   }
   dSave.onclick = () => change('saved', !saved.has(activeId));
-  // 빠르게 두 번 누르면 방금 찍은 도장이 지워진다. 두 번째 누름과, 도장이 내려오는 동안의 누름은 받지 않는다.
-  // 터치는 두 번째 누름도 첫 번째로 세는 브라우저가 있어 시간도 본다. 키보드(detail 0)는 막지 않는다.
+  // 빠르게 두 번 누르면 방금 찍은 도장이 지워지거나, 지운 예전 방문일 대신 오늘이 찍힌다.
+  // 찍거나 지운 뒤 0.7초 동안의 누름은 받지 않는다. 키보드(detail 0)는 막지 않는다.
   let stampedAt = -Infinity;
   dVisit.onclick = (e) => {
-    const has = visits.has(activeId);
-    if (e.detail > 1 || (e.detail && has && performance.now() - stampedAt < 700)) return;
-    change('visit', has ? null : dDate.value || todayStr());
+    if (e.detail && performance.now() - stampedAt < 700) return;
+    change('visit', visits.has(activeId) ? null : dDate.value || todayStr());
   };
   // 빈 도장 자리를 눌러도 찍힌다. 지우는 것은 버튼으로만 한다.
   $('visit-slot').onclick = () => {

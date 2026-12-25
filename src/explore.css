@@ -450,6 +450,9 @@ a:focus-visible {
   .row-arrow.is-next .glyph {
     transform: scaleX(-1);
   }
+  .chip-row ~ .row-arrow.is-end {
+    display: none;
+  }
   .row-arrow .glyph {
     width: 32px;
     height: 32px;
@@ -1146,24 +1149,44 @@ a:focus-visible {
   display: flex;
   overflow-x: auto;
   scrollbar-width: none;
-  scroll-padding-inline: 48px;
+  scroll-padding-inline: 32px;
   mask-image: linear-gradient(to right, var(--fade-start, #000), #000 32px calc(100% - 32px), var(--fade-end, #000));
 }
 .result-conds::-webkit-scrollbar {
   display: none;
 }
-/* 조건이 더 있는 쪽 끝을 흐리게 한다. 마우스를 쓰는 화면에서는 같은 자리에 화살표가 나온다. */
-.result-conds:has(~ .is-next:not([hidden])) {
+/* 휴대폰에서는 줄의 오른쪽 끝에 둔다. 조건을 하나 지워도 옮겨 가지 않아, 같은 자리를 다시 눌러 모두 지우는 일이 없다. */
+@media (max-width: 480px) {
+  .result-reset {
+    margin-left: auto;
+  }
+}
+/* 조건이 더 있는 쪽 끝을 흐리게 한다. */
+.result-bar:has(.is-next:not(.is-end)) .result-conds {
   --fade-end: transparent;
 }
-.result-conds:has(~ .is-prev:not([hidden])) {
+.result-bar:has(.is-prev:not(.is-end)) .result-conds {
   --fade-start: transparent;
 }
-.result-bar .row-arrow {
-  background: none;
+/* 조건이 한 줄에 다 들어가면 화살표가 없다. 넘칠 때는 결과 수가 아랫줄에 있어 그 왼쪽 빈자리에 놓인다. */
+.result-arrows {
+  display: none;
 }
-.result-bar .row-arrow.is-prev {
-  left: 0;
+@media (hover: hover) and (pointer: fine) {
+  .result-arrows:has(.row-arrow:not(.is-end)) {
+    display: flex;
+  }
+  .result-arrows .row-arrow {
+    position: static;
+    background: none;
+  }
+  .result-arrows .is-end {
+    cursor: default;
+  }
+  .result-arrows .is-end .glyph {
+    opacity: 0.35;
+    box-shadow: none;
+  }
 }
 /* 보이는 높이는 32px, 누르는 영역은 44px 이다. */
 .cond {

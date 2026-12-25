@@ -161,6 +161,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <div class="result-scroll"><div class="result-conds" id="result-conds" role="group" aria-label="걸린 조건"></div></div>
 <button class="result-reset" id="reset-btn" type="button" aria-label="고른 조건 모두 지우기" hidden>모두 지우기</button>
 </div>
+<div class="result-arrows" id="result-arrows"></div>
 <div class="result-side">
 <p class="result-count" id="result-count" tabindex="-1" data-result-count aria-live="polite"></p>
 <button class="result-go" id="result-go" type="button" aria-label="목록 보기">보기 <span aria-hidden="true">↓</span></button>
