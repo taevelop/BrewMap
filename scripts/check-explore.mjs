@@ -8,6 +8,7 @@ import { AREA_ALIAS } from '../src/search.js';
 import { busanAreas } from '../src/busan-areas.js';
 import { BUSAN_AREAS, BUSAN_AREA_CODES } from './busan-areas.mjs';
 import { mergeStations, placeStations } from '../src/station-labels.js';
+import { stampBoards } from '../src/stamp-board.js';
 import Pbf from 'pbf';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -4928,6 +4929,151 @@ try {
         await tab.click('#d-visit');
         await tab.waitForSelector('#d-visit[aria-pressed=true]');
         assert.equal(await status.innerText(), area + '에서 2곳째예요. 지금까지 3곳에 다녀왔어요.');
+      },
+      async 'stamp board counts stamps and closed cafes'(tab) {
+        const { area, cafes } = stampBoards[0];
+        const [fm, hytte, downt, month, vice] = cafes.map(([id]) => id);
+        await tab.goto(base);
+        await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(r)), [
+          [fm, { visit: '2026-12-06' }],
+          [vice, { visit: '2026-12-20' }],
+        ]);
+        const board = tab.locator('.stamp-board');
+        const shown = () => tab.locator('#stamp-boards').isVisible();
+        // 방문 탭에서 부산이나 서면·전포를 볼 때만 보인다.
+        const other = actual.find((c) => c.city === 'busan' && '부산/' + c.area !== area).area;
+        for (const [query, wanted] of [
+          [{ tab: 'visit' }, true],
+          [{ tab: 'visit', city: '부산' }, true],
+          [{ tab: 'visit', city: '부산', area }, true],
+          [{}, false],
+          [{ tab: 'saved' }, false],
+          [{ tab: 'unvisited' }, false],
+          [{ tab: 'visit', city: '서울' }, false],
+          [{ tab: 'visit', city: '부산', area: '부산/' + other }, false],
+        ]) {
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+          assert.equal(await shown(), wanted, JSON.stringify(query));
+        }
+        await tab.goto(base + '/?tab=visit');
+        await board.waitFor();
+        assert.equal(await board.locator('.stamp-title').innerText(), '서면·전포 카페 5곳 도장판');
+        assert.equal(await board.locator('.stamp-count').innerText(), '5곳 중 2곳 방문');
+        assert.equal(await board.locator('.visit-stamp').count(), 2);
+        assert.equal(await tab.locator('.stamp-cell[data-id="' + fm + '"]').getAttribute('aria-label'), '에프엠커피, 12월 6일 방문');
+        assert.equal(await tab.locator('.stamp-cell[data-id="' + fm + '"] .visit-day').textContent(), '12.06');
+        // 제목은 Jua 다.
+        assert.equal(
+          await tab.evaluate(async () => (await document.fonts.load('22px "Stamp Title"', '도장판')).length),
+          1,
+        );
+        // 문을 닫은 카페: 다녀온 곳은 도장이 남고, 못 가 본 곳은 칸을 빼고 나머지로 센다.
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: actual.filter((c) => ![month, vice].includes(c.id)) } }));
+        await tab.goto(base + '/?tab=visit');
+        await board.waitFor();
+        assert.equal(await board.locator('.stamp-title').innerText(), '서면·전포 카페 4곳 도장판');
+        assert.equal(await board.locator('.stamp-count').innerText(), '4곳 중 2곳 방문');
+        assert.match(await board.locator('.stamp-note').innerText(), /^먼스커피바는 문을 닫아 뺐어요.\n\S/);
+        const closed = board.locator('div.stamp-cell');
+        assert.equal(await closed.count(), 1);
+        assert.equal(await closed.getAttribute('aria-label'), '바이스벌사 로스터리, 12월 20일 방문, 문 닫음');
+        // 칸을 눌러 상세에서 찍으면 상세의 도장판 줄과 방문 탭의 도장판이 함께 바뀐다.
+        await tab.click('.stamp-cell[data-id="' + downt + '"]');
+        await tab.waitForSelector('#d-visit[aria-pressed=false]');
+        assert.equal(await tab.locator('#d-name').innerText(), actual.find((c) => c.id === downt).name);
+        assert.equal(await tab.locator('#d-board').innerText(), '서면·전포 카페 4곳 도장판\n4곳 중 2곳 방문');
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        assert.equal(await tab.locator('#d-board').innerText(), '서면·전포 카페 4곳 도장판\n4곳 중 3곳 방문');
+        assert.equal(await tab.locator('#d-board .is-on').count(), 3);
+        await tab.click('#d-close');
+        assert.equal(await board.locator('.stamp-count').innerText(), '4곳 중 3곳 방문');
+        await tab.click('.stamp-cell[data-id="' + hytte + '"]');
+        // 찍은 뒤 0.7초 안의 누름은 받지 않는다.
+        await tab.waitForTimeout(750);
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
+        await tab.click('#d-close');
+        assert.equal(await board.locator('.stamp-count').innerText(), '모두 다녀왔어요.');
+        assert.equal(await board.locator('.stamp-hint').count(), 0);
+      },
+      async 'unvisited button keeps coffee, drops search and comes back'(tab) {
+        const [[fm, fmName]] = stampBoards[0].cafes;
+        const here = actual.filter((c) => c.city === 'busan' && c.area === '서면·전포');
+        const tag = 'filter_coffee';
+        const count = async () => {
+          await tab.evaluate(() => {
+            while (!document.querySelector('#more').hidden) document.querySelector('#more').click();
+          });
+          return rows(tab).count();
+        };
+        await tab.goto(base);
+        await tab.evaluate((id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { visit: '2026-12-06' }]])), fm);
+        await tab.goto(base + '/?' + new URLSearchParams({ q: '에프엠', coffee: tag, cafe: fm }));
+        const button = tab.locator('#d-unvisited');
+        await button.waitFor();
+        const left = here.filter((c) => c.capabilities.includes(tag) && c.id !== fm).length;
+        assert.equal(await button.innerText(), '서면·전포에서 안 가 본 필터커피 카페 ' + left + '곳 보기');
+        await button.click();
+        await tab.waitForSelector('#detail', { state: 'hidden' });
+        assert.equal(param(tab, 'tab'), 'unvisited');
+        assert.equal(param(tab, 'coffee'), tag);
+        assert.equal(param(tab, 'area'), '부산/서면·전포');
+        assert.equal(param(tab, 'q'), null);
+        assert.equal(await tab.inputValue('#search'), '');
+        assert.equal(await tab.locator('#result-count').innerText(), '카페 ' + left + '곳');
+        assert.equal(await count(), left);
+        // 뒤로 가면 보던 카페의 상세와 검색어가 돌아온다.
+        await tab.goBack();
+        await tab.waitForSelector('#detail:not([hidden])');
+        assert.equal(await tab.locator('#d-name').innerText(), fmName);
+        assert.equal(await tab.inputValue('#search'), '에프엠');
+        // 이 동네에 도장이 없으면 동네의 모든 카페로 간다.
+        await tab.evaluate(() => localStorage.setItem('brewmap.guest.v2', '[]'));
+        await tab.goto(base + '/?cafe=' + fm);
+        await button.waitFor();
+        assert.equal(await button.innerText(), '서면·전포 카페 ' + here.length + '곳 보기');
+        await button.click();
+        await tab.waitForSelector('#detail', { state: 'hidden' });
+        assert.equal(param(tab, 'tab'), null);
+        assert.equal(await count(), here.length);
+        // 도장판에 없는 카페에는 도장판 줄이 없다.
+        await tab.goto(base + '/?cafe=' + here.find((c) => !stampBoards[0].cafes.some(([id]) => id === c.id)).id);
+        await button.waitFor();
+        assert.equal(await tab.locator('#d-board').isVisible(), false);
+      },
+      async 'detail board line goes to the board and back'(tab) {
+        const [, , [downt, name]] = stampBoards[0].cafes;
+        await tab.goto(base + '/?cafe=' + downt);
+        await tab.click('#d-board');
+        await tab.waitForSelector('#detail', { state: 'hidden' });
+        assert.equal(param(tab, 'tab'), 'visit');
+        assert.equal(param(tab, 'area'), '부산/서면·전포');
+        assert.equal(await tab.evaluate(() => document.activeElement.className), 'stamp-title');
+        assert.equal(await tab.locator('.stamp-count').innerText(), '5곳 중 0곳 방문');
+        await tab.goBack();
+        await tab.waitForSelector('#detail:not([hidden])');
+        assert.equal(await tab.locator('#d-name').innerText(), name);
+      },
+      async 'unvisited button finger taps twice'(tab) {
+        const [[fm, fmName]] = stampBoards[0].cafes;
+        await tab.goto(base);
+        await tab.evaluate((id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { visit: '2026-12-06' }]])), fm);
+        await tab.goto(base + '/?cafe=' + fm);
+        const button = tab.locator('#d-unvisited');
+        await button.scrollIntoViewIfNeeded();
+        const box = await button.boundingBox();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await tab.touchscreen.tap(x, y);
+        await tab.waitForTimeout(120);
+        await tab.touchscreen.tap(x, y);
+        await tab.waitForTimeout(700);
+        assert.equal(await tab.locator('#detail').isVisible(), false);
+        assert.equal(param(tab, 'tab'), 'unvisited');
+        await tab.goBack();
+        await tab.waitForSelector('#detail:not([hidden])');
+        assert.equal(await tab.locator('#d-name').innerText(), fmName);
       },
       async 'unreadable records are told above the list'(tab) {
         await tab.goto(base);

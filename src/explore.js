@@ -12,6 +12,7 @@ import { cafeReportUrl } from './report-form.js';
 import { cafeRowHtml, menuHtml, menuOf, plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from './cafe-row.js';
 import { createSearch } from './search.js';
 import { COFFEES, EXTRAS, inPlace, pickCafes, placesIn } from './quick-pick.js';
+import { mountStamps } from './stamp-board.js';
 export function mountExplore({ cafes, records, startReport, tagLabel, partialList }) {
   const $ = (id) => document.getElementById(id);
   const cities = [...new Set(cafes.map((c) => c.city))].sort();
@@ -94,6 +95,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   });
   const { saved, visits, memos, gone } = records;
   const inApp = inAppName(navigator.userAgent);
+  const recordScope = records.account
+    ? '저장한 카페와 방문 기록, 메모가 계정에 동기화됩니다.'
+    : inApp
+      ? '기록은 ' + inApp + ' 앱 안에만 남아요. Safari나 Chrome에서 열면 보이지 않아요.'
+      : accountsEnabled
+        ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
+        : '기록은 이 브라우저에만 남아요. 오래 열지 않거나 데이터를 지우면 사라질 수 있어요.';
 
   var activeId = null;
   var userPos = null;
@@ -2278,8 +2286,20 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     renderResultBar(items.length);
     syncArrows.forEach((sync) => sync());
     showPickOnMap();
+    syncStamps();
     restoreFocus(spot);
   }
+  const renderStamps = mountStamps({
+    cafes,
+    visits,
+    gone,
+    partialList,
+    scopeNote: recordScope,
+    tagName: (t) => TAG_LABEL[t] || tagLabel(t),
+    openCafe: openDetail,
+    openPage,
+  });
+  const syncStamps = () => renderStamps({ ...view, city }, byId.get(activeId));
   function renderPick() {
     const pick = currentPick();
     $('pick').hidden = !pick;
@@ -2395,13 +2415,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       link.textContent = provider;
       link.setAttribute('aria-label', provider + '에서 찾기: ' + c.name + ' (새 창)');
     }
-    $('record-scope').textContent = records.account
-      ? '저장한 카페와 방문 기록, 메모가 계정에 동기화됩니다.'
-      : inApp
-        ? '기록은 ' + inApp + ' 앱 안에만 남아요. Safari나 Chrome에서 열면 보이지 않아요.'
-        : accountsEnabled
-          ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
-          : '기록은 이 브라우저에만 남아요. 오래 열지 않거나 데이터를 지우면 사라질 수 있어요.';
+    $('record-scope').textContent = recordScope;
 
     dTags.replaceChildren(
       ...[...(c.confidence === 'X' ? ['메뉴 미확인'] : []), ...menuOf(c).map((t) => TAG_LABEL[t] || tagLabel(t))].map((label) =>
@@ -2419,6 +2433,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     syncSaveBtn(c);
     dDate.value = todayStr();
     syncVisitBtn(c);
+    syncStamps();
   }
   // 필터와 상관없이 등록된 카페 전체에서 찾는다. 1km 안에 없으면 칸을 숨긴다.
   function showNearby(c) {
@@ -2505,6 +2520,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     limit = 40;
     showUrl(new URLSearchParams());
     scrollTo(0, 0);
+  }
+  // 상세에서 다른 목록으로 갈 때도 새 화면을 쌓는다. 뒤로 가면 보던 카페의 상세로 돌아온다.
+  function openPage(params, landing) {
+    if (leaving) return;
+    keepPage();
+    history.scrollRestoration = 'manual';
+    pageNo += 1;
+    history.pushState({ ...history.state, brewmapPage: pageNo, brewmapOverlay: null }, '', '/?' + params);
+    history.scrollRestoration = 'auto';
+    hideOverlays();
+    limit = 40;
+    showUrl(params);
+    if (landing) return landing();
+    resultCount.focus({ preventScroll: true });
+    goToList('auto');
   }
   function turnPage() {
     const wanted = overlayState();
@@ -3006,7 +3036,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 같은 자리를 계속 누르면 그때마다 다시 잰다. 키보드(detail 0)와 스크롤은 막지 않는다.
   const CLEARS = '.cond, .result-reset';
   // 창을 열거나 목록으로 내려간다. 그 자리에 창의 첫 답이나 창 바깥, 목록의 카페가 온다.
-  const MOVES = '#quick-open, #pick-again, #loc-area, #map-note-area, #result-go';
+  const MOVES = '#quick-open, #pick-again, #loc-area, #map-note-area, #result-go, #d-board, #d-unvisited';
   // 다시 누르면 꺼진다.
   const TOGGLES = '#area-row .chip, #tag-row .chip, #near-btn, #d-save';
   let lastTap = null;
