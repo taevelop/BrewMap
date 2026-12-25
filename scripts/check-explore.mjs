@@ -1665,7 +1665,10 @@ try {
 
         list = busanLists.old;
         await open({ city: '부산' });
-        assert.deepEqual(Object.keys(await chips()).slice(0, 3), ['부산/전포', '부산/해운대', '부산/중구']);
+        const old = await chips();
+        const sizes = Object.values(old);
+        assert.deepEqual(sizes, [...sizes].sort((a, b) => b - a), 'areas with more cafes come first');
+        for (const name of ['전포', '해운대', '기장', '중구']) assert(old['부산/' + name] > 0, name);
         for (const [name, district] of [
           ['전포', '부산진구'],
           ['해운대', '해운대구'],
