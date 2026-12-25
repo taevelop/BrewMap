@@ -2464,6 +2464,7 @@ try {
               release();
               await tab.waitForSelector('#shell:not([inert])');
               const now = await layout();
+              assert.equal(await tab.getByRole('heading', { level: 1, name: /^브루맵/ }).count(), 1, at);
               assert.equal(
                 await tab.locator('#count-line').innerText(),
                 actual.length + '곳 · 저장 ' + records + ' · 방문 ' + records,

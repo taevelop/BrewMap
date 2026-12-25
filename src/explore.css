@@ -192,6 +192,18 @@ a:focus-visible {
 .app-mark {
   flex: none;
 }
+/* 이름은 Jua 글자의 도형이라 글꼴을 기다리지 않는다. 글자는 복사와 검색을 위해 남기고 상자 밖으로 밀어 가린다. */
+.app-name {
+  display: flex;
+  overflow: hidden;
+  width: 2.67em;
+  white-space: nowrap;
+}
+.app-name svg {
+  flex: none;
+  width: 100%;
+  fill: currentColor;
+}
 .count-line {
   font-size: 13px;
   color: var(--quiet);

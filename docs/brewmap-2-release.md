@@ -129,6 +129,7 @@ data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기
 
 - 원본을 고치면 `node scripts/generate-icons.mjs`를 실행한다. 로고를 고쳤으면 첫 화면 카드도 새 이름으로 다시 만든다.
 - 첫 화면의 제목에는 favicon.svg의 도형을 app/page.jsx에 그대로 적었다. 파일을 따로 받지 않으므로 화면과 함께 나오고, 배포 직후에도 옛 그림이 섞이지 않는다. favicon.svg를 고치면 함께 고친다. lint가 두 곳이 같은지 검사한다.
+- 제목의 「브루맵」은 Jua 글자를 도형으로 바꾼 것이다. 글꼴을 받지 않으므로 처음부터 이 모양으로 나오고 글자가 밀리지 않는다. 복사와 검색을 위해 글자도 남겨 두고 가린다. 도형을 만드는 방법은 [assets/fonts](../assets/fonts/README.md)에 있다.
 - iPhone용(apple-touch-icon.png)은 모서리까지 칠하고, Android용(android-chrome-maskable-512x512.png)은 둥글게 잘려도 손잡이가 남도록 95%로 줄인다.
 - /retro와 예전 화면의 지도 핀(brewmap-cafe-marker*.svg)은 그림의 가운데를 기준으로 놓으므로 상세 지도 핀으로 바꾸지 않는다.
 - 이미 홈 화면에 추가한 iPhone에는 예전 아이콘과 이름이 남는다. 지우고 다시 추가해야 바뀐다.
