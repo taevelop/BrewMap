@@ -4564,6 +4564,14 @@ try {
         await row.waitFor();
         assert.equal(await text('.row-where'), first.area + ' · ' + shortAddress(first.address));
 
+        // 메뉴가 가장 많은 카페도 상세를 열면 메뉴와 지도, 외부 지도 버튼이 이 순서로 한 화면에 들어온다.
+        const most = Math.max(...actual.map((c) => c.capabilities.length));
+        await tab.goto(base + '/?cafe=' + actual.find((c) => c.capabilities.length === most).id);
+        await tab.waitForSelector('#detail:not([hidden])');
+        const ends = await tab.evaluate(() => ['#d-address', '#d-how', '#d-tags', '#d-map', '#d-map-links'].map((s) => document.querySelector(s).getBoundingClientRect().bottom));
+        assert.deepEqual(ends, [...ends].sort((a, b) => a - b));
+        assert(ends.at(-1) <= 844, 'map links end at ' + ends.at(-1));
+
         // 줄인 이름과 주소는 상세에 남고, 줄인 글자로도 찾을 수 있다.
         const noah = actual.find((c) => c.name === '노아브루어스 (Noah Brewers)');
         const labels = new Map(TAGS);

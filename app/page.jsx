@@ -216,6 +216,10 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <li>바뀌었을 수 있으니, 가기 전에 지도나 매장에서 확인해 주세요.</li>
 </ul>
 </details>
+<section class="d-block">
+<h3 class="block-label">커피 메뉴와 특징</h3>
+<div class="tag-wrap" id="d-tags"></div>
+</section>
 <div class="map-frame" id="d-map">
 <div class="detail-tiles" aria-hidden="true"></div>
 <img class="detail-marker" src="/assets/brewmap-detail-pin.svg" width="36" height="48" alt="카페 위치" />
@@ -229,10 +233,6 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
 <a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
 </div>
-<section class="d-block">
-<h3 class="block-label">커피 메뉴와 특징</h3>
-<div class="tag-wrap" id="d-tags"></div>
-</section>
 <div class="detail-actions">
 <button class="btn-toggle" id="d-save" type="button" aria-pressed="false">
 <svg class="glyph" aria-hidden="true"><use href="#glyph-bookmark"></use></svg><span id="d-save-label">저장</span>
