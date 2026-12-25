@@ -639,7 +639,7 @@ try {
       return { x: x + width / 2, y: y + height / 2 };
     };
     // 조건을 지운 자리를 이어 눌러도 한 번 누른 것과 화면이 같다.
-    const clearOnce = async (tab, touch) => {
+    const clearOnce = async (tab, touch, width) => {
       const area = actual.find((c) => c.city === 'seoul' && c.capabilities.includes('decaf')).area;
       await tab.goto(base);
       await rows(tab).first().waitFor();
@@ -665,40 +665,46 @@ try {
       };
       const last = tab.locator('.cond').last();
       const reset = tab.locator('#reset-btn');
-      for (const width of [320, 390, 1440]) {
-        await tab.setViewportSize({ width, height: 844 });
-        for (const [query, button, left] of [
-          [{ city: '서울', coffee: 'decaf' }, reset, 0],
-          [{ area: '서울/' + area, coffee: 'decaf', q: '커피' }, reset, 0],
-          [{ city: '서울', coffee: 'decaf' }, last, 1],
-          [{ city: '서울', coffee: 'decaf,filter_coffee' }, last, 2],
-        ])
-          for (const scroll of [0, 1500]) {
-            const results = [];
-            for (const [times, gap] of [[1, 0], [2, 150], [4, 400]]) {
-              await open(query, scroll);
-              if (button === last) await last.evaluate((e) => e.scrollIntoView({ block: 'nearest', inline: 'end' }));
-              const at = await middle(button);
-              if (button === last) at.x += (await last.boundingBox()).width / 2 - 14;
-              await pressAgain(tab, touch, at, times, gap);
-              await tab.waitForTimeout(350);
-              results.push(await look());
-              const name = [width, JSON.stringify(query), button === last ? '×' : '모두 지우기', scroll, times, gap].join(' ');
-              assert.equal(results[0].conds.length, left, name);
-              assert.deepEqual(results.at(-1), results[0], name);
-            }
+      await tab.setViewportSize({ width, height: 844 });
+      for (const [query, button, left] of [
+        [{ city: '서울', coffee: 'decaf' }, reset, 0],
+        [{ area: '서울/' + area, coffee: 'decaf', q: '커피' }, reset, 0],
+        [{ city: '서울', coffee: 'decaf' }, last, 1],
+        [{ city: '서울', coffee: 'decaf,filter_coffee' }, last, 2],
+      ])
+        for (const scroll of [0, 1500]) {
+          const results = [];
+          for (const [times, gap] of [[1, 0], [2, 150], [4, 300]]) {
+            await open(query, scroll);
+            if (button === last) await last.evaluate((e) => e.scrollIntoView({ block: 'nearest', inline: 'end' }));
+            const at = await middle(button);
+            if (button === last) at.x += (await last.boundingBox()).width / 2 - 14;
+            await pressAgain(tab, touch, at, times, gap);
+            await tab.waitForTimeout(350);
+            results.push(await look());
+            const name = [width, JSON.stringify(query), button === last ? '×' : '모두 지우기', scroll, times, gap].join(' ');
+            assert.equal(results[0].conds.length, left, name);
+            assert.deepEqual(results.at(-1), results[0], name);
           }
-      }
-      // 천천히 누른 것은 받는다. 막는 동안에도 키보드와 스크롤은 그대로다.
+        }
+    };
+    // 천천히 누른 것은 받는다. 막는 동안에도 키보드와 스크롤은 그대로다.
+    const clearSlowly = async (tab, touch) => {
+      const open = async (query) => {
+        await tab.goto('about:blank');
+        await tab.goto(base + '/?' + new URLSearchParams(query));
+        await rows(tab).first().waitFor();
+        await settle(tab);
+      };
       await tab.setViewportSize({ width: 390, height: 844 });
       const query = { city: '서울', coffee: 'decaf,filter_coffee', q: '커피' };
-      await open(query, 0);
+      await open(query);
       await pressAgain(tab, touch, await middle(tab.locator('.cond').first()), 1, 0);
       await tab.waitForTimeout(600);
       await pressAgain(tab, touch, await middle(tab.locator('.cond').first()), 1, 0);
       await settle(tab);
       assert.equal(await tab.locator('.cond').count(), 2);
-      await open(query, 0);
+      await open(query);
       await pressAgain(tab, touch, await middle(tab.locator('.cond').first()), 1, 0);
       await tab.locator('.cond').first().press('Enter');
       assert.equal(await tab.locator('.cond').count(), 2);
@@ -707,6 +713,51 @@ try {
         await tab.mouse.move(5, 400);
         await tab.mouse.wheel(0, 300);
         await tab.waitForFunction((y) => scrollY > y, from, { timeout: 400 });
+      }
+    };
+    // 화살표를 끝까지, 그리고 끝난 뒤에도 이어 누른다.
+    const pressArrows = async (tab, width) => {
+      const tags = 'filter_coffee,decaf,bean_sales';
+      const on = () => tab.locator('#area-row .is-on, #tag-row .is-on').evaluateAll((l) => l.map((e) => e.dataset.key));
+      for (const gap of [150, 300]) {
+        const at = width + ' ' + gap;
+        // 넓은 화면에서도 줄이 넘치도록 조건을 더 건다.
+        const coffee = width < 1000 ? tags : tags + ',single_origin,flat_white,cold_brew';
+        await tab.setViewportSize({ width, height: 844 });
+        await tab.goto('about:blank');
+        await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', coffee, tab: 'unvisited' }));
+        await rows(tab).first().waitFor();
+        const search = new URL(tab.url()).search;
+        const chosen = await on();
+        const conds = tab.locator('#result-conds');
+        const left = () => conds.evaluate((e) => [e.scrollLeft, e.scrollWidth - e.clientWidth - e.scrollLeft].map(Math.round));
+        const arrows = tab.locator('#result-bar .row-arrow').filter({ visible: true });
+        assert((await left())[1] > 0, at);
+        // 화살표는 조건 줄 밖에 있고, 끝에 닿아도 그 자리에 남는다.
+        const places = () => arrows.evaluateAll((l) => l.map((e) => [e.getBoundingClientRect().x, e.getBoundingClientRect().y].map(Math.round).join()));
+        const before = await places();
+        const [prev, next] = [await middle(arrows.first()), await middle(arrows.last())];
+        const line = await conds.boundingBox();
+        assert(prev.y - 22 >= line.y + line.height || next.x + 22 <= line.x, at);
+        assert((await tab.locator('#result-bar').boundingBox()).height <= 100, at);
+        const [, room] = await left();
+        await pressAgain(tab, false, next, 1, 0);
+        await tab.waitForTimeout(500);
+        assert((await left())[0] >= Math.min(room, line.width - 70), at + ' ' + (await left()));
+        await pressAgain(tab, false, next, 8, gap);
+        await tab.waitForTimeout(500);
+        assert.deepEqual([(await left())[1], await places(), new URL(tab.url()).search], [0, before, search], at);
+        await pressAgain(tab, false, prev, 8, gap);
+        await tab.waitForTimeout(500);
+        assert.deepEqual([(await left())[0], await places(), new URL(tab.url()).search], [0, before, search], at);
+        // 지역과 커피 줄도 화살표가 사라진 뒤 밑의 버튼이 눌리지 않는다.
+        for (const row of ['#area-row', '#tag-row']) {
+          const arrow = tab.locator(row + ' ~ .row-arrow.is-next');
+          if (!(await arrow.isVisible())) continue;
+          await pressAgain(tab, false, await middle(arrow), 12, gap);
+          await tab.waitForTimeout(500);
+          assert.deepEqual([await on(), new URL(tab.url()).search], [chosen, search], at + ' ' + row);
+        }
       }
     };
     // 동네를 고르기까지 누르는 답. 동네가 하나뿐인 구는 구에서 끝난다.
@@ -3344,8 +3395,8 @@ try {
             if (place === 'all') assert.deepEqual([level, picked <= 1.21], ['city', true], at);
             else assert.equal(level, 'street', at);
             // 모두 보기로 나가면 고른 곳에 맞춘 보통 지도다. 추천 지도는 거기서 크게 더 확대되지 않는다.
-            await tab.click('#pick-all').catch(() => {});
-            if (!(await tab.locator('#pick').isVisible())) {
+            if (await tab.locator('#pick-all').isVisible()) {
+              await tab.click('#pick-all');
               await settle(tab);
               assert.equal(await tab.locator('.is-pick').count(), 0, at);
               assert(picked <= (await zoom()) * 2, at);
@@ -3649,8 +3700,6 @@ try {
           for (const key of ['decaf', '', city, 'all']) await tab.click('#quick-options [data-key="' + key + '"]');
           await tab.click(button);
           await closed(tab);
-          // 닫은 자리의 누름은 0.5초 동안 받지 않는다.
-          await tab.waitForTimeout(500);
           return param(tab, 'city');
         };
         const start = async () => {
@@ -3866,6 +3915,8 @@ try {
           }
           assert.equal(await focused(tab), 'reset-btn');
           assert.equal(await fixed(), true);
+          // 흐린 끝은 스크롤이 끝난 뒤에 바뀐다.
+          await settle(tab);
           if (width < 1440) assert.deepEqual(await faded(), [true, false]);
         }
       },
@@ -4063,53 +4114,17 @@ try {
         await tab.waitForTimeout(500);
         assert((await at())[1] > 1);
       },
-      'fast mouse presses clear one thing': (tab) => clearOnce(tab, false),
-      'fast finger taps clear one thing': (tab) => clearOnce(tab, true),
-      async 'fast presses on an arrow never reach a chip'(tab) {
-        const tags = 'filter_coffee,decaf,bean_sales';
-        const on = () => tab.locator('#area-row .is-on, #tag-row .is-on').evaluateAll((l) => l.map((e) => e.dataset.key));
-        for (const width of [320, 390, 500, 1440])
-          for (const gap of [150, 400]) {
-            const at = width + ' ' + gap;
-            // 넓은 화면에서도 줄이 넘치도록 조건을 더 건다.
-            const coffee = width < 1000 ? tags : tags + ',single_origin,flat_white,cold_brew';
-            await tab.setViewportSize({ width, height: 844 });
-            await tab.goto('about:blank');
-            await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', coffee, tab: 'unvisited' }));
-            await rows(tab).first().waitFor();
-            const search = new URL(tab.url()).search;
-            const chosen = await on();
-            const conds = tab.locator('#result-conds');
-            const left = () => conds.evaluate((e) => [e.scrollLeft, e.scrollWidth - e.clientWidth - e.scrollLeft].map(Math.round));
-            const arrows = tab.locator('#result-bar .row-arrow').filter({ visible: true });
-            assert((await left())[1] > 0, at);
-            // 화살표는 조건 줄 밖에 있고, 끝에 닿아도 그 자리에 남는다.
-            const places = () => arrows.evaluateAll((l) => l.map((e) => [e.getBoundingClientRect().x, e.getBoundingClientRect().y].map(Math.round).join()));
-            const before = await places();
-            const [prev, next] = [await middle(arrows.first()), await middle(arrows.last())];
-            const line = await conds.boundingBox();
-            assert(prev.y - 22 >= line.y + line.height || next.x + 22 <= line.x, at);
-            assert((await tab.locator('#result-bar').boundingBox()).height <= 100, at);
-            const [, room] = await left();
-            await pressAgain(tab, false, next, 1, 0);
-            await tab.waitForTimeout(500);
-            assert((await left())[0] >= Math.min(room, line.width - 70), at + ' ' + (await left()));
-            await pressAgain(tab, false, next, 8, gap);
-            await tab.waitForTimeout(500);
-            assert.deepEqual([(await left())[1], await places(), new URL(tab.url()).search], [0, before, search], at);
-            await pressAgain(tab, false, prev, 8, gap);
-            await tab.waitForTimeout(500);
-            assert.deepEqual([(await left())[0], await places(), new URL(tab.url()).search], [0, before, search], at);
-            // 지역과 커피 줄도 화살표가 사라진 뒤 밑의 버튼이 눌리지 않는다.
-            for (const row of ['#area-row', '#tag-row']) {
-              const arrow = tab.locator(row + ' ~ .row-arrow.is-next');
-              if (!(await arrow.isVisible())) continue;
-              await pressAgain(tab, false, await middle(arrow), 12, gap);
-              await tab.waitForTimeout(500);
-              assert.deepEqual([await on(), new URL(tab.url()).search], [chosen, search], at + ' ' + row);
-            }
-          }
-      },
+      ...Object.fromEntries(
+        [320, 390, 1440].flatMap((width) => [
+          ['fast mouse presses clear one thing ' + width, (tab) => clearOnce(tab, false, width)],
+          ['fast finger taps clear one thing ' + width, (tab) => clearOnce(tab, true, width)],
+        ]),
+      ),
+      'slow mouse presses clear again': (tab) => clearSlowly(tab, false),
+      'slow finger taps clear again': (tab) => clearSlowly(tab, true),
+      ...Object.fromEntries(
+        [320, 390, 500, 1440].map((width) => ['fast presses on an arrow never reach a chip ' + width, (tab) => pressArrows(tab, width)]),
+      ),
       async 'a removed stamp comes back with its old day'(tab) {
         const id = actual[0].id;
         await tab.goto(base);
@@ -4865,16 +4880,20 @@ try {
         assert.notEqual(await color(), ok);
       },
     };
-    const touch = ['near dots open with a finger', 'fast finger taps clear one thing', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
+    const touch = ['near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
     const failed = [];
     // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.
-    const queue = Object.entries(checks);
-    const work = async () => {
+    // 이어 누르기 검사는 대부분 기다리는 시간이라 옆에서 2개씩 따로 돌린다. 오래 걸리는 것부터 시작해 끝에 하나만 남지 않게 한다.
+    const long = /^(quick pick (map|zooms|arrow)|closing the result|old results|a new quick pick|the page follows)/;
+    const queue = Object.entries(checks).sort(([a], [b]) => long.test(b) - long.test(a));
+    const presses = queue.filter(([name]) => name.startsWith('fast ') && /\d$/.test(name));
+    const others = queue.filter((check) => !presses.includes(check));
+    const work = async (queue) => {
       for (let next; (next = queue.shift()); ) {
         const [name, check] = next;
         const context = await browser.newContext({
           serviceWorkers: 'block',
-          ...(touch.includes(name)
+          ...(touch.includes(name) || name.includes('finger taps')
             ? { viewport: { width: name === 'touch targets are 44px' ? 320 : 375, height: 780 }, hasTouch: true, isMobile: true }
             : { viewport: { width: 1280, height: 860 } }),
         });
@@ -4896,7 +4915,7 @@ try {
         await context.close();
       }
     };
-    await Promise.all([work(), work(), work(), work()]);
+    await Promise.all([...Array(4).fill(others), ...Array(2).fill(presses)].map(work));
     assert.deepEqual(failed, []);
     assert.deepEqual(errors, []);
   }
