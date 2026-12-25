@@ -52,21 +52,21 @@ import { boardCells, stampBoards } from '../src/stamp-board.js';
 {
   // 도장판: 문을 닫은 카페는 다녀왔으면 도장을 남기고, 못 가 봤으면 칸을 뺀다.
   const board = { area: '부산/서면·전포', cafes: [['a', '가'], ['b', '나'], ['c', '다']] };
-  const open = new Set(['a']);
+  // 목록에 있는 카페는 목록의 이름(이름이 바뀌었으면 바뀐 이름)을 쓴다.
+  const listed = new Map([['a', '가 커피']]);
   const visits = new Map([['a', '2026-12-06'], ['b', '2026-12-13']]);
-  const state = (partial) => boardCells(board, { has: (id) => open.has(id), visitOf: (id) => visits.get(id), partial });
+  const state = (partial) => boardCells(board, { nameOf: (id) => listed.get(id), visitOf: (id) => visits.get(id), partial });
   assert.deepEqual(state(), {
     cells: [
-      { id: 'a', name: '가', visit: '2026-12-06', closed: false, open: true },
-      { id: 'b', name: '나', visit: '2026-12-13', closed: true, open: false },
+      { id: 'a', name: '가 커피', visit: '2026-12-06', state: 'open' },
+      { id: 'b', name: '나', visit: '2026-12-13', state: 'closed' },
     ],
     dropped: ['다'],
     stamped: 2,
   });
-  // 목록을 다 받지 못했으면 빠진 카페를 문 닫았다고 보지 않는다.
+  // 목록을 다 받지 못했으면 빠진 카페를 문 닫았다고 보지 않고 「지금 목록에 없음」으로 둔다.
   assert.deepEqual(state(true).dropped, []);
-  assert.equal(state(true).cells.length, 3);
-  assert.equal(state(true).cells[2].closed, false);
+  assert.deepEqual(state(true).cells.map((c) => c.state), ['open', 'missing', 'missing']);
 
   // 표의 카페는 지금 목록에서 그 동네에 있다. 문을 닫아 목록에서 빠진 카페는 검사하지 않는다.
   const catalog = new Map(JSON.parse(await readFile('data/public-cafes.json', 'utf8')).map((c) => [c.id, c]));

@@ -1,6 +1,8 @@
 // 동네 도장판. 인스타그램 게시물 「○○ 카페 5곳」의 카페를 동네마다 한 줄씩 둔다.
 // 동네를 더하려면 이 표에 한 줄을 더하고, 제목 글자가 Jua-stamp-title.woff 에 있는지 본다(assets/fonts/README.md).
-// 카페 이름을 따로 적어 두어, 문을 닫아 목록에서 빠져도 칸에 이름이 남는다.
+// 칸에는 목록의 카페 이름을 쓴다. 표의 이름은 카페가 목록에서 빠졌을 때만 쓴다.
+import { shortName } from './cafe-row.js';
+
 export const stampBoards = [
   {
     area: '부산/서면·전포',
@@ -17,15 +19,17 @@ export const stampBoards = [
 const areaName = (area) => area.split('/')[1];
 
 // 문을 닫은 카페는 다녀왔으면 도장을 남기고, 못 가 봤으면 칸을 빼고 나머지로 완성한다.
-// 목록을 다 받지 못했으면(partial) 빠진 카페가 문을 닫았는지 모르므로 칸을 남긴다.
-export function boardCells(board, { has, visitOf, partial = false }) {
+// 목록을 다 받지 못했으면(partial) 빠진 카페가 문을 닫았는지 모르므로 칸을 남기고 「지금 목록에 없음」으로 적는다.
+// nameOf 는 지금 목록에 있는 카페의 이름을 주고, 없으면 undefined 다.
+export function boardCells(board, { nameOf, visitOf, partial = false }) {
   const cells = [];
   const dropped = [];
   for (const [id, name] of board.cafes) {
     const visit = visitOf(id);
-    const closed = !has(id) && !partial;
-    if (closed && !visit) dropped.push(name);
-    else cells.push({ id, name, visit, closed, open: has(id) });
+    const listed = nameOf(id);
+    const state = listed ? 'open' : partial ? 'missing' : 'closed';
+    if (state === 'closed' && !visit) dropped.push(name);
+    else cells.push({ id, name: listed || name, visit, state });
   }
   return { cells, dropped, stamped: cells.filter((c) => c.visit).length };
 }
@@ -56,7 +60,8 @@ export function mountStamps({ cafes, visits, gone, partialList, scopeNote, tagNa
   const $ = (id) => document.getElementById(id);
   const byId = new Map(cafes.map((c) => [c.id, c]));
   const visitOf = (id) => visits.get(id) || gone.get(id)?.visit;
-  const cellsOf = (board) => boardCells(board, { has: (id) => byId.has(id), visitOf, partial: partialList });
+  const nameOf = (id) => byId.has(id) && shortName(byId.get(id).name);
+  const cellsOf = (board) => boardCells(board, { nameOf, visitOf, partial: partialList });
   const boardWith = (id) => stampBoards.find((b) => b.cafes.some(([cafe]) => cafe === id));
   const title = (board, n) => areaName(board.area) + ' 카페 ' + n + '곳 도장판';
   const node = (tag, cls, text) => {
@@ -80,20 +85,22 @@ export function mountStamps({ cafes, visits, gone, partialList, scopeNote, tagNa
     const grid = node('ul', 'stamp-grid');
     grid.dataset.n = cells.length;
     for (const cell of cells) {
-      // 문을 닫은 카페는 상세가 없어 누를 수 없다.
-      const box = node(cell.open ? 'button' : 'div', 'stamp-cell');
-      if (cell.open) {
+      // 목록에 없는 카페는 상세가 없어 누를 수 없다. 화면 읽기 프로그램이 건너뛰지 않게 그림으로 읽힌다.
+      const open = cell.state === 'open';
+      const why = { closed: '문 닫음', missing: '지금 목록에 없음' }[cell.state];
+      const box = node(open ? 'button' : 'div', 'stamp-cell');
+      if (open) {
         box.type = 'button';
         box.dataset.id = cell.id;
         box.onclick = (e) => openCafe(cell.id, e.detail === 0);
-      }
+      } else box.setAttribute('role', 'img');
       box.setAttribute(
         'aria-label',
-        cell.name + ', ' + (cell.visit ? spoken(cell.visit) + ' 방문' : '아직 안 감') + (cell.closed ? ', 문 닫음' : ''),
+        cell.name + ', ' + (cell.visit ? spoken(cell.visit) + ' 방문' : '아직 안 감') + (why ? ', ' + why : ''),
       );
       box.insertAdjacentHTML('beforeend', cell.visit ? stampMark(cell.visit.slice(5).replace('-', '.')) : emptyMark);
       box.append(node('span', 'stamp-name', cell.name));
-      if (cell.closed) box.append(node('span', 'tag tag-closed', '문 닫음'));
+      if (why) box.append(node('span', 'tag tag-closed', why));
       const item = node('li');
       item.append(box);
       grid.append(item);

@@ -4978,6 +4978,26 @@ try {
         const closed = board.locator('div.stamp-cell');
         assert.equal(await closed.count(), 1);
         assert.equal(await closed.getAttribute('aria-label'), '바이스벌사 로스터리, 12월 20일 방문, 문 닫음');
+        assert.equal(await closed.getAttribute('role'), 'img');
+        // 목록을 다 받지 못한 동안에는 빠진 카페를 빼지 않고 「지금 목록에 없음」으로 적는다.
+        const partial = actual.filter((c) => ![month, vice].includes(c.id));
+        await tab.route('**/api/cafes', (r) => r.fulfill({ status: 503, json: { error: 'test offline' } }));
+        await tab.route('**/data/public-cafes.json', (r) => r.fulfill({ json: partial }));
+        await tab.goto(base + '/?tab=visit');
+        await board.waitFor();
+        assert.equal(await board.locator('.stamp-title').innerText(), '서면·전포 카페 5곳 도장판');
+        assert.deepEqual(await board.locator('div.stamp-cell').evaluateAll((e) => e.map((n) => n.getAttribute('aria-label'))), [
+          '먼스커피바, 아직 안 감, 지금 목록에 없음',
+          '바이스벌사 로스터리, 12월 20일 방문, 지금 목록에 없음',
+        ]);
+        assert.doesNotMatch(await board.innerText(), /문 닫음|뺐어요/);
+        await tab.unroute('**/data/public-cafes.json');
+        // 카페 이름이 바뀌면 칸도 목록의 이름을 따른다.
+        const renamed = actual.map((c) => (c.id === fm ? { ...c, name: '에프엠커피 서면' } : c)).filter((c) => ![month, vice].includes(c.id));
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: renamed } }));
+        await tab.goto(base + '/?tab=visit');
+        await board.waitFor();
+        assert.equal(await tab.locator('.stamp-cell[data-id="' + fm + '"] .stamp-name').innerText(), '에프엠커피 서면');
         // 칸을 눌러 상세에서 찍으면 상세의 도장판 줄과 방문 탭의 도장판이 함께 바뀐다.
         await tab.click('.stamp-cell[data-id="' + downt + '"]');
         await tab.waitForSelector('#d-visit[aria-pressed=false]');
