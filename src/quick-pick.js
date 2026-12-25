@@ -1,5 +1,5 @@
 // 「3문항 빠른 추천」에서 보여 줄 카페를 정한다. 화면을 다루지 않아 답 조합을 모두 검사할 수 있다.
-export const COFFEES = ['filter_coffee', 'decaf', 'cold_brew'];
+export const COFFEES = ['filter_coffee', 'decaf', 'cold_brew', 'flat_white'];
 export const EXTRAS = ['single_origin', 'specialty_coffee', 'roastery', 'bean_sales'];
 const SIZE = 5;
 

@@ -2226,6 +2226,8 @@ body:has(.is-expanded) {
 .quick {
   width: 100%;
   max-width: 560px;
+  /* 질문이 넘어가도 창과 제목, 버튼이 움직이지 않게 높이를 정해 두고 안에서만 스크롤한다. */
+  height: calc(540px + env(safe-area-inset-bottom, 0px));
   max-height: 88vh;
   max-height: 88dvh;
   margin: auto auto 0;
@@ -2236,6 +2238,7 @@ body:has(.is-expanded) {
   color: var(--text);
   box-shadow: var(--sheet-shadow);
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
   overscroll-behavior: contain;
   word-break: keep-all;
 }
@@ -2253,6 +2256,9 @@ body:has(.is-expanded) {
   }
 }
 .quick-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
   padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px));
 }
 .quick-head {
@@ -2260,7 +2266,7 @@ body:has(.is-expanded) {
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
   padding: 10px 0 4px;
   background: var(--card);
@@ -2271,6 +2277,7 @@ body:has(.is-expanded) {
 .quick-step {
   grid-area: 1 / 2;
   text-align: center;
+  white-space: nowrap;
 }
 .quick-step,
 .quick-hint {
@@ -2295,7 +2302,7 @@ body:has(.is-expanded) {
 }
 /* 동네가 많아 휴대폰은 2열, 넓은 화면은 3열로 놓는다. */
 .quick-group.is-columns {
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
 }
 .quick-option.is-wide {
   grid-column: 1 / -1;
@@ -2314,6 +2321,22 @@ body:has(.is-expanded) {
   padding: 8px 14px;
   font-size: 15px;
   font-weight: 700;
+}
+.is-noted > .quick-option {
+  min-height: 52px;
+  padding-block: 10px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.quick-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--quiet);
+}
+.is-on > .quick-note {
+  color: inherit;
 }
 .quick-option.is-on {
   background: var(--key);
@@ -2375,18 +2398,27 @@ body:has(.is-expanded) {
   bottom: 0;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
+  margin-top: auto;
   padding: 12px 0 calc(18px + env(safe-area-inset-bottom, 0px));
   margin-bottom: calc(-18px - env(safe-area-inset-bottom, 0px));
   background: var(--card);
 }
 .quick-actions .btn-soft {
   min-height: 48px;
+  padding-inline: 8px;
+  white-space: normal;
   font-size: 15px;
   font-weight: 700;
 }
 .quick-actions .quick-map {
   background: var(--key);
   color: var(--on-key);
+}
+/* 가로로 든 휴대폰을 크게 확대하면 위아래에 붙은 줄이 카드를 거의 다 가린다. */
+@media (max-height: 300px) {
+  .quick-actions {
+    position: static;
+  }
 }
