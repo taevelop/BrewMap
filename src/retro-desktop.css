@@ -111,6 +111,12 @@ body.is-retro-main {
   min-width: 0;
 }
 
+.retro-desktop-topbar .retro-brand {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .retro-desktop-topbar nav {
   overflow-x: auto;
   scrollbar-width: thin;

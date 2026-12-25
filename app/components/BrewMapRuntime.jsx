@@ -9,7 +9,9 @@ export default function BrewMapRuntime({ bodyClassName = '' }) {
 
     let cancelled = false;
     import('../../src/main.js').catch((error) => {
-      if (!cancelled) console.error(`BrewMap runtime failed to start. ${error.message}`);
+      if (cancelled) return;
+      window.startFailed?.();
+      console.error(`BrewMap runtime failed to start. ${error.message}`);
     });
 
     return () => {

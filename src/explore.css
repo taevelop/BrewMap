@@ -121,7 +121,7 @@ a {
 .link-btn,
 .near-btn,
 .search-clear,
-.reset-btn {
+.result-reset {
   transition: transform 120ms ease-out;
 }
 .row:active,
@@ -134,7 +134,7 @@ a {
 .link-btn:active,
 .near-btn:active,
 .search-clear:active,
-.reset-btn:active {
+.result-reset:active {
   transform: scale(0.97);
 }
 button:focus-visible,
@@ -179,15 +179,24 @@ a:focus-visible {
   gap: 8px;
 }
 .app-title {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  min-height: 1.15em;
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
   flex: none;
   margin-right: auto;
+}
+/* 누르는 높이만 44px 이다. 위아래 여백과 겹쳐 제목 줄은 높아지지 않는다. */
+.app-title a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-block: -10px;
+  border-radius: 8px;
 }
 .app-mark {
   flex: none;
@@ -203,12 +212,6 @@ a:focus-visible {
   flex: none;
   width: 100%;
   fill: currentColor;
-}
-.count-line {
-  font-size: 13px;
-  color: var(--quiet);
-  text-align: right;
-  word-break: keep-all;
 }
 /* 보이는 높이는 28px, 누르는 영역은 44px 이다. 위아래 여백과 겹쳐 제목 줄은 높아지지 않는다. */
 .top-report {
@@ -228,17 +231,6 @@ a:focus-visible {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-}
-/* 저장과 방문이 세 자리가 되면 한 줄에 들어가지 않을 수 있는 폭. 숫자를 보고 정하면 불러온 뒤 줄이 바뀌므로 폭으로 정한다. */
-@media (max-width: 374.98px) {
-  .title-line {
-    flex-wrap: wrap;
-  }
-  .count-line {
-    order: 1;
-    flex-basis: 100%;
-    text-align: left;
-  }
 }
 .search-line {
   display: flex;
@@ -319,6 +311,12 @@ a:focus-visible {
 .near-btn.is-on {
   background: var(--key);
   color: var(--on-key);
+}
+[aria-busy='true'] {
+  cursor: progress;
+}
+:is(.near-btn, .map-icon-btn)[aria-busy='true'] {
+  opacity: 0.6;
 }
 .loc-note {
   font-size: 12px;
@@ -412,7 +410,46 @@ a:focus-visible {
   flex-direction: column;
   gap: 6px;
 }
+.row-arrow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chip-row {
+    scroll-padding-inline: 52px;
+  }
+  .row-arrow {
+    position: absolute;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(to left, var(--ground) 70%, transparent);
+  }
+  .row-arrow.is-prev {
+    left: 44px;
+    background: linear-gradient(to right, var(--ground) 70%, transparent);
+  }
+  .row-arrow.is-next {
+    right: 0;
+  }
+  .row-arrow.is-next .glyph {
+    transform: scaleX(-1);
+  }
+  .chip-row ~ .row-arrow.is-end {
+    display: none;
+  }
+  .row-arrow .glyph {
+    width: 32px;
+    height: 32px;
+    padding: 7px;
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+  }
+}
 .filter-line {
+  position: relative;
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
@@ -457,33 +494,13 @@ a:focus-visible {
   background: var(--key);
   color: var(--on-key);
 }
-.chip-count {
-  font-size: 12px;
-  font-weight: 500;
+/* 누르면 0곳이 되는 버튼. 테두리만큼 안쪽 여백을 줄여 폭은 그대로다. */
+.chip.is-empty {
+  padding: 0 12px;
+  border: 1px dashed var(--quiet);
+  background: none;
   color: var(--quiet);
-}
-.chip.is-on .chip-count {
-  color: var(--on-key);
-}
-.reset-row {
-  padding-left: 44px;
-}
-.reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.reset-btn .glyph {
-  width: 16px;
-  height: 16px;
+  font-weight: 500;
 }
 .dist-card {
   padding: 14px 16px;
@@ -818,11 +835,35 @@ a:focus-visible {
     background: rgb(30 34 42 / 0.94);
   }
 }
-.dot-selected {
-  fill: #d97706 !important;
-  stroke: #ffffff !important;
-  stroke-width: 1.5 !important;
-  opacity: 1 !important;
+/* 고른 카페의 이름표. 글자와 상자는 지도 배율과 상관없이 같은 크기다. */
+.map-name {
+  cursor: pointer;
+  outline: none;
+}
+.map-name-hit {
+  fill: transparent;
+}
+.map-name-body {
+  fill: var(--key);
+}
+.map-name-ring {
+  fill: none;
+  pointer-events: none;
+}
+.map-name-body path {
+  pointer-events: none;
+}
+.map-name:focus-visible .map-name-ring {
+  stroke: var(--key);
+  stroke-width: 2;
+}
+.map-name text {
+  fill: var(--on-key);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
 }
 @media (prefers-color-scheme: dark) {
   .map-btn-reset {
@@ -929,19 +970,9 @@ a:focus-visible {
   justify-content: space-between;
   gap: 4px 10px;
 }
-.dist-lead {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
 .dist-cap {
   font-size: 12px;
   color: var(--quiet);
-}
-.dist-match {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
 }
 .dot-base {
   fill: #9ca3af;
@@ -975,6 +1006,13 @@ a:focus-visible {
 .user-loc-dot {
   fill: #007aff;
   stroke: #ffffff;
+}
+/* 위치가 정확하지 않으면 점 대신 오차 범위를 칠한다. */
+.user-loc-area {
+  fill: #007aff;
+  fill-opacity: 0.14;
+  stroke: #007aff;
+  stroke-opacity: 0.6;
 }
 .user-loc-pulse {
   fill: #007aff;
@@ -1055,10 +1093,145 @@ a:focus-visible {
     fill: #e5903d;
   }
 }
-.result-count {
-  font-size: 12px;
+/* 목록 바로 위가 원래 자리다. 그 자리가 화면 밖이면 화면 아래에, 목록을 내려 보면 화면 위에 붙는다. */
+.result-bar {
+  position: sticky;
+  top: 0;
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + var(--keyboard, 0px));
+  z-index: 5;
+  display: flex;
+  /* 조건이 많아 한 줄에 못 들어가면 결과 수와 「보기」를 아랫줄로 내린다. 조건은 한 줄로 두고 옆으로 민다. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 16px;
+  background: var(--ground);
+}
+.result-bar:has(.result-go:not([hidden])) {
+  background: var(--card);
+  box-shadow: var(--sheet-shadow);
+}
+.result-picked {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+.result-scroll {
+  position: relative;
+  min-width: 0;
+}
+.result-conds {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 32px;
+  mask-image: linear-gradient(to right, var(--fade-start, #000), #000 32px calc(100% - 32px), var(--fade-end, #000));
+}
+.result-conds::-webkit-scrollbar {
+  display: none;
+}
+/* 휴대폰에서는 줄의 오른쪽 끝에 둔다. 조건을 하나 지워도 옮겨 가지 않아, 같은 자리를 다시 눌러 모두 지우는 일이 없다. */
+@media (max-width: 480px) {
+  .result-reset {
+    margin-left: auto;
+  }
+}
+/* 조건이 더 있는 쪽 끝을 흐리게 한다. */
+.result-bar:has(.is-next:not(.is-end)) .result-conds {
+  --fade-end: transparent;
+}
+.result-bar:has(.is-prev:not(.is-end)) .result-conds {
+  --fade-start: transparent;
+}
+/* 조건이 한 줄에 다 들어가면 화살표가 없다. 넘칠 때는 결과 수가 아랫줄에 있어 그 왼쪽 빈자리에 놓인다. */
+.result-arrows {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .result-arrows:has(.row-arrow:not(.is-end)) {
+    display: flex;
+  }
+  .result-arrows .row-arrow {
+    position: static;
+    background: none;
+  }
+  .result-arrows .is-end {
+    cursor: default;
+  }
+  .result-arrows .is-end .glyph {
+    opacity: 0.35;
+    box-shadow: none;
+  }
+}
+/* 보이는 높이는 32px, 누르는 영역은 44px 이다. */
+.cond {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-width: 44px;
+  max-width: 100%;
+  height: 44px;
+  margin-right: 6px;
+  padding: 0 8px 0 12px;
+  border-block: 6px solid transparent;
+  border-radius: 999px;
+  background: var(--card);
+  background-clip: padding-box;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.result-bar:has(.result-go:not([hidden])) .cond {
+  background-color: var(--fill);
+}
+.cond-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cond .glyph {
+  width: 14px;
+  height: 14px;
   color: var(--quiet);
-  padding: 0 4px;
+}
+/* 조건과 달리 상자가 없는 글자 버튼이다. 조건을 옆으로 밀어도 제자리에 있다. */
+.result-reset {
+  flex: none;
+  height: 44px;
+  padding: 0 8px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.result-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-left: auto;
+}
+.result-count {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.result-go {
+  height: 44px;
+  padding: 0 14px;
+  border-block: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--key);
+  background-clip: padding-box;
+  color: var(--on-key);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .list-card {
   padding: 6px;
@@ -1149,6 +1322,18 @@ a:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.row-tags b {
+  color: var(--text);
+  font-weight: 700;
+}
+/* 고른 메뉴가 많아도 잘리지 않게 한다. */
+.row-tags:has(b:nth-of-type(4)) {
+  white-space: normal;
+}
+/* Tab 으로 옮겨 온 줄이 위에 붙은 조건 줄에 가려지지 않게 한다. */
+.list-card .row {
+  scroll-margin-block: 72px;
+}
 .row-more {
   color: var(--text);
   font-weight: 600;
@@ -1230,8 +1415,9 @@ a:focus-visible {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  max-height: 88vh;
-  max-height: 88dvh;
+  /* 위에는 연결 안내(.float-note)가 들어갈 자리를 늘 남긴다. */
+  max-height: min(88vh, calc(100vh - 64px - env(safe-area-inset-top, 0px)));
+  max-height: min(88dvh, calc(100dvh - 64px - env(safe-area-inset-top, 0px)));
   z-index: 50;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -1498,19 +1684,136 @@ a:focus-visible {
   font-size: 14px;
   font-weight: 600;
 }
-@keyframes stamp-pop {
+/* 도장 자리는 찍기 전에도 비워 두어 찍은 뒤에 버튼이 밀리지 않는다. */
+.visit-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.visit-side {
+  display: grid;
+  flex: 1 1 0;
+  gap: 8px;
+  min-width: 0;
+}
+.visit-slot {
+  position: relative;
+  flex: 0 0 104px;
+  height: 104px;
+}
+.visit-slot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.visit-empty {
+  stroke: var(--quiet);
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+.visit-empty circle {
+  stroke-dasharray: 5 6;
+}
+.visit-empty use {
+  stroke-width: 24;
+}
+.visit-card:not(.is-on) .visit-slot {
+  cursor: pointer;
+}
+.visit-card.is-on .visit-empty,
+.visit-card:not(.is-on) .visit-stamp {
+  display: none;
+}
+.visit-stamp {
+  color: var(--green);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.visit-ink,
+.visit-wave {
+  transform-origin: 52px 52px;
+}
+.visit-ink {
+  transform: rotate(-10deg);
+}
+.visit-ink circle:first-child {
+  fill: var(--green-soft);
+  stroke-width: 4;
+}
+/* 핀 속의 점은 뚫려 있어 도장 바탕이 보인다. */
+.visit-ink use {
+  fill: currentColor;
+  stroke: none;
+}
+.visit-ink text {
+  fill: currentColor;
+  stroke: none;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-anchor: middle;
+}
+.visit-ink .visit-day {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.visit-wave {
+  opacity: 0;
+}
+/* 위에서 내려와 눌리고, 찍히는 순간 잉크가 번진다. */
+@keyframes stamp-land {
   0% {
-    transform: scale(0.86);
+    opacity: 0;
+    transform: translateY(-26px) rotate(14deg) scale(2);
   }
-  55% {
-    transform: scale(1.06);
+  45% {
+    opacity: 1;
+    transform: rotate(-10deg) scale(0.9);
+  }
+  60% {
+    transform: rotate(-10deg) scale(0.9);
+  }
+  80% {
+    transform: rotate(-10deg) scale(1.07);
   }
   100% {
-    transform: scale(1);
+    transform: rotate(-10deg);
   }
 }
-.btn-stamp.stamp-pop {
-  animation: stamp-pop 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+@keyframes stamp-wave {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+.is-landing .visit-ink {
+  animation: stamp-land 620ms cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+.is-landing .visit-wave {
+  animation: stamp-wave 520ms 280ms ease-out;
+}
+@media (max-width: 359.98px) {
+  .visit-card {
+    gap: 10px;
+  }
+  .visit-side .btn-stamp {
+    padding-inline: 8px;
+  }
+  .visit-side .date-field {
+    gap: 6px;
+    padding-inline: 8px;
+  }
 }
 .date-field {
   display: flex;
@@ -1632,10 +1935,10 @@ a:focus-visible {
   .link-btn,
   .near-btn,
   .search-clear,
-  .reset-btn {
+  .result-reset {
     transition: none;
   }
-  .btn-stamp.stamp-pop {
+  .is-landing :is(.visit-ink, .visit-wave) {
     animation: none;
   }
 }
@@ -1656,7 +1959,6 @@ a:focus-visible {
   width: 100%;
   text-align: left;
 }
-#record-status:empty,
 #share-status:empty,
 #sync-status:empty {
   display: none;
@@ -1727,9 +2029,6 @@ body:has(.is-expanded) {
     font-size: 12px;
     padding: 0 9px;
   }
-  .count-line {
-    font-size: 12px;
-  }
   .app-title {
     font-size: 21px;
   }
@@ -1759,8 +2058,31 @@ body:has(.is-expanded) {
 .filter-line:has(#city-row > button:nth-child(2):last-child) {
   display: none;
 }
+/* 연결 안내는 소개 글과 같은 자리에 나온다. 버튼이 든 안내의 높이를 늘 잡아 두어 아래의 버튼이 움직이지 않는다. */
+.lead-line {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -6px;
+}
+.lead-line > * {
+  grid-area: 1 / 1;
+}
+.lead {
+  font-size: 13px;
+  color: var(--quiet);
+  letter-spacing: -0.01em;
+}
+#shell:not([inert]) .lead:has(+ #load-state:not([hidden])) {
+  visibility: hidden;
+}
 #load-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 
 #d-map-links a {
@@ -1788,8 +2110,19 @@ body:has(.is-expanded) {
 .dist-cap {
   font-size: 11px;
 }
-#record-scope {
+/* 두 안내가 같은 자리를 쓴다. 저장한 뒤 문구가 바뀌어도 아래 버튼이 밀리지 않는다. */
+.record-note {
+  display: grid;
+  align-items: center;
+  min-height: 38px;
   text-align: center;
+  word-break: keep-all;
+}
+.record-note > * {
+  grid-area: 1 / 1;
+}
+.record-note:has(#record-status:not(:empty)) #record-scope {
+  visibility: hidden;
 }
 #record-status {
   color: var(--green);
@@ -1801,28 +2134,39 @@ body:has(.is-expanded) {
   margin-block: -6px;
 }
 /* 카페를 불러오는 동안(#shell[inert]) 목록이 뜬 뒤와 같은 자리를 잡아 화면이 밀리지 않게 한다. */
+/* 1초 안에 열리면 아무것도 보이지 않는다. 늦어지면 누를 수 없는 것을 흐리게 하고 화면 아래에 이유를 띄운다. */
+@keyframes still-loading {
+  to {
+    opacity: 0.35;
+  }
+}
+@keyframes loading-note {
+  to {
+    visibility: visible;
+  }
+}
+#shell[inert] :is(.search-line, #quick-chips, .quick-open, .tabs, .filters, #map) {
+  animation: still-loading 150ms 1s forwards;
+}
 #shell[inert] #load-state {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  position: fixed;
+  z-index: 60;
+  inset: auto 16px calc(24px + env(safe-area-inset-bottom));
+  width: fit-content;
+  margin-inline: auto;
+  padding: 12px 18px;
+  border-radius: 20px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 14px;
+  visibility: hidden;
+  animation: loading-note 0s 1s forwards;
 }
 #shell[inert] .dist-side p:empty::before {
   visibility: hidden;
 }
-#shell[inert] #dist-lead:empty::before {
-  content: '부산 000곳 · 서울 000곳';
-}
 #shell[inert] #map-caption:empty::before {
   content: '도시 이름이나 숫자를 눌러 카페를 둘러보세요.';
-}
-#shell[inert] #dist-match:empty::before {
-  content: '000곳';
-}
-#shell[inert] #result-count:empty {
-  display: none;
 }
 #d-map-links {
   display: grid;
@@ -1880,9 +2224,9 @@ body:has(.is-expanded) {
   font-size: 13px;
   padding: 20px;
 }
+/* 지도를 못 받아도 칸은 그대로 둔다. 줄이면 아래 버튼이 누르는 순간에 움직인다. */
 #d-map.unavailable {
   display: flex;
-  height: auto;
 }
 #d-map.unavailable :is(img, div, a) {
   display: none;
@@ -2091,6 +2435,13 @@ body:has(.is-expanded) {
   stroke: transparent;
   pointer-events: none;
 }
+.dist-cluster.is-selected .dist-cluster-ring {
+  stroke: var(--text);
+}
+.dist-dot-layer .dot-selected {
+  stroke: var(--text);
+  opacity: 1;
+}
 .dist-cluster:focus-visible .dist-cluster-ring {
   stroke: var(--key);
 }
@@ -2114,7 +2465,7 @@ body:has(.is-expanded) {
   }
 }
 /* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
-#shell:has(#load-state a) :is(.count-line, .search-line, #quick-chips, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
+#shell:has(#load-state a) :is(.search-line, #quick-chips, .quick-open, .tabs, #records-file, .filters, #map, #cafes) {
   display: none !important;
 }
 #load-state:has(a) {
@@ -2123,6 +2474,47 @@ body:has(.is-expanded) {
   align-items: flex-start;
   gap: 12px;
   font-size: 15px;
+}
+/* 상세, 큰 지도, 빠른 추천이 목록 위의 안내를 덮을 때 대신 보인다. 늘 비워 둔 자리에 띄워 안내가 바뀌어도 버튼이 움직이거나 가려지지 않는다. */
+.float-note {
+  display: none;
+  position: fixed;
+  z-index: 61;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 480px;
+  min-height: 44px;
+  margin-inline: auto;
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 13px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.float-note:has(button) {
+  padding-right: 4px;
+}
+.float-note button {
+  border-radius: 12px;
+}
+@media (max-width: 899.98px) {
+  .has-detail > .float-note:not([hidden]) {
+    display: flex;
+    inset: calc(6px + env(safe-area-inset-top, 0px)) 16px auto;
+  }
+}
+/* 오른쪽 위의 「지도 축소하기」 버튼 옆이다. */
+.main-col:has(.is-expanded) ~ .float-note:not([hidden]) {
+  display: flex;
+  inset: calc(12px + env(safe-area-inset-top, 0px)) calc(64px + env(safe-area-inset-right, 0px)) auto
+    calc(12px + env(safe-area-inset-left, 0px));
+}
+.quick > .float-note:not([hidden]) {
+  display: flex;
+  inset: auto 16px calc(var(--quick-height) + 8px);
 }
 #load-state a {
   display: inline-flex;
@@ -2144,7 +2536,36 @@ body:has(.is-expanded) {
   }
 }
 
-/* 3문항 빠른 추천 */
+.pick-line {
+  stroke: #6b4423;
+  pointer-events: none;
+}
+.pick-spot {
+  fill: #6b4423;
+  pointer-events: none;
+}
+.dist-cluster.is-pick use {
+  fill: none;
+  color: #ffffff;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .pick-line {
+    stroke: #a47551;
+  }
+  .pick-spot {
+    fill: #a47551;
+  }
+  .dist-cluster.is-pick use {
+    color: #0a0a0a;
+  }
+}
+
+/* 빠른 추천 */
 .quick-open {
   width: 100%;
   min-height: 44px;
@@ -2239,13 +2660,19 @@ body:has(.is-expanded) {
   background: var(--amber-soft);
   color: var(--amber);
 }
+/* 창 위에는 연결 안내(.float-note)가 들어갈 자리를 늘 남긴다. */
 .quick {
+  --screen: 100vh;
+  --quick-height: min(
+    540px + env(safe-area-inset-bottom, 0px),
+    var(--screen) * 0.88,
+    var(--screen) - 64px - env(safe-area-inset-top, 0px)
+  );
   width: 100%;
   max-width: 560px;
   /* 질문이 넘어가도 창과 제목, 버튼이 움직이지 않게 높이를 정해 두고 안에서만 스크롤한다. */
-  height: calc(540px + env(safe-area-inset-bottom, 0px));
-  max-height: 88vh;
-  max-height: 88dvh;
+  height: var(--quick-height);
+  max-height: none;
   margin: auto auto 0;
   padding: 0;
   border: 0;
@@ -2257,6 +2684,11 @@ body:has(.is-expanded) {
   scrollbar-gutter: stable both-edges;
   overscroll-behavior: contain;
   word-break: keep-all;
+}
+@supports (height: 100dvh) {
+  .quick {
+    --screen: 100dvh;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .quick {
@@ -2276,6 +2708,11 @@ body:has(.is-expanded) {
   flex-direction: column;
   min-height: 100%;
   padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  /* 질문이 옆에서 들어오는 동안 가로 스크롤이 생기지 않게 한다. */
+  overflow-x: clip;
+}
+.quick.is-turning :is(#quick-options, #quick-prev, #quick-down, .quick-actions) {
+  pointer-events: none;
 }
 .quick-head {
   position: sticky;
@@ -2316,9 +2753,9 @@ body:has(.is-expanded) {
   display: grid;
   gap: 6px;
 }
-/* 동네가 많아 휴대폰은 2열, 넓은 화면은 3열로 놓는다. */
+/* 구마다 동네를 함께 적어 두 열이 가장 읽기 쉽다. */
 .quick-group.is-columns {
-  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(130px, 34%), 1fr));
 }
 .quick-option.is-wide {
   grid-column: 1 / -1;
@@ -2337,12 +2774,32 @@ body:has(.is-expanded) {
   padding: 8px 14px;
   font-size: 15px;
   font-weight: 700;
+  /* 초점이 옮겨 와도 위의 제목 줄과 아래 화살표에 가려지지 않게 한다. */
+  scroll-margin-block: 64px 56px;
 }
 .is-noted > .quick-option {
   min-height: 52px;
   padding-block: 10px;
   font-size: 17px;
   line-height: 1.4;
+}
+/* 답이 둘뿐이라 크게 놓는다. 넓은 화면에서는 나란히 둔다. */
+.quick-group.is-cities {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.is-cities > .quick-option {
+  min-height: 116px;
+  padding-inline: 20px;
+  font-size: 22px;
+}
+.is-columns > .quick-option {
+  padding-inline: 12px;
+}
+.quick-note > span {
+  white-space: nowrap;
+}
+.is-columns .quick-note {
+  font-size: 13px;
 }
 .quick-note {
   display: block;
@@ -2383,8 +2840,8 @@ body:has(.is-expanded) {
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.5;
-  /* 초점이 옮겨 와도 위아래에 붙은 줄에 가려지지 않게 한다. */
-  scroll-margin-block: 64px 80px;
+  /* 초점이 옮겨 와도 위아래에 붙은 줄과 화살표에 가려지지 않게 한다. */
+  scroll-margin-block: 64px 130px;
 }
 .quick-cafe-head {
   display: flex;
@@ -2432,9 +2889,49 @@ body:has(.is-expanded) {
   background: var(--key);
   color: var(--on-key);
 }
+/* 아래에 내용이 더 있으면 나오는 버튼. 자리를 차지하지 않고, 흐린 부분은 누름을 막지 않는다. */
+.quick-more {
+  position: sticky;
+  bottom: 0;
+  height: 0;
+  pointer-events: none;
+}
+.quick-more:has(+ .quick-actions:not([hidden])) {
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+}
+.quick-more::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 44px;
+  background: linear-gradient(transparent, var(--card));
+}
+#quick-down {
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 22px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  pointer-events: auto;
+}
+.quick-more .glyph {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  transform: rotate(-90deg);
+}
 /* 가로로 든 휴대폰을 크게 확대하면 위아래에 붙은 줄이 카드를 거의 다 가린다. */
 @media (max-height: 300px) {
   .quick-actions {
     position: static;
+  }
+  .quick-more:has(+ .quick-actions:not([hidden])) {
+    bottom: 0;
   }
 }

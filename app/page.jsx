@@ -4,6 +4,7 @@ import { accountsEnabled } from '../src/features.js';
 import { newCafeReportUrl, reportFormUrl } from '../src/report-form.js';
 import { cafeRowHtml, tagSorter, TAGS } from '../src/cafe-row.js';
 import { sortCafes } from '../src/cafe-order.js';
+import { startNotice, startWatch } from '../src/start-notice.js';
 import catalog from '../data/public-cafes.json';
 
 const accountOnly = accountsEnabled ? '' : ' hidden';
@@ -22,14 +23,13 @@ const firstRows = sortCafes(catalog)
 const earlyCafes = `<script>window.earlyCafes = fetch('/api/cafes', { cache: 'no-cache' }).then(async (r) => new Response(await r.blob(), r))
 window.earlyCafes.catch(() => {})</script>`;
 
-const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-left" viewBox="0 0 24 24" fill="none"><path d='m15 18-6-6 6-6'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-share" viewBox="0 0 24 24" fill="none"><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='m8.6 13.5 6.8 4'/><path d='m15.4 6.5-6.8 4'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
+const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true" style="display:none"><symbol id="glyph-bookmark" viewBox="0 0 24 24" fill="none"><path d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'/></symbol><symbol id="glyph-check" viewBox="0 0 24 24" fill="none"><path d='M20 6 9 17l-5-5'/></symbol><symbol id="glyph-check-circle" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></symbol><symbol id="glyph-coffee" viewBox="0 0 24 24" fill="none"><path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/></symbol><symbol id="glyph-left" viewBox="0 0 24 24" fill="none"><path d='m15 18-6-6 6-6'/></symbol><symbol id="glyph-pencil" viewBox="0 0 24 24" fill="none"><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/></symbol><symbol id="glyph-pin" viewBox="259 236 417 556"><path d="M467.5 263C366 263 284 343 284 441C284 520 332 573 375 630C410 676 440 716 462.5 763Q467.5 771 472.5 763C495 716 525 676 560 630C603 573 651 520 651 441C651 343 569 263 467.5 263ZM396.5 426a71 71 0 1 1 142 0a71 71 0 1 1 -142 0Z"/></symbol><symbol id="glyph-rotate-ccw" viewBox="0 0 24 24" fill="none"><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></symbol><symbol id="glyph-search" viewBox="0 0 24 24" fill="none"><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></symbol><symbol id="glyph-share" viewBox="0 0 24 24" fill="none"><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='m8.6 13.5 6.8 4'/><path d='m15.4 6.5-6.8 4'/></symbol><symbol id="glyph-target" viewBox="0 0 24 24" fill="none"><circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/></symbol><symbol id="glyph-x" viewBox="0 0 24 24" fill="none"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></symbol></svg>
 <div class="shell" id="shell" inert>
 <script>if (/[?&]cafe=[^&]/.test(location.search)) document.getElementById('shell').classList.add('has-detail')</script>
 <div class="main-col">
 <header class="top">
 <div class="title-line">
-<h1 class="app-title"><svg class="app-mark" width="26" height="26" viewBox="0 0 1024 1024" aria-hidden="true"><circle cx="512" cy="512" r="512" fill="#2D1B12"/><circle cx="512" cy="512" r="430" fill="#D96B2B"/><g transform="translate(512 384) scale(1.4) translate(-467.5 -426)"><path fill="#F8EBD2" d="M467.5 263C366 263 284 343 284 441C284 520 332 573 375 630C410 676 440 716 462.5 763Q467.5 771 472.5 763C495 716 525 676 560 630C603 573 651 520 651 441C651 343 569 263 467.5 263Z"/><circle cx="467.5" cy="426" r="71" fill="#2D1B12"/></g></svg><b class="app-name"><svg aria-hidden="true" viewBox="0 0 1160 500"><path d="M264 129q6 1 9 0q4-1 5-7q0-2 1-8q0-6 0-13q0-7 0-12q1-6 1-8q0-18 18-21q11-3 23-2q13 1 18 6q3 2 4 10q1 8 1 17q0 9 0 18q0 8 0 11q0 12 0 30q0 19 0 40q0 20 0 39q0 19-1 30q-3 31-31 35q-8 1-16 1q-8 0-15 0q-31 0-60 1q-29 0-54 0q-25 0-44 0q-19 0-30 0q-11 0-21-2q-12-1-20-8q-6-4-9-12q-3-8-5-16q-1-8-1-14q-1-6-1-7l0-112q0-10 0-23q-1-12 1-22q3-12 11-16q8-4 20-4q4 0 10 0q5 0 10 2q5 2 9 5q3 3 5 9q0 2 0 9q0 7 0 15q0 8 0 16q0 6 1 8q1 3 5 4q4 0 7 1q11 1 18 0q7-1 18-1zM53 408q-8 0-16-2q-7-2-13-5q-6-3-10-9q-4-6-4-16q0-10 6-18q4-4 10-6q6-2 12-2q6-2 10-2q4 0 4 0l274 1q13 0 24 0q10 1 19 7q11 10 11 22q0 8-5 14q-5 6-12 8q-10 4-21 6q-10 2-21 2q-37 2-72 1q-35-1-69-1q-36 0-70 1q-34 1-57-1zM103 227q2 7 11 9q8 1 17 2q0 0 8-1q7 0 19 0q12 0 26 0q14-1 26-1q13 0 22 1q8 0 10 0q4 1 8 0q4 0 8 1q3 0 6 0q4 0 6 0q4 0 6-2q2-2 2-6q0-2 0-8q0-4 0-11q0-6-1-12q0-6-1-9q-2-6-5-7q-3-1-8-1q-3 0-8 1q-5 0-7-1l-113 0q-5 0-10 0q-5 0-10 1q-5 1-9 3q-3 3-4 9q0 1 0 6q0 5 0 11q0 5 1 10q0 4 0 5zM680 47q9 0 18 1q8 0 16 2q12 4 16 16q3 12 3 22l0 46q0 4-1 10q0 7-2 14q-2 7-4 13q-3 7-7 9q-7 4-13 5q-7 1-13 0l-207 0l0 21l208 0q4 0 8 0q4 0 8 0q8 1 14 5q6 3 9 12q3 10-1 19q-3 9-12 13q-6 3-12 3q-6 1-12 1l-202 0q-10 0-21 0q-11 0-22-1q-11 0-17-10q-8-10-8-22q-1-5-1-12q-1-7-1-14q0-8 0-14q0-7 0-11l0-12q0-6 0-13q1-6 6-12q6-8 18-11q12-2 22-2q3 0 9 1q5 0 9 0l188 0l0-22l-193 0q-3 0-5 0q-4 0-6 0q-3 0-6 1q-4 0-6 0q-11 0-18-2q-8-2-14-11q-6-12-3-25q3-9 11-13q10-5 15-6q4-1 8-1q3 0 8 0l17 0q8 0 20 0q12 1 25 1q13 0 26-1q13 0 25 0zM714 295q8-1 17 0q9 1 16 4q7 3 12 9q5 6 5 16q0 13-8 19q-9 7-21 9q-11 3-24 3q-13 1-21 1q-4 0-9 0q-5 0-10 0q-15 0-29 0q-14 0-29 0q1 15 1 27q0 11-2 25q-1 9-4 18q-4 8-12 14q-8 5-18 5q-10 0-18-5q-6-4-10-11q-3-7-4-15q-2-5-1-12q1-6 0-12l0-34q-16 0-29 0q-13 0-25 0q-13 0-25 0q-12 0-28 0q-11 0-22-3q-10-3-16-13q-6-8-5-18q0-10 7-17q4-4 10-6q6-2 11-3q6 0 10 0q5 0 5 0zM1082 437q-5 1-21 1q-15 0-37 0q-22 0-46 0q-24 0-46 0q-22 0-37 0q-15 0-19 0q-10 0-22-2q-10-2-19-8q-5-4-9-11q-3-7-4-13q-2-7-2-12q-1-5-1-6l0-37q0-15 0-27q1-12 1-12q0-8 2-14q2-6 10-9q3-1 7-2q5-1 9-1q8 0 17 3q9 3 11 13l0 13q0 7 3 7q3 0 9 0l202 0l0-14q1-10 4-15q4-5 12-7q8-2 18-1q10 1 16 5q5 5 5 11q0 7 0 13q-1 22 0 44q1 22-1 46q-1 6-3 11q-2 5-6 11q-4 6-11 8q-6 2-14 4q-8 0-15 0q-7 0-13 1zM976 218q0 6-1 12q-1 6-3 12q-2 6-5 10q-4 5-10 7q-13 5-27 5q-14 0-27 0q-3 0-10 0q-7 0-15 0q-7 0-14 0q-7 0-11 0l-1 0q-8 0-17 0q-9 0-17-2q-8-1-14-4q-6-3-10-9q-5-7-7-16q-1-10-2-19q-1-10-1-16q0-7 0-8l0-16q0-6 0-15q0-9 1-17q0-10 0-16q1-8 1-12l0-11q0-1 0-5q0-4 0-9q0-5 2-10q0-5 2-7q5-8 10-11q4-3 12-5q2 0 8 0q4 0 9-1q5-1 11-1l78 0q11 0 23 2q11 2 21 8q8 4 10 12q4 6 4 14q2 8 1 16q-1 8-1 15zM1066 238q0 6-2 12q0 6-4 11q-3 7-8 9q-4 3-6 4q-2 2-7 2q-7 0-14-4q-5-3-8-8q-3-4-5-8q-1-4-2-8q0-2 0-3l0-165q0-2 0-11q1-9 4-15q5-10 20-12q9 0 14 2q6 2 10 6q4 4 4 8q2 4 2 8q2 4 2 10q0 6 0 11q0 0 0 5q0 5 0 12q0 6 0 13q0 7 0 10q2 1 9 1q7 0 13 0l1-42q-1-6 0-11q0-5 1-11q2-8 10-15q8-10 23-8q13 2 18 13q3 6 4 14q1 9 0 11l0 167q0 1 0 4q-1 3-2 7q-1 5-4 9q-3 4-8 8q-5 3-11 3q-10 0-17-5q-5-4-9-10q-2-4-3-11q-1-6-2-13q-1-6-1-13q0-7 0-11l0-31l-22 0zM917 132q-1-4 0-8q0-4-1-8q-2-6-6-6q-5-1-10-1l-27-1q-5 0-8 0q-3 0-6 1q-7 1-11 6q-2 3-3 7q0 6 0 6l0 16q-1 4-1 10q0 6 0 12l0 16q0 0 0 2q0 4 1 8q0 4 1 8q1 4 4 6q4 6 8 6q4 1 12 1l30 1q10 0 12-4q2-4 3-12q1-2 1-12q0-9 0-20q0-10 0-20q0-10 1-14zM905 366q-5 0-10-1q-5 0-9 1q-4 0-7 3q-3 2-3 7q0 5 1 8q3 8 8 8q5 0 11 0q14 0 31 0q17 0 31 1q2 0 10 0q8 0 20 0q12-1 26-1q14 0 26 0q12 0 20 0q8 0 10 0q2 0 6 0q3 1 6 0q3 0 5-2q2-2 2-6q0-4 1-7q0-3-3-7q-3-4-8-4q-5 0-10 0q-1 0-13 0q-12 0-31 0q-18 0-39 0q-20 0-38 0q-18 0-31 0q-12 0-12 0z"/></svg>브루맵</b><span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></h1>
-<p class="count-line" id="count-line" aria-live="polite">불러오는 중</p>
+<h1 class="app-title"><a id="home-link" href="/" aria-label="브루맵 커피 지도, 처음 화면으로"><svg class="app-mark" width="26" height="26" viewBox="0 0 1024 1024" aria-hidden="true"><circle cx="512" cy="512" r="512" fill="#2D1B12"/><circle cx="512" cy="512" r="430" fill="#D96B2B"/><g transform="translate(512 384) scale(1.4) translate(-467.5 -426)"><path fill="#F8EBD2" d="M467.5 263C366 263 284 343 284 441C284 520 332 573 375 630C410 676 440 716 462.5 763Q467.5 771 472.5 763C495 716 525 676 560 630C603 573 651 520 651 441C651 343 569 263 467.5 263Z"/><circle cx="467.5" cy="426" r="71" fill="#2D1B12"/></g></svg><b class="app-name"><svg aria-hidden="true" viewBox="0 0 1160 500"><path d="M264 129q6 1 9 0q4-1 5-7q0-2 1-8q0-6 0-13q0-7 0-12q1-6 1-8q0-18 18-21q11-3 23-2q13 1 18 6q3 2 4 10q1 8 1 17q0 9 0 18q0 8 0 11q0 12 0 30q0 19 0 40q0 20 0 39q0 19-1 30q-3 31-31 35q-8 1-16 1q-8 0-15 0q-31 0-60 1q-29 0-54 0q-25 0-44 0q-19 0-30 0q-11 0-21-2q-12-1-20-8q-6-4-9-12q-3-8-5-16q-1-8-1-14q-1-6-1-7l0-112q0-10 0-23q-1-12 1-22q3-12 11-16q8-4 20-4q4 0 10 0q5 0 10 2q5 2 9 5q3 3 5 9q0 2 0 9q0 7 0 15q0 8 0 16q0 6 1 8q1 3 5 4q4 0 7 1q11 1 18 0q7-1 18-1zM53 408q-8 0-16-2q-7-2-13-5q-6-3-10-9q-4-6-4-16q0-10 6-18q4-4 10-6q6-2 12-2q6-2 10-2q4 0 4 0l274 1q13 0 24 0q10 1 19 7q11 10 11 22q0 8-5 14q-5 6-12 8q-10 4-21 6q-10 2-21 2q-37 2-72 1q-35-1-69-1q-36 0-70 1q-34 1-57-1zM103 227q2 7 11 9q8 1 17 2q0 0 8-1q7 0 19 0q12 0 26 0q14-1 26-1q13 0 22 1q8 0 10 0q4 1 8 0q4 0 8 1q3 0 6 0q4 0 6 0q4 0 6-2q2-2 2-6q0-2 0-8q0-4 0-11q0-6-1-12q0-6-1-9q-2-6-5-7q-3-1-8-1q-3 0-8 1q-5 0-7-1l-113 0q-5 0-10 0q-5 0-10 1q-5 1-9 3q-3 3-4 9q0 1 0 6q0 5 0 11q0 5 1 10q0 4 0 5zM680 47q9 0 18 1q8 0 16 2q12 4 16 16q3 12 3 22l0 46q0 4-1 10q0 7-2 14q-2 7-4 13q-3 7-7 9q-7 4-13 5q-7 1-13 0l-207 0l0 21l208 0q4 0 8 0q4 0 8 0q8 1 14 5q6 3 9 12q3 10-1 19q-3 9-12 13q-6 3-12 3q-6 1-12 1l-202 0q-10 0-21 0q-11 0-22-1q-11 0-17-10q-8-10-8-22q-1-5-1-12q-1-7-1-14q0-8 0-14q0-7 0-11l0-12q0-6 0-13q1-6 6-12q6-8 18-11q12-2 22-2q3 0 9 1q5 0 9 0l188 0l0-22l-193 0q-3 0-5 0q-4 0-6 0q-3 0-6 1q-4 0-6 0q-11 0-18-2q-8-2-14-11q-6-12-3-25q3-9 11-13q10-5 15-6q4-1 8-1q3 0 8 0l17 0q8 0 20 0q12 1 25 1q13 0 26-1q13 0 25 0zM714 295q8-1 17 0q9 1 16 4q7 3 12 9q5 6 5 16q0 13-8 19q-9 7-21 9q-11 3-24 3q-13 1-21 1q-4 0-9 0q-5 0-10 0q-15 0-29 0q-14 0-29 0q1 15 1 27q0 11-2 25q-1 9-4 18q-4 8-12 14q-8 5-18 5q-10 0-18-5q-6-4-10-11q-3-7-4-15q-2-5-1-12q1-6 0-12l0-34q-16 0-29 0q-13 0-25 0q-13 0-25 0q-12 0-28 0q-11 0-22-3q-10-3-16-13q-6-8-5-18q0-10 7-17q4-4 10-6q6-2 11-3q6 0 10 0q5 0 5 0zM1082 437q-5 1-21 1q-15 0-37 0q-22 0-46 0q-24 0-46 0q-22 0-37 0q-15 0-19 0q-10 0-22-2q-10-2-19-8q-5-4-9-11q-3-7-4-13q-2-7-2-12q-1-5-1-6l0-37q0-15 0-27q1-12 1-12q0-8 2-14q2-6 10-9q3-1 7-2q5-1 9-1q8 0 17 3q9 3 11 13l0 13q0 7 3 7q3 0 9 0l202 0l0-14q1-10 4-15q4-5 12-7q8-2 18-1q10 1 16 5q5 5 5 11q0 7 0 13q-1 22 0 44q1 22-1 46q-1 6-3 11q-2 5-6 11q-4 6-11 8q-6 2-14 4q-8 0-15 0q-7 0-13 1zM976 218q0 6-1 12q-1 6-3 12q-2 6-5 10q-4 5-10 7q-13 5-27 5q-14 0-27 0q-3 0-10 0q-7 0-15 0q-7 0-14 0q-7 0-11 0l-1 0q-8 0-17 0q-9 0-17-2q-8-1-14-4q-6-3-10-9q-5-7-7-16q-1-10-2-19q-1-10-1-16q0-7 0-8l0-16q0-6 0-15q0-9 1-17q0-10 0-16q1-8 1-12l0-11q0-1 0-5q0-4 0-9q0-5 2-10q0-5 2-7q5-8 10-11q4-3 12-5q2 0 8 0q4 0 9-1q5-1 11-1l78 0q11 0 23 2q11 2 21 8q8 4 10 12q4 6 4 14q2 8 1 16q-1 8-1 15zM1066 238q0 6-2 12q0 6-4 11q-3 7-8 9q-4 3-6 4q-2 2-7 2q-7 0-14-4q-5-3-8-8q-3-4-5-8q-1-4-2-8q0-2 0-3l0-165q0-2 0-11q1-9 4-15q5-10 20-12q9 0 14 2q6 2 10 6q4 4 4 8q2 4 2 8q2 4 2 10q0 6 0 11q0 0 0 5q0 5 0 12q0 6 0 13q0 7 0 10q2 1 9 1q7 0 13 0l1-42q-1-6 0-11q0-5 1-11q2-8 10-15q8-10 23-8q13 2 18 13q3 6 4 14q1 9 0 11l0 167q0 1 0 4q-1 3-2 7q-1 5-4 9q-3 4-8 8q-5 3-11 3q-10 0-17-5q-5-4-9-10q-2-4-3-11q-1-6-2-13q-1-6-1-13q0-7 0-11l0-31l-22 0zM917 132q-1-4 0-8q0-4-1-8q-2-6-6-6q-5-1-10-1l-27-1q-5 0-8 0q-3 0-6 1q-7 1-11 6q-2 3-3 7q0 6 0 6l0 16q-1 4-1 10q0 6 0 12l0 16q0 0 0 2q0 4 1 8q0 4 1 8q1 4 4 6q4 6 8 6q4 1 12 1l30 1q10 0 12-4q2-4 3-12q1-2 1-12q0-9 0-20q0-10 0-20q0-10 1-14zM905 366q-5 0-10-1q-5 0-9 1q-4 0-7 3q-3 2-3 7q0 5 1 8q3 8 8 8q5 0 11 0q14 0 31 0q17 0 31 1q2 0 10 0q8 0 20 0q12-1 26-1q14 0 26 0q12 0 20 0q8 0 10 0q2 0 6 0q3 1 6 0q3 0 5-2q2-2 2-6q0-4 1-7q0-3-3-7q-3-4-8-4q-5 0-10 0q-1 0-13 0q-12 0-31 0q-18 0-39 0q-20 0-38 0q-18 0-31 0q-12 0-12 0z"/></svg>브루맵</b><span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></a></h1>
 <a class="top-report" id="top-report" href="${reportFormUrl}" target="_blank" rel="noopener noreferrer" aria-label="제보 (Google 설문, 새 탭)"${surveyOnly}>+ 제보</a>
 <details class="account-menu"${accountOnly}>
 <summary>계정</summary>
@@ -42,8 +42,10 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <p id="sync-status" role="status"></p></div>
 </details>
 </div>
-<p style="margin:2px 0 10px;font-size:13px;color:var(--quiet);letter-spacing:-0.01em">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
+<div class="lead-line">
+<p class="lead">마시고 싶은 커피로 카페를 찾고, 다녀온 곳을 기록하세요.</p>
 <p id="load-state" role="status">카페를 불러오는 중입니다.</p>
+</div>
 <div class="search-line">
 <div class="search-field" id="search-field">
 <svg class="glyph search-glyph" aria-hidden="true"><use href="#glyph-search"></use></svg>
@@ -55,7 +57,7 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
 <span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
 </div>
-<button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">3문항 빠른 추천 <span aria-hidden="true">→</span></button>
+<button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">빠른 추천 <span aria-hidden="true">→</span></button>
 <div class="loc-line">
 <p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
 <button class="chip" id="loc-area" type="button" aria-haspopup="dialog" hidden>지역 고르기</button>
@@ -80,20 +82,17 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <p id="records-file-status" role="status"></p>
 </div>
 </details>
-<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}#shell[inert] #reset-row{display:block!important;height:44px;visibility:hidden}</style>')
+<script>if (/[?&](city|area)=/.test(location.search)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] .filter-line:has(> #area-row:empty){display:grid}</style>')
 if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) document.head.insertAdjacentHTML('beforeend', '<style>#shell[inert] #records-file{display:block!important;visibility:hidden}</style>')</script>
-<section class="filters" aria-label="필터">
-<div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 필터"></div></div>
+<section class="filters" aria-label="조건">
+<div class="filter-line"><span class="filter-label">도시</span><div class="chip-row" id="city-row" role="group" aria-label="도시 조건"></div></div>
 <div class="filter-line">
 <span class="filter-label" aria-hidden="true">지역</span>
-<div class="chip-row" id="area-row" role="group" aria-label="지역 필터"></div>
+<div class="chip-row" id="area-row" role="group" aria-label="지역 조건"></div>
 </div>
 <div class="filter-line">
 <span class="filter-label" aria-hidden="true">커피</span>
-<div class="chip-row" id="tag-row" role="group" aria-label="커피·조건 필터"></div>
-</div>
-<div class="reset-row" id="reset-row" hidden>
-<button id="reset-btn" class="reset-btn" type="button"><svg class="glyph" aria-hidden="true"><use href="#glyph-rotate-ccw"></use></svg><span>필터 초기화</span></button>
+<div class="chip-row" id="tag-row" role="group" aria-label="커피 조건"></div>
 </div>
 </section>
 <section class="card dist-card" id="map" aria-label="지역 분포">
@@ -153,13 +152,21 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <div class="dist-side">
 <p id="tile-status" hidden role="status">일부 도로 정보를 불러오지 못했어요. 카페 위치는 확인할 수 있어요.</p>
-<p class="dist-lead" id="dist-lead"></p>
 <p class="dist-cap" id="map-caption"></p>
-<p class="dist-match" id="dist-match"></p>
 </div>
 </div>
 </section>
+<div class="result-bar" id="result-bar" hidden>
+<div class="result-picked">
+<div class="result-scroll"><div class="result-conds" id="result-conds" role="group" aria-label="걸린 조건"></div></div>
+<button class="result-reset" id="reset-btn" type="button" aria-label="고른 조건 지우기" hidden>조건 지우기</button>
+</div>
+<div class="result-arrows" id="result-arrows"></div>
+<div class="result-side">
 <p class="result-count" id="result-count" tabindex="-1" data-result-count aria-live="polite"></p>
+<button class="result-go" id="result-go" type="button" aria-label="목록 보기">보기 <span aria-hidden="true">↓</span></button>
+</div>
+</div>
 <section class="pick" id="pick" aria-labelledby="pick-title" hidden>
 <p class="pick-answers" id="pick-answers"></p>
 <h2 class="pick-title" id="pick-title" tabindex="-1"></h2>
@@ -167,6 +174,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <div class="pick-actions">
 <button class="chip" id="pick-all" type="button"></button>
 <button class="chip" id="pick-again" type="button" aria-haspopup="dialog">다시 고르기</button>
+<button class="result-reset" id="pick-clear" type="button" aria-label="고른 조건 지우기">조건 지우기</button>
 </div>
 </section>
 <section class="card list-card" id="cafes" aria-label="카페 목록">
@@ -195,6 +203,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
       </form>
     </article></section>
 </div>
+<p class="float-note" id="detail-note" role="status" hidden></p>
 <aside class="detail" id="detail" hidden aria-label="카페 상세">
 <div class="detail-head">
 <div class="detail-title-wrap">
@@ -243,15 +252,23 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <p id="share-status" role="status"></p>
 <input class="share-url" id="share-url" type="text" readonly aria-label="공유할 주소" hidden />
-<p id="record-scope"></p><p id="record-status" role="status"></p>
+<div class="record-note"><p id="record-scope"></p><p id="record-status" role="status"></p></div>
 <section class="d-block">
 <h3 class="block-label">방문 도장</h3>
+<div class="visit-card" id="visit-card">
+<div class="visit-slot" id="visit-slot" aria-hidden="true">
+<svg class="visit-empty" viewBox="0 0 104 104"><circle cx="52" cy="52" r="48" /><use href="#glyph-pin" x="37.5" y="32.5" width="29" height="39" /></svg>
+<svg class="visit-stamp" viewBox="0 0 104 104"><circle class="visit-wave" cx="52" cy="52" r="48" /><g class="visit-ink"><circle cx="52" cy="52" r="48" /><circle cx="52" cy="52" r="42" /><use href="#glyph-pin" x="37" y="13.5" width="30" height="30" /><text x="52" y="62">방문</text><text class="visit-day" id="visit-day" x="52" y="79"></text></g></svg>
+</div>
+<div class="visit-side">
 <button class="btn-stamp" id="d-visit" type="button" aria-pressed="false">
 <svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg><span id="d-visit-label">방문 도장 찍기</span>
 </button>
 <div class="date-field">
 <label class="date-label" for="d-date">방문일</label>
 <input id="d-date" type="date" />
+</div>
+</div>
 </div>
 </section>
 <section class="d-block">
@@ -266,20 +283,21 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <button id="report-this">정보 수정 요청</button>
 </div>
 </section>
+<section class="d-block" id="d-nearby" aria-labelledby="d-nearby-title" hidden>
+<h3 class="block-label" id="d-nearby-title">근처 카페 · 직선거리</h3>
+<ul class="nearby-list" id="d-nearby-list"></ul>
+</section>
 <section class="d-block" id="d-report" aria-labelledby="d-report-title"${surveyOnly}>
 <h3 class="block-label" id="d-report-title">틀린 정보가 있나요?</h3>
 <a class="link-btn report-link" id="d-report-link" target="_blank" rel="noopener noreferrer">폐업·메뉴 수정 제보</a>
 <p class="report-note">Google 설문이 새 탭에서 열려요. 카페 이름과 주소를 미리 채워 드려요.</p>
-</section>
-<section class="d-block" id="d-nearby" aria-labelledby="d-nearby-title" hidden>
-<h3 class="block-label" id="d-nearby-title">근처 카페 · 직선거리</h3>
-<ul class="nearby-list" id="d-nearby-list"></ul>
 </section>
 </div>
 </aside>
 </div>
 <div class="backdrop" id="backdrop" hidden></div>
 <dialog class="quick" id="quick" aria-labelledby="quick-title">
+<p class="float-note" id="quick-note" role="status" hidden></p>
 <div class="quick-body">
 <div class="quick-head">
 <button class="icon-btn" id="quick-prev" type="button" aria-label="이전 질문"><svg class="glyph" aria-hidden="true"><use href="#glyph-left"></use></svg></button>
@@ -289,6 +307,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <h2 class="quick-title" id="quick-title" tabindex="-1" aria-describedby="quick-step quick-hint"></h2>
 <p class="quick-hint" id="quick-hint"></p>
 <div id="quick-options"></div>
+<div class="quick-more" id="quick-more" hidden><button id="quick-down" type="button" aria-label="아래로 더 보기"><svg class="glyph" aria-hidden="true"><use href="#glyph-left"></use></svg></button></div>
 <div class="quick-actions" id="quick-actions">
 <button class="btn-soft" id="quick-again" type="button">다시 고르기</button>
 <button class="btn-soft quick-map" id="quick-map" type="button">지도에서 보기</button>
@@ -298,6 +317,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 
 export default function Page() {
   return <>
+    <script async src={startWatch} />
     <main id="home" dangerouslySetInnerHTML={{ __html: publicShell }} />
     <BrewMapRuntime />
   </>;

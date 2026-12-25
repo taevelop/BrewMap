@@ -16,9 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Validate
+  checks:
+    name: Source and data
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository
@@ -47,6 +48,29 @@ jobs:
       - name: Test region registration SQL
         run: npm run test:region
 
+  # 화면 검사가 가장 오래 걸린다. 계정을 끈 빌드와 켠 빌드를 따로 돌려 기다리는 시간을 줄인다.
+  app:
+    name: App (accounts ${{ matrix.accounts && 'on' || 'off' }})
+    strategy:
+      matrix:
+        accounts: [false, true]
+    env:
+      NEXT_PUBLIC_ENABLE_ACCOUNTS: ${{ matrix.accounts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Build Next.js app
         run: npm run build
 
@@ -56,7 +80,16 @@ jobs:
       - name: Check search and share metadata
         run: npm run test:seo
 
-      - name: Test the account build
-        env:
-          NEXT_PUBLIC_ENABLE_ACCOUNTS: 'true'
-        run: npm run build && npm run test:explore && npm run test:seo
+      - name: Test weak signal, offline and new deployments
+        run: npm run test:signal
+
+  # 병합에 필요한 검사 이름이다. 위의 검사가 모두 통과해야 통과한다.
+  validate:
+    name: Validate
+    needs: [checks, app]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require every check
+        run: test "${{ needs.checks.result }} ${{ needs.app.result }}" = "success success"

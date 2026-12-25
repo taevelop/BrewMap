@@ -30,13 +30,15 @@ const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const esc = (text) => String(text).replace(/[&<>"']/g, (char) => escapes[char]);
 const glyph = (name) => `<svg class="glyph" aria-hidden="true"><use href="#glyph-${name}"></use></svg>`;
 
-export function cafeRowHtml({ id, name, area, address, tags, confidence, verifiedAt, saved, visited, distance, memo, active, fit }) {
+// tags 의 앞쪽 chosen 개는 사용자가 필터로 고른 메뉴다. 「+4」에 가리지 않게 모두 보여 준다.
+export function cafeRowHtml({ id, name, area, address, tags, chosen = 0, confidence, verifiedAt, saved, visited, distance, memo, active, fit }) {
   const marks =
     (saved ? `<span class="tag tag-saved">${glyph('bookmark')}저장</span>` : '') +
     (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '');
-  const more = tags.length > 4 ? ` <span class="row-more">+${tags.length - 4}</span>` : '';
+  const shown = Math.max(4, chosen);
+  const more = tags.length > shown ? ` <span class="row-more">+${tags.length - shown}</span>` : '';
   const menu = tags.length
-    ? esc(tags.slice(0, 4).join(' · ')) + more
+    ? tags.slice(0, shown).map((tag, i) => (i < chosen ? `<b>${esc(tag)}</b>` : esc(tag))).join(' · ') + more
     : '<span class="row-more">메뉴 미확인</span>';
   const pill =
     confidence === 'X'

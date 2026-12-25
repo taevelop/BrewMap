@@ -25,9 +25,10 @@ npm run test:region
 npm run build
 npm run test:explore
 npm run test:seo
+npm run test:signal
 ```
 
-`test:explore`와 `test:seo`는 빌드한 뒤 실행합니다. `test:explore`에는 Chrome이 필요합니다.
+`test:explore`, `test:seo`, `test:signal`은 빌드한 뒤 실행합니다. `test:explore`와 `test:signal`에는 Chrome이 필요합니다.
 
 ## 배포와 미리보기
 

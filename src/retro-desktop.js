@@ -843,7 +843,7 @@ export function createRetroDesktop({
     root.innerHTML = `
       <div class="retro-desktop" data-retro-shell>
         <header class="retro-desktop-topbar">
-          <strong class="retro-brand"><img src="./assets/brewmap-brand-icon.svg" alt="" width="24" height="24" />BREWMAP</strong>
+          <a class="retro-brand" href="/" aria-label="BREWMAP 처음 화면으로"><img src="./assets/brewmap-brand-icon.svg" alt="" width="24" height="24" />BREWMAP</a>
           <nav aria-label="Retro desktop 메뉴">
             <button type="button">파일</button>
             <button type="button" data-open-program="local-zine">발견</button>
