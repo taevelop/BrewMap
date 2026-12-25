@@ -133,6 +133,12 @@ const settled = (page, selector) => page.locator(selector).evaluate((e) => Promi
 // 새 목록에서 빠진, 목록 맨 앞의 카페.
 const closed = sortCafes(catalog)[0];
 const withoutClosed = catalog.filter((c) => c.id !== closed.id);
+// 「새로 보기」로 새 목록이 열릴 때까지 기다린다. 다시 여는 사이의 빈 화면에도 닫은 카페가 없으므로 목록이 나왔는지 함께 본다.
+const renewed = (page) =>
+  page.waitForFunction(
+    (id) => document.querySelector('#shell:not([inert]) #list .row') && !document.querySelector(`#list [data-id="${id}"]`),
+    closed.id,
+  );
 
 const checks = {
   // 파일마다 17초씩 늦어 1분 넘게 걸리므로 먼저 시작한다.
@@ -220,7 +226,7 @@ const checks = {
     await context.setOffline(true);
     await context.setOffline(false);
     await note(page).getByRole('button', { name: '새로 보기' }).click({ timeout: 20000 });
-    await page.waitForFunction((id) => !document.querySelector(`#shell[inert], #list [data-id="${id}"]`), closed.id);
+    await renewed(page);
     assert.equal(await note(page).isVisible(), false);
     await context.close();
   },
@@ -396,7 +402,7 @@ const checks = {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       // 쓰던 메모를 저장하고 최신 목록을 연다.
       await reload.click();
-      await page.waitForFunction((id) => !document.querySelector(`#shell[inert], #list [data-id="${id}"]`), closed.id);
+      await renewed(page);
       assert.match(await page.evaluate(() => localStorage.getItem('brewmap.guest.v2')), /창가 자리/);
       await context.close();
       server.cafes = catalog;
@@ -440,7 +446,7 @@ const checks = {
           await page.waitForSelector('#quick:not(.is-turning)');
         } else await page.click('#map-zoom-in');
         const before = await pressable(page, view);
-        const zoom = await page.locator('#map-zoom-badge').innerText();
+        const seenMap = await page.locator('#dist-svg').getAttribute('viewBox');
 
         await recover(context, server);
         const reload = page.locator(view === '#quick' ? '#quick-note' : '#detail-note').getByRole('button', { name: '새로 보기' });
@@ -450,7 +456,7 @@ const checks = {
         const box = await reload.boundingBox();
         assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.y >= 0 && box.x + box.width <= width, at + JSON.stringify(box));
         await reload.click();
-        await page.waitForFunction((id) => !document.querySelector(`#shell[inert], #list [data-id="${id}"]`), closed.id);
+        await renewed(page);
         // 보던 자리와 고르던 답이 그대로다.
         if (view === '#quick') {
           assert.match(await page.locator('#quick-step').innerText(), /^2/, at);
@@ -459,11 +465,42 @@ const checks = {
           assert.equal(await page.locator('#quick-options button').nth(1).getAttribute('aria-pressed'), 'true', at);
         } else {
           assert.equal(await page.locator('#dist-map-wrap').evaluate((e) => e.classList.contains('is-expanded')), true, at);
-          assert.equal(await page.locator('#map-zoom-badge').innerText(), zoom, at);
+          assert.equal(await page.locator('#dist-svg').getAttribute('viewBox'), seenMap, at);
         }
         await context.close();
         server.cafes = catalog;
       }
+    }
+  },
+  // 누르는 사이 연결됐다는 신호가 또 와도 버튼을 새로 만들지 않는다. 새로 만들면 손을 뗄 때 눌리지 않고 키보드 초점도 잃는다.
+  async '새로 보기 keeps the press and the focus when the connection comes back again'({ base, server, visited }) {
+    for (const [open, place] of [[null, '#load-state'], ['#map-expand-btn', '#detail-note'], ['#quick-open', '#quick-note']]) {
+      const { context, page } = await visited();
+      server.cafes = withoutClosed;
+      if (open) await page.click(open);
+      server.set('hang');
+      await page.goto(base);
+      await opened(page);
+      await recover(context, server);
+      const reload = page.locator(place).getByRole('button', { name: '새로 보기' });
+      await reload.waitFor({ timeout: 20000 });
+      const again = () =>
+        page.evaluate(async () => {
+          dispatchEvent(new Event('online'));
+          await new Promise((done) => setTimeout(done, 100));
+        });
+      await again();
+      await reload.focus();
+      await again();
+      assert.equal(await reload.evaluate((e) => e === document.activeElement), true, place + ' focus');
+      const { x, y, width, height } = await reload.boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      await again();
+      await page.mouse.up();
+      await renewed(page);
+      await context.close();
+      server.cafes = catalog;
     }
   },
   async 'a memo that cannot be saved is not lost by 새로 보기 in the quick pick'({ base, server, visited }) {

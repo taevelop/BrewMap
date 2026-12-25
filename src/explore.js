@@ -9,7 +9,7 @@ import { lineY, nameLines, nameShape, nameSize, PICKS, placeName } from './map-n
 import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
-import { cafeRowHtml, tagSorter, TAGS } from './cafe-row.js';
+import { cafeRowHtml, menuHtml, menuOf, plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from './cafe-row.js';
 import { COFFEES, EXTRAS, inPlace, pickCafes, placesIn } from './quick-pick.js';
 export function mountExplore({ cafes, records, startReport, tagLabel, partialList }) {
   const $ = (id) => document.getElementById(id);
@@ -47,22 +47,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     tileMap = null;
     buildDist();
     document.querySelector('.dist-title').textContent = (city === 'all' ? '전국' : city) + ' 분포';
-    const quick = $('quick-chips');
-    quick.querySelectorAll('[data-area-key]').forEach((b) => b.remove());
-    const suggestions = [
-      ['디카페인', 'decaf'],
-      ['드립', 'filter_coffee'],
-      ['원두', 'bean_sales'],
-    ];
-    AREAS.slice(0, 3).forEach(([key, label], i) => {
-      const tag = [...suggestions.slice(i), ...suggestions.slice(0, i)].find(([, code]) =>
-        CAFES.some((c) => c.area === key && c.capabilities.includes(code)),
-      );
-      const b = el('button', 'chip', label + (tag ? ' ' + tag[0] : ''));
-      b.dataset.areaKey = key;
-      b.dataset.tag = tag ? tag[1] : '';
-      quick.append(b);
-    });
   }
 
   function areaChip(key, label) {
@@ -91,13 +75,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   );
   const districtNames = new Set(districts.map((d) => d.name));
   const districtOf = new Map(cafes.map((c) => [c.id, c.address.split(' ').find((w) => districtNames.has(w))]));
-  var SOURCE_LABEL = {
-    admin_verified: '운영자 확인',
-    owner_verified: '사장님 확인',
-    user_report: '사용자 제보',
-    menu_photo: '메뉴판 확인',
-    unverified: '검증 대기',
-  };
   var AREA_LABEL = {};
   var TAG_LABEL = {};
   var byId = new Map();
@@ -105,7 +82,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   TAGS.forEach(function (pair) {
     TAG_LABEL[pair[0]] = pair[1];
   });
-  const orderedTags = tagSorter(cafes);
   cafes.forEach(function (c) {
     AREA_LABEL[c.area] = c.areaName;
     const district = districtOf.get(c.id);
@@ -180,9 +156,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       return '대략적인 위치예요(오차 ' + about(userError) + '). 거리는 표시하지 않고, 순서도 실제와 다를 수 있어요. 지역을 고르면 더 정확해요.';
     return '';
   }
-  // 좁은 화면에서 날짜 중간에 줄이 바뀌지 않게 한 덩어리로 둔다.
-  function dateLabel(c) {
-    return el('span', 'date-label-text', c.verified_at ? '자료 정리 ' + c.verified_at : '');
+  // 도시가 섞여 보일 때만 동네 앞에 도시를 붙인다.
+  const placeOf = (c) => (city === 'all' ? c.city + ' ' : '') + c.areaName;
+  // 고른 메뉴를 앞에 놓고 굵게 적는다.
+  function menuLine(c) {
+    const menu = shortMenuOf(c, view.tags);
+    const chosen = menu.filter((t) => view.tags.has(t));
+    return {
+      tags: [...chosen, ...menu.filter((t) => !view.tags.has(t))].map((t) => TAG_LABEL[t] || tagLabel(t)),
+      chosen: chosen.length,
+      confidence: c.confidence,
+    };
   }
   var TAG_SYNONYM = {
     espresso_machine: '에스프레소 아메리카노 라떼 카페라떼 카푸치노 espresso americano latte',
@@ -322,7 +306,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var dName = document.getElementById('d-name');
   var dSub = document.getElementById('d-sub');
   var dAddress = document.getElementById('d-address');
-  var dFacts = document.getElementById('d-facts');
   const dMap = document.getElementById('d-map');
   const previewMap = createDetailMap(dMap);
   var dMapLinks = document.getElementById('d-map-links');
@@ -361,15 +344,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       $('city-row').append(chip.btn);
       cityChips.set(key, chip);
     }
-    TAGS.forEach(function (pair) {
-      var code = pair[0],
-        label = pair[1];
+    for (const [code, label] of TAGS) {
+      // 거의 모든 카페에 있어 걸러지지 않는다. 검색과 예전 주소로는 계속 고를 수 있다.
+      if (code === 'espresso_machine') continue;
       var chip = makeChip(label, code, function () {
         toggleTag(code);
       });
       tagRow.appendChild(chip.btn);
       tagChips.set(code, chip);
-    });
+    }
   }
   // 마우스로는 줄을 옆으로 밀 수 없어, 가려진 버튼이 있는 쪽에 화살표를 둔다. 손가락으로 쓰는 화면에서는 CSS 가 숨긴다.
   // 줄의 버튼은 모두 Tab 으로 갈 수 있으므로 화살표는 초점을 받지 않는다.
@@ -417,7 +400,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     showDistrictChip(code);
     fitAreaBounds(code);
     render();
-    // 추천 검색이나 지도로 고른 지역 버튼이 줄 밖에 있으면 보이는 곳까지 옮긴다.
+    // 지도나 빠른 추천으로 고른 지역 버튼이 줄 밖에 있으면 보이는 곳까지 옮긴다.
     if (show && areaChips.has(code)) showChip(areaRow, areaChips.get(code).btn);
   }
   function toggleTag(code) {
@@ -457,18 +440,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       lack: answers(answer).filter(([key]) => key === lack).map(label)[0],
     };
   }
-  const rowHtml = (c) => {
-    const tags = orderedTags(c);
-    const chosen = tags.filter((t) => view.tags.has(t));
-    return cafeRowHtml({
+  const rowHtml = (c) =>
+    cafeRowHtml({
       id: c.id,
       name: c.name,
-      area: AREA_LABEL[c.area] || c.area,
+      area: placeOf(c),
       address: c.address,
-      tags: [...chosen, ...tags.filter((t) => !view.tags.has(t))].map((t) => TAG_LABEL[t] || tagLabel(t)),
-      chosen: chosen.length,
-      confidence: c.confidence,
-      verifiedAt: c.verified_at,
+      ...menuLine(c),
       saved: saved.has(c.id),
       visited: visits.has(c.id),
       distance: distLabel(c),
@@ -476,7 +454,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       active: c.id === activeId,
       fit: currentPick()?.lacks.has(c.id) ? fitOf(view, currentPick().lacks.get(c.id)) : null,
     });
-  };
   let limit = 40;
   function renderList(items) {
     const visible = items.slice(0, limit);
@@ -770,7 +747,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
     var zoomed = mapCam.z > 1.04;
     mapZoomResetBtn.hidden = !zoomed;
-    mapZoomBadge.hidden = !zoomed;
     if (openDistrict && openDistrict.view !== distSvg.getAttribute('viewBox')) openDistrict = null;
     updateClusterVisibility();
     renderUserDot();
@@ -789,6 +765,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     uncoverNumbers(bounds, (c) => districtOf.get(c.id) === name, lastDistItems);
     districtZoom = mapCam.z;
     open();
+    // 방금 나온 구 이름을 역 이름이 피한다.
+    renderLabels();
   }
   function mapCaption() {
     if (openDistrict && !lastDistItems.some((c) => districtOf.get(c.id) === openDistrict.name)) {
@@ -809,9 +787,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 끄는 동안 자주 불리므로 바뀐 글자만 쓴다.
     const write = (node, text) => node.textContent === text || (node.textContent = text);
     write($('map-caption'), mapCaption());
-    // 큰 지도에서는 아래 안내가 가려지므로, 누른 구를 배율 자리에 보여 준다. 숫자 원이 없으면 카페가 없다고 적는다.
+    // 큰 지도에서는 아래 안내가 가려지므로, 누른 구를 지도 안에 보여 준다. 숫자 원이 없으면 카페가 없다고 적는다.
     const none = openDistrict && !lastDistItems.some((c) => districtOf.get(c.id) === openDistrict.name);
-    write(mapZoomBadge, openDistrict ? openDistrict.name + (none ? ' 카페 없음' : '') : mapCam.z.toFixed(1) + 'x');
+    mapZoomBadge.hidden = !openDistrict;
+    write(mapZoomBadge, openDistrict ? openDistrict.name + (none ? ' 카페 없음' : '') : '');
   }
   function renderUserDot() {
     if (!userDotLayerEl) return;
@@ -872,7 +851,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     });
   }
   function cafeMapLabel(c) {
-    return c.name + (visits.has(c.id) ? ', 방문' : '') + (saved.has(c.id) ? ', 저장' : '') + ', 미리보기';
+    return shortName(c.name) + (visits.has(c.id) ? ', 방문' : '') + (saved.has(c.id) ? ', 저장' : '') + ', 미리보기';
   }
   function setMapButton(node, on) {
     node.setAttribute('tabindex', on ? '0' : '-1');
@@ -881,7 +860,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   const dotRadius = (id) => (id === previewId ? 5.8 : 4.2);
   function sizeDot(dot, id) {
     dot.setAttribute('r', (dotRadius(id) / mapCam.z).toFixed(4));
-    dot.style.strokeWidth = ((id === previewId ? 1.8 : 1.1) / mapCam.z).toFixed(4);
+    dot.style.strokeWidth = ((id === previewId ? 1.8 : 1.6) / mapCam.z).toFixed(4);
   }
   function paintDot(dot, id) {
     const kind = !shownIds.has(id) ? 'base' : visits.has(id) ? 'visit' : saved.has(id) ? 'saved' : 'on';
@@ -1036,13 +1015,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function layName(width, max) {
     pen.font = '700 13px ' + getComputedStyle(distSvg).fontFamily;
     const wide = (text) => pen.measureText(text).width;
-    const { name } = byId.get(previewId);
+    const name = shortName(byId.get(previewId).name);
     const lines = nameLines(name, wide, Math.min(max, width - 60) - wide(' ›'));
     lines.push(lines.pop() + ' ›');
     return { max, lines, ...nameSize(lines, wide) };
   }
   function drawName(width, { max, lines, w, h }) {
-    const { name } = byId.get(previewId);
+    const name = shortName(byId.get(previewId).name);
     const make = (tag, attrs, ...children) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
       for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -1231,6 +1210,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     }
   }
   const PIN = 10;
+  // 숫자 원의 가장자리에서 옅은 바깥 테두리 끝까지의 너비.
+  const RIM = 3.5;
   // 가까이 붙은 추천 카페를 겹치지 않을 만큼만 벌린다.
   function spreadPins(pins, z = mapCam.z) {
     const apart = (2 * PIN + 2) / z;
@@ -1386,9 +1367,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const single = (streetView || pinned) && g.n === 1;
       const chosen = single && g.firstId === previewId;
       var baseR = numberSize(g) * (chosen ? 1.2 : 1);
-      clusterSpots.push([cx, cy, baseR + (chosen ? 3.5 : 1), g.cafes]);
+      clusterSpots.push([cx, cy, baseR + RIM, g.cafes]);
       var r = (baseR / zScale).toFixed(5);
-      var sw = (1.3 / zScale).toFixed(5);
+      var sw = (3.6 / zScale).toFixed(5);
       var fs = ((national ? 10 : 9) / zScale).toFixed(5);
       var wrap = document.createElementNS(NS, 'g');
       wrap.setAttribute('class', 'dist-cluster' + (pinned ? ' is-pick' : '') + (chosen ? ' is-selected' : ''));
@@ -1400,7 +1381,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       );
       for (const [name, radius] of [
         ['hit', Math.max(baseR, Math.min(22 / pxPerUnit, nearest / 2))],
-        ['ring', baseR + 2.5],
+        ['ring', baseR + RIM - 1],
       ]) {
         const circle = document.createElementNS(NS, 'circle');
         circle.setAttribute('class', 'dist-cluster-' + name);
@@ -1976,29 +1957,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var dpTitle = document.getElementById('dp-title');
   var dpMeta = document.getElementById('dp-meta');
   var dpTags = document.getElementById('dp-tags');
-  var dpStatus = document.getElementById('dp-status');
   var dpClose = document.getElementById('dp-close');
   var dpOpen = document.getElementById('dp-open');
   function showMapPreview(id) {
     var c = byId.get(id);
     if (!c) return;
     previewId = id;
-    dpTitle.textContent = c.name;
-    dpMeta.textContent = [AREA_LABEL[c.area] || c.area, c.address, distLabel(c)].filter(Boolean).join(' · ');
-    dpTags.textContent = '';
-    var tags = orderedTags(c);
-    if (tags.length === 0) {
-      dpTags.appendChild(el('span', 'tag-pill', '메뉴 미확인'));
-    } else {
-      tags.slice(0, 4).forEach(function (t) {
-        dpTags.appendChild(el('span', 'tag-pill', TAG_LABEL[t] || tagLabel(t)));
-      });
-      if (tags.length > 4) dpTags.appendChild(el('span', 'tag-pill', '+' + (tags.length - 4)));
-    }
-    dpStatus.replaceChildren(
-      (c.confidence !== 'X' ? '메뉴 확인' : '메뉴 미확인') + (c.verified_at ? ' · ' : ''),
-      dateLabel(c),
-    );
+    dpTitle.textContent = shortName(c.name);
+    dpMeta.textContent = [placeOf(c), shortAddress(c.address), distLabel(c)].filter(Boolean).join(' · ');
+    dpTags.innerHTML = menuHtml(menuLine(c));
     dpEl.hidden = false;
     markPreview();
     // 큰 지도에서는 미리보기가 지도 아래쪽을 덮는다. 고른 카페가 그 밑이나 지도 밖에 있으면 보이는 곳까지 지도를 민다.
@@ -2058,6 +2025,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       btns[i].classList.toggle('is-on', on);
       btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    // 방문 기록이 없으면 「전체」와 같다. 보고 있을 때는 마지막 도장을 지워도 남겨 지금 어디인지 보인다.
+    tabsEl.querySelector('[data-tab=unvisited]').hidden = !visits.size && view.tab !== 'unvisited';
+    // 기록이 없으면 지도의 색이 하나뿐이다.
+    $('legend').hidden = !visits.size && !saved.size;
     // 파일로 옮기는 것은 이 기기의 기록이다. 계정 기록을 볼 때는 숨긴다.
     $('records-file').hidden = !!records.account || !['saved', 'visit'].includes(view.tab);
   }
@@ -2211,9 +2182,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (resultBar.hidden) listEl.querySelector('.row')?.focus({ preventScroll: true });
   }
   function syncResultGo() {
-    // 줄이 목록 바로 위 제자리에 있어도 첫 카페가 화면 아래에 있으면 버튼을 남긴다.
+    // 줄이 목록 바로 위 제자리에 있어도 첫 카페가 화면 아래에 있으면 버튼을 남긴다. 카페가 없으면 볼 목록이 없다.
     const top = listTop();
-    $('result-go').hidden = top < resultBar.getBoundingClientRect().bottom + 24 && top < window.innerHeight - 60;
+    $('result-go').hidden = listCard.hidden || top < resultBar.getBoundingClientRect().bottom + 24 && top < window.innerHeight - 60;
   }
   // 목록으로 부드럽게 가는 중인지. 스크롤이 이어지는 동안 늘리고, 멈추면 곧 끝난다.
   let goingUntil = 0;
@@ -2298,7 +2269,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     $('pick-how').textContent = more
       ? pickedFrom
         ? '조건에 맞는 카페 중 지금 위치에서 가까운 곳부터 골랐어요. ' + others
-        : '순위가 아니에요. 답에 따라 정해진 방식으로 섞어서 골라요. 같은 답이면 같은 카페가 나와요.'
+        : '순위가 아니에요. 답에 맞는 카페 중에서 골랐어요.'
       : total
         ? '조건에 모두 맞는 카페를 ' + (pickedFrom ? '가까운 곳부터 ' : '') + '빠짐없이 보여 줘요. 순위가 아니에요.'
         : picks.length
@@ -2373,35 +2344,21 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     };
     applyMapCam();
     // 표시가 지도 끝에서 잘리지 않게 그 크기만큼 여유를 둔다. 위쪽에는 이름표가 들어갈 높이(46px)도 둔다.
-    const rim = (PIN + 2) / z;
+    const rim = (PIN + RIM) / z;
     const name = 46 / (Math.min(distSvg.clientWidth / mapW, distSvg.clientHeight / mapH) || 1) / z;
     uncoverNumbers(boundsOf(spots.flatMap(([x, y]) => [[x - rim, y - rim - name], [x + rim, y + rim]])), inPicks, picks);
     return true;
   }
   function populateDetail(c) {
     dName.textContent = c.name;
-    dSub.textContent = c.city + ' · ' + c.areaName;
-    dAddress.textContent = c.address;
-    dFacts.textContent = '';
+    dSub.textContent = c.areaName;
+    dAddress.textContent = plainAddress(c.address);
     $('d-how').open = false;
-    if (c.confidence === 'X') {
-      var gp = el('span', 'grade-pill grade-x', '확인 대기');
-      gp.setAttribute('aria-label', '메뉴 확인 대기');
-      dFacts.appendChild(gp);
-      dFacts.appendChild(document.createTextNode(' · 커피 메뉴를 확인하고 있습니다.'));
-    } else {
-      var gp = el('span', 'grade-pill grade-ok', '메뉴 확인');
-      gp.setAttribute('aria-label', '메뉴 확인됨');
-      dFacts.appendChild(gp);
-      dFacts.append(
-        document.createTextNode(
-          ' · ' +
-            (SOURCE_LABEL[c.verification_source] || c.verification_source) +
-            (c.verified_at ? ' · ' : ''),
-        ),
-        dateLabel(c),
-      );
-    }
+    const [year, month, day] = (c.verified_at || '').split('-').map(Number);
+    $('d-checked').hidden = !day;
+    $('d-checked').textContent = day
+      ? year + '년 ' + month + '월 ' + day + '일에 정리했어요. 매장을 방문한 날은 아니에요.'
+      : '';
     for (const [i, key] of ['naver', 'kakao', 'google'].entries()) {
       const link = dMapLinks.querySelectorAll('a')[i];
       link.href = c.links[key];
@@ -2415,15 +2372,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
         : '이 기기에만 기록됩니다. 브라우저 데이터를 지우면 기록도 사라져요.';
 
-    dTags.textContent = '';
-    var dt = orderedTags(c);
-    if (dt.length === 0) {
-      dTags.appendChild(el('span', 'tag-pill', '메뉴 미확인'));
-    } else {
-      dt.forEach(function (t) {
-        dTags.appendChild(el('span', 'tag-pill', TAG_LABEL[t] || tagLabel(t)));
-      });
-    }
+    dTags.replaceChildren(
+      ...[...(c.confidence === 'X' ? ['메뉴 미확인'] : []), ...menuOf(c).map((t) => TAG_LABEL[t] || tagLabel(t))].map((label) =>
+        el('span', 'tag-pill', label),
+      ),
+    );
     dMemo.value = drafts.get(c.id) ?? memos.get(c.id) ?? '';
     dMemoStatus.textContent = drafts.has(c.id) ? '아직 저장하지 못한 메모예요. 다시 저장해 주세요.' : '';
     dMemoStatus.classList.toggle('is-error', drafts.has(c.id));
@@ -2440,7 +2393,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function showNearby(c) {
     const near = cafes
       .filter((o) => o.id !== c.id)
-      .map((o) => ({ id: o.id, name: o.name, m: distM(c, o) }))
+      .map((o) => ({ id: o.id, name: shortName(o.name), m: distM(c, o) }))
       .filter((o) => o.m <= 1000)
       .sort((a, b) => a.m - b.m)
       .slice(0, 3);
@@ -2729,8 +2682,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         : ['어떤 커피를 마시고 싶나요?', '어떤 카페가 좋나요?'][step];
     $('quick-prev').hidden = areaOnly ? quick.level === firstLevel : step === 0;
     $('quick-actions').hidden = step !== 3;
-    if (step === 0) drawTagStep('coffee', COFFEES, '등록된 메뉴 기준');
-    else if (step === 1) drawTagStep('extra', EXTRAS, '등록된 정보 기준');
+    if (step === 0) drawTagStep('coffee', COFFEES);
+    else if (step === 1) drawTagStep('extra', EXTRAS);
     else if (step === 2) drawPlaceStep();
     else drawResult();
     quickEl.scrollTop = 0;
@@ -2822,7 +2775,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     button.append(note);
     return button;
   }
-  function drawTagStep(field, codes, hint) {
+  function drawTagStep(field, codes) {
     const buttons = [...codes, ''].map((code) => {
       const name = code ? TAG_LABEL[code] : '상관없음';
       const button = quickButton(name, code, quick[field] === code, () =>
@@ -2831,7 +2784,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       return withNote(button, quickNotes[code]);
     });
     $('quick-options').replaceChildren(quickGroup($('quick-title').textContent, buttons, 'is-noted'));
-    $('quick-hint').textContent = hint;
+    $('quick-hint').textContent = '';
   }
   // 구 이름을 몰라도 고를 수 있게 그 구의 동네를 함께 적는다. 여섯 곳까지 적고 나머지는 「등」으로 줄인다.
   // 줄은 이름 사이에서만 바뀐다. 「선릉·대치」가 둘로 나뉘면 다른 동네처럼 보인다.
@@ -2925,11 +2878,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         button.type = 'button';
         button.dataset.id = c.id;
         const head = el('span', 'quick-cafe-head');
-        head.append(el('b', '', c.name));
+        head.append(el('b', '', shortName(c.name)));
         if (lack) head.append(el('span', 'fit-lack', '일부 일치 ' + has.length + '/' + (has.length + 1)));
-        const place = [c.areaName, c.address, pickSpot() && distLabel(c)].filter(Boolean);
+        const place = [c.areaName, shortAddress(c.address), pickSpot() && distLabel(c)].filter(Boolean);
         button.append(head, el('span', 'quick-cafe-place', place.join(' · ')));
-        if (has.length) button.append(el('span', 'quick-cafe-fit', '일치: ' + has.join(' · ')));
+        // 모두 맞으면 카페마다 같은 말이 되풀이된다. 빠진 조건이 있을 때만 적는다.
+        if (lack && has.length) button.append(el('span', 'quick-cafe-fit', '일치: ' + has.join(' · ')));
         if (lack) button.append(el('span', 'quick-cafe-fit is-lack', '빠짐: ' + lack));
         button.onclick = () => openFromResult(c.id);
         const item = el('li');
@@ -2991,7 +2945,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   let gliding = false;
   for (const type of ['scrollend', 'wheel', 'touchmove']) quickEl.addEventListener(type, () => (gliding = false), { passive: true });
   function syncMore() {
-    const end = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
+    const actions = $('quick-actions');
+    const floor = actions.hidden ? quickEl.getBoundingClientRect().bottom : actions.getBoundingClientRect().top;
+    // 마지막 답이 몇 px 만 가렸으면 다 보이는 것으로 본다. 그때 화살표를 두면 답을 더 가린다.
+    const end = $('quick-options').getBoundingClientRect().bottom <= floor + 10;
     // 잇따라 누르던 손가락이 드러난 답을 누르지 않게, 화살표를 눌러 끝까지 내려갔으면 사라진 때부터 다시 잰다.
     if (end && gliding && !$('quick-more').hidden) holdTap(quickDown);
     // 키보드로 끝까지 내리면 화살표가 사라진다. 초점은 막 드러난 마지막 답으로 옮긴다.
@@ -3248,17 +3205,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     render();
     searchInput.focus();
   });
-  var quickChips = document.getElementById('quick-chips');
-  if (quickChips) {
-    quickChips.addEventListener('click', function (ev) {
-      const b = ev.target.closest('[data-area-key]');
-      if (!b) return;
-      clearSearch();
-      view.tags = new Set(b.dataset.tag ? [b.dataset.tag] : []);
-      view.tab = 'all';
-      setArea(b.dataset.areaKey);
-    });
-  }
   resetBtn.onclick = $('pick-clear').onclick = () =>
     clearFromBar(() => {
       if (city !== 'all') chooseCity('all');
@@ -3562,7 +3508,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     searchClear.hidden = !view.q;
     if (params.get('pick') === '1' && city !== 'all' && view.tab === 'all' && !view.q) startPick();
     else render();
-    if (view.tags.size) showChip(tagRow, tagRow.querySelector('.is-on'));
+    const on = tagRow.querySelector('.is-on');
+    if (on) showChip(tagRow, on);
   }
   buildChips();
   distSvg.setAttribute('role', 'group');

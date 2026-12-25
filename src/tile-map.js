@@ -95,6 +95,8 @@ export function createTileMap(svg, cafes, bounds, onStations) {
       }
       const zoom = Math.min(14, Math.round(level));
       const span = 256 / 2 ** zoom;
+      // 타일은 14단계까지만 있어 더 확대하면 도로도 함께 커진다. 카페 숫자보다 굵어지지 않게 늦춘다.
+      layer.style.setProperty('--road-scale', 2 ** (Math.min(0, zoom - level) / 2));
       // Include the extra area exposed by SVG's xMidYMid meet at wide or tall aspect ratios.
       const ratio = svg.clientWidth / (svg.clientHeight || 1) || 4 / 3;
       const dx = Math.max(0, cam.h * ratio - cam.w) / 2;

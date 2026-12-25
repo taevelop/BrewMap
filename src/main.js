@@ -2937,7 +2937,6 @@ async function startExplore(root, modules) {
         lat: c.latitude,
         lng: c.longitude,
         verified_at: c.verifiedAt,
-        verification_source: c.source,
       };
     });
   const account = authenticatedSessionReady();

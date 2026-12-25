@@ -1,8 +1,9 @@
 import BrewMapRuntime from './components/BrewMapRuntime';
 import '../src/explore.css';
 import { accountsEnabled } from '../src/features.js';
+import { cityNames } from '../src/share-card.js';
 import { newCafeReportUrl, reportFormUrl } from '../src/report-form.js';
-import { cafeRowHtml, tagSorter, TAGS } from '../src/cafe-row.js';
+import { cafeRowHtml, shortMenuOf, TAGS } from '../src/cafe-row.js';
 import { sortCafes } from '../src/cafe-order.js';
 import { startNotice, startWatch } from '../src/start-notice.js';
 import catalog from '../data/public-cafes.json';
@@ -13,10 +14,9 @@ const surveyOnly = accountsEnabled ? ' hidden' : '';
 
 // 프로그램과 최신 목록을 받는 동안 볼 수 있게 첫 카페들을 미리 넣는다. 최신 목록이 오면 explore.js 가 모두 바꾼다.
 const tagLabels = new Map(TAGS);
-const orderedTags = tagSorter(catalog);
 const firstRows = sortCafes(catalog)
   .slice(0, 20)
-  .map((c) => cafeRowHtml({ ...c, tags: orderedTags(c).map((t) => tagLabels.get(t) || t) }))
+  .map((c) => cafeRowHtml({ ...c, area: cityNames[c.city] + ' ' + c.area, tags: shortMenuOf(c).map((t) => tagLabels.get(t) || t) }))
   .join('');
 
 // 프로그램을 기다리지 않고 카페 목록을 요청한다. 시간 제한은 프로그램이 온 뒤 main.js 가 잰다.
@@ -54,9 +54,6 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 </div>
 <button id="near-btn" class="near-btn" type="button" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#glyph-target"></use></svg><span>가까운 순</span></button>
 </div>
-<div id="quick-chips" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none" aria-label="추천 검색">
-<span style="white-space:nowrap;font-size:11px;color:var(--quiet)">추천 검색</span>
-</div>
 <button class="quick-open" id="quick-open" type="button" aria-haspopup="dialog">빠른 추천 <span aria-hidden="true">→</span></button>
 <div class="loc-line">
 <p class="loc-note" id="loc-note" role="status" aria-live="polite" hidden></p>
@@ -67,7 +64,7 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 <button class="tab is-on" type="button" data-tab="all" aria-pressed="true">전체</button>
 <button class="tab" type="button" id="saved" data-tab="saved" aria-pressed="false">저장</button>
 <button class="tab" type="button" data-tab="visit" aria-pressed="false">방문</button>
-<button class="tab" type="button" data-tab="unvisited" aria-pressed="false">미방문</button>
+<button class="tab" type="button" data-tab="unvisited" aria-pressed="false" hidden>미방문</button>
 </nav>
 <details class="records-file" id="records-file" hidden>
 <summary>기록을 파일로 보관하고 옮기기</summary>
@@ -98,7 +95,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <section class="card dist-card" id="map" aria-label="지역 분포">
 <div class="dist-head">
 <h2 class="dist-title" tabindex="-1">카페 분포</h2>
-<div class="legend" aria-hidden="true">
+<div class="legend" id="legend" aria-hidden="true" hidden>
 <span class="legend-item"><i class="lg-dot lg-visit"></i>방문</span>
 <span class="legend-item"><i class="lg-dot lg-saved"></i>저장</span>
 <span class="legend-item"><i class="lg-dot lg-all"></i>일반</span>
@@ -122,7 +119,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <span class="credit" id="geo-credit"><a target="_blank" rel="noopener noreferrer" href="https://www.geoboundaries.org/">© geoBoundaries</a><span id="district-credit" hidden> · citypopulation.de · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · 서울 구 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">©&nbsp;OpenStreetMap</a></span> · 경계 단순화</span>
 <span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
-<span class="map-zoom-badge" id="map-zoom-badge" hidden>1.0x</span>
+<span class="map-zoom-badge" id="map-zoom-badge" hidden></span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">
 <button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
 <button class="map-icon-btn" id="map-locate-btn" type="button" aria-label="내 위치로 이동">
@@ -144,11 +141,8 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <button class="dist-preview-close" id="dp-close" type="button" aria-label="미리보기 닫기">×</button>
 </div>
 <p class="dist-preview-meta" id="dp-meta"></p>
-<div class="dist-preview-tags" id="dp-tags"></div>
-<div class="dist-preview-foot">
-<span class="dist-preview-meta" id="dp-status"></span>
+<p class="row-tags" id="dp-tags"></p>
 <button class="dist-preview-btn" id="dp-open" type="button">상세 보기</button>
-</div>
 </div>
 <div class="dist-side">
 <p id="tile-status" hidden role="status">일부 도로 정보를 불러오지 못했어요. 카페 위치는 확인할 수 있어요.</p>
@@ -214,17 +208,18 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <div class="detail-body">
 <p class="detail-address" id="d-address"></p>
-<p class="detail-facts" id="d-facts"></p>
 <details class="how-verified" id="d-how">
 <summary>어떻게 확인했나요?</summary>
 <ul>
-<li>브루맵 운영자가 모은 자료로 상호, 주소, 커피 정보를 정리했어요.</li>
-<li>「메뉴 확인」은 화면에 나온 커피 정보가 브루맵 자료에 있다는 뜻이에요. 매장의 전체 메뉴는 아니에요.</li>
-<li>「운영자 확인」은 카페 사장님이 아니라 브루맵이 확인했다는 뜻이에요.</li>
-<li>날짜는 자료를 정리한 날이고, 매장을 방문한 날이 아니에요.</li>
-<li>정보가 틀리거나 바뀌었을 수 있으니, 가기 전에 지도나 매장에서 영업 여부와 메뉴를 확인해 주세요.</li>
+<li>브루맵이 모은 자료로 정리했어요. 매장의 전체 메뉴는 아니에요.</li>
+<li id="d-checked"></li>
+<li>바뀌었을 수 있으니, 가기 전에 지도나 매장에서 확인해 주세요.</li>
 </ul>
 </details>
+<section class="d-block">
+<h3 class="block-label">커피 메뉴와 특징</h3>
+<div class="tag-wrap" id="d-tags"></div>
+</section>
 <div class="map-frame" id="d-map">
 <div class="detail-tiles" aria-hidden="true"></div>
 <img class="detail-marker" src="/assets/brewmap-detail-pin.svg" width="36" height="48" alt="카페 위치" />
@@ -238,10 +233,6 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
 <a class="link-btn" target="_blank" rel="noopener noreferrer"></a>
 </div>
-<section class="d-block">
-<h3 class="block-label">커피 메뉴와 특징</h3>
-<div class="tag-wrap" id="d-tags"></div>
-</section>
 <div class="detail-actions">
 <button class="btn-toggle" id="d-save" type="button" aria-pressed="false">
 <svg class="glyph" aria-hidden="true"><use href="#glyph-bookmark"></use></svg><span id="d-save-label">저장</span>

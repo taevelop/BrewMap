@@ -1,5 +1,6 @@
 import { cafeMapLinks, cafeSearchQuery, placeUrl } from '../src/place-links.js';
 import { replacedCafes } from '../src/records.js';
+import { plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from '../src/cafe-row.js';
 import { cafeReportUrl, newCafeReportUrl } from '../src/report-form.js';
 import { getMapProvider } from '../src/map-services.js';
 import { COFFEES, EXTRAS, pickCafes, placesIn } from '../src/quick-pick.js';
@@ -68,6 +69,23 @@ function stationTile(places, z, x, y) {
     }
     for (const key of ['class', 'subclass', 'name']) layer.writeStringField(3, key);
     for (const w of words) layer.writeMessage(4, (text, value) => value.writeStringField(1, text), w);
+    layer.writeVarintField(5, 4096);
+  });
+  return Buffer.from(pbf.finish());
+}
+// 큰 도로 하나가 가운데를 가로지르는 벡터 타일.
+function roadTile() {
+  const pbf = new Pbf();
+  pbf.writeMessage(3, (_, layer) => {
+    layer.writeVarintField(15, 2);
+    layer.writeStringField(1, 'transportation');
+    layer.writeMessage(2, (_, feature) => {
+      feature.writePackedVarint(2, [0, 0]);
+      feature.writeVarintField(3, 2);
+      feature.writePackedVarint(4, [9, 0, 4096, 10, 8192, 0]);
+    });
+    layer.writeStringField(3, 'class');
+    layer.writeMessage(4, (_, value) => value.writeStringField(1, 'primary'));
     layer.writeVarintField(5, 4096);
   });
   return Buffer.from(pbf.finish());
@@ -623,20 +641,20 @@ try {
         await settle(tab);
         assert.deepEqual([await layer('dot'), await layer('cluster')], ['1', '0'], round);
         for (const cafe of pair) {
-          const dot = tab.locator('.dist-dot-layer circle[aria-label^=' + JSON.stringify(cafe.name + ',') + ']');
+          const dot = tab.locator('.dist-dot-layer circle[aria-label^=' + JSON.stringify(shortName(cafe.name) + ',') + ']');
           const box = await dot.boundingBox();
           await press(box.x + box.width / 2, box.y + box.height / 2);
           await settle(tab);
           assert.equal(await tab.locator('#dist-preview').isVisible(), true, round + ' ' + cafe.name + ' opens');
-          assert.equal(await tab.locator('#dp-title').innerText(), cafe.name);
-          assert.equal(await tab.locator('.map-name').getAttribute('aria-label'), cafe.name + ' 상세 보기');
+          assert.equal(await tab.locator('#dp-title').innerText(), shortName(cafe.name));
+          assert.equal(await tab.locator('.map-name').getAttribute('aria-label'), shortName(cafe.name) + ' 상세 보기');
           await tab.click('#dp-close');
           assert.equal(await tab.locator('.map-name').count(), 0);
           // 작은 점을 조금 빗나가게 눌러도 골라진다.
           const again = await dot.boundingBox();
           await press(again.x + again.width / 2 - 18, again.y + again.height / 2);
           await settle(tab);
-          assert.equal(await tab.locator('#dp-title').innerText(), cafe.name);
+          assert.equal(await tab.locator('#dp-title').innerText(), shortName(cafe.name));
           await tab.click('#dp-close');
         }
         // 축소하면 숫자가 다시 나오고 다시 눌린다.
@@ -992,7 +1010,7 @@ try {
         await rows(tab).first().click();
         assert.equal(await tab.locator('#loc-note').isVisible(), false);
         // 목록을 바꿔도 안내가 사라진다.
-        for (const change of ['#city-row [data-key=서울]', '#tag-row [data-key=decaf]', '[data-tab=unvisited]']) {
+        for (const change of ['#city-row [data-key=서울]', '#tag-row [data-key=decaf]', '[data-tab=saved]']) {
           await open({ cafe: 'no-such-cafe' });
           assert.equal(await tab.locator('#loc-note').isVisible(), true);
           await tab.click(change);
@@ -1549,21 +1567,19 @@ try {
       async 'detail explains how it was checked'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
         await rows(tab).first().waitFor();
-        assert.match(await rows(tab).first().innerText(), /자료 정리 \d{4}-\d\d-\d\d/);
         await rows(tab).first().click();
         const how = tab.locator('#d-how');
         const opened = () => how.evaluate((e) => e.open);
-        assert.match(await tab.locator('#d-facts').innerText(), /^메뉴 확인 · 운영자 확인 · 자료 정리 \d{4}-\d\d-\d\d$/);
         assert.equal(await opened(), false);
         const summary = how.locator('summary');
         assert.equal(await summary.innerText(), '어떻게 확인했나요?');
         await summary.press('Enter');
+        const id = new URL(tab.url()).searchParams.get('cafe');
+        const [year, month, day] = actual.find((c) => c.id === id).verifiedAt.split('-').map(Number);
         assert.deepEqual(await how.locator('li').allInnerTexts(), [
-          '브루맵 운영자가 모은 자료로 상호, 주소, 커피 정보를 정리했어요.',
-          '「메뉴 확인」은 화면에 나온 커피 정보가 브루맵 자료에 있다는 뜻이에요. 매장의 전체 메뉴는 아니에요.',
-          '「운영자 확인」은 카페 사장님이 아니라 브루맵이 확인했다는 뜻이에요.',
-          '날짜는 자료를 정리한 날이고, 매장을 방문한 날이 아니에요.',
-          '정보가 틀리거나 바뀌었을 수 있으니, 가기 전에 지도나 매장에서 영업 여부와 메뉴를 확인해 주세요.',
+          '브루맵이 모은 자료로 정리했어요. 매장의 전체 메뉴는 아니에요.',
+          `${year}년 ${month}월 ${day}일에 정리했어요. 매장을 방문한 날은 아니에요.`,
+          '바뀌었을 수 있으니, 가기 전에 지도나 매장에서 확인해 주세요.',
         ]);
         // 저장해도 펼친 채로 있고, 근처 카페나 목록에서 다른 카페로 옮기거나 다시 열면 접힌다.
         await tab.click('#d-save');
@@ -1583,6 +1599,28 @@ try {
         }
         assert.doesNotMatch(await tab.locator('body').innerText(), /최근 확인/);
         assert.doesNotMatch(await tab.locator('meta[name=description]').getAttribute('content'), /최근 확인/);
+      },
+      async 'only an unchecked menu is marked'(tab) {
+        const [plain, unchecked] = actual.filter((c) => c.city === 'seoul' && c.capabilities.length > 1);
+        const cafes = [plain, { ...unchecked, capabilities: [], confidence: 'X', verifiedAt: '' }];
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        await tab.setViewportSize({ width: 390, height: 844 });
+        const marks = async (selector) => (await tab.locator(selector).innerText()).match(/메뉴 미확인|메뉴 확인|운영자|자료 정리|검증/g) || [];
+        for (const [cafe, expected] of [[plain, []], [unchecked, ['메뉴 미확인']]]) {
+          await tab.goto(base + '/?' + new URLSearchParams({ q: cafe.name }));
+          await rows(tab).first().waitFor();
+          assert.deepEqual(await marks('#list'), expected, 'list ' + cafe.name);
+          await tab.click('#map-expand-btn');
+          const label = shortName(cafe.name) + ',';
+          for (let i = 0; i < 20 && !(await tab.locator('#dist-svg [role=button][aria-label^="' + label + '"]').count()); i++)
+            await tab.click('#map-zoom-in');
+          await tab.locator('#dist-svg [role=button][aria-label^="' + label + '"]').first().press('Enter');
+          assert.deepEqual(await marks('#dist-preview'), expected, 'preview ' + cafe.name);
+          await tab.click('#dp-open');
+          assert.deepEqual(await marks('#detail'), expected, 'detail ' + cafe.name);
+          await tab.click('#d-how summary');
+          assert.equal(await tab.locator('#d-how li').filter({ visible: true }).count(), cafe === plain ? 3 : 2);
+        }
       },
       async 'nearby cafes open in the same detail'(tab) {
         const at = (c) => [c.latitude, c.longitude].map((v) => (v * Math.PI) / 180);
@@ -1608,7 +1646,7 @@ try {
           return d.length === 3 && d[0] > 30 && d[1] - d[0] > 20 && d[2] - d[1] > 20 && d[2] < 900;
         };
         const cafe = actual.find((c) => c.city === 'seoul' && c.name.length > 2 && apart(c));
-        const expected = near(cafe).map((c) => c.name);
+        const expected = near(cafe).map((c) => shortName(c.name));
         // 검색어로 목록에 한 곳만 남아도 등록된 카페 전체에서 찾는다.
         await open({ q: cafe.name });
         await tab.locator('#list [data-id="' + cafe.id + '"]').click();
@@ -1622,7 +1660,7 @@ try {
         assert.deepEqual([param(tab, 'cafe'), param(tab, 'q')], [next.id, cafe.name]);
         assert.equal(await focused(tab), 'd-name');
         assert.equal(await tab.locator('#detail').evaluate((e) => e.scrollTop), 0);
-        assert.equal((await names()).includes(next.name), false);
+        assert.equal((await names()).includes(shortName(next.name)), false);
         // 옮겨 다녀도 뒤로 가기 한 번이면 목록으로 돌아가고, 초점은 처음 연 줄로 간다.
         await tab.locator('.nearby-cafe').first().click();
         for (const close of [() => tab.goBack(), () => tab.click('#d-close'), () => tab.keyboard.press('Escape')]) {
@@ -1643,7 +1681,7 @@ try {
         const serve = (cafes) => tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
         await serve(rest);
         await open({ cafe: cafe.id });
-        assert.deepEqual(await names(), near(cafe, rest).map((c) => c.name));
+        assert.deepEqual(await names(), near(cafe, rest).map((c) => shortName(c.name)));
         await tab.unroute('**/api/cafes');
         const alone = actual.find((c) => !near(c).length);
         await open({ cafe: alone.id });
@@ -1779,7 +1817,7 @@ try {
           }
         };
         const top = () => tab.locator('#dist-svg').evaluate((e) => e.getBoundingClientRect().top);
-        const badge = () => tab.locator('#map-zoom-badge').innerText();
+        const zoom = () => tab.evaluate(() => 320 / document.querySelector('#dist-svg').viewBox.baseVal.width);
         let y = await top();
         await swipe((i) => [[120, y + 200 - i * 15]]);
         const moved = await scroll();
@@ -1789,7 +1827,7 @@ try {
           [150 - i * 6, y + 120],
           [170 + i * 6, y + 120],
         ]);
-        assert(parseFloat(await badge()) > 1.5, 'pinch zooms');
+        assert((await zoom()) > 1.5, 'pinch zooms');
         assert.equal(await scroll(), moved);
         const viewBox = () => tab.locator('#dist-svg').getAttribute('viewBox');
         await tab.click('#map-expand-btn');
@@ -1873,12 +1911,12 @@ try {
         assert.equal(await inMap(), true);
         await tab.mouse.wheel(0, -80);
         await tab.waitForFunction(() => scrollY === 240);
-        assert.equal(await tab.locator('#map-zoom-badge').isVisible(), false);
+        assert.equal(await tab.evaluate(() => 320 / document.querySelector('#dist-svg').viewBox.baseVal.width), 1);
         // 마우스를 움직이면 그때부터 지도가 확대된다.
         await tab.waitForTimeout(600);
         await tab.mouse.move(x + 20, y + 10, { steps: 4 });
         await tab.mouse.wheel(0, -100);
-        await tab.waitForSelector('#map-zoom-badge:not([hidden])');
+        await tab.waitForFunction(() => 320 / document.querySelector('#dist-svg').viewBox.baseVal.width > 1);
         assert.equal(await tab.evaluate(() => scrollY), 240);
       },
       async 'wheel leaves a district for the city map'(tab) {
@@ -1949,8 +1987,8 @@ try {
         await press('#tag-row [data-key=decaf]');
         await press('#reset-btn');
         assert.equal(await tab.evaluate(() => document.activeElement === document.querySelector('#tabs .is-on')), true);
-        const quick = await tab.locator('#quick-chips [data-area-key]').first().getAttribute('data-area-key');
-        assert.equal(await press('#quick-chips [data-area-key]'), quick);
+        await press('#city-row [data-key="서울"]');
+        await press('#area-row [data-key="서울/서촌"]');
         assert.equal(await press('#map-back'), 'map-back');
         assert.equal(await press('#map-back'), 'map-expand-btn');
         await press('#list .row');
@@ -1963,27 +2001,77 @@ try {
         await settle(tab);
         assert.equal(await focused(tab), 'saved');
       },
-      async 'quick search uses filters'(tab) {
-        await tab.goto(base);
-        await tab.locator('#quick-chips [data-area-key]').first().click();
-        assert.equal(await tab.inputValue('#search'), '');
-        assert(param(tab, 'area') && param(tab, 'coffee'));
-        assert(
-          await tab.evaluate(() => {
-            const row = document.querySelector('#area-row').getBoundingClientRect();
-            const chip = document.querySelector('#area-row .is-on').getBoundingClientRect();
-            return chip.left >= row.left && chip.right <= row.right;
-          }),
-          'selected area is visible',
-        );
-        const [area, tag] = [param(tab, 'area'), param(tab, 'coffee')];
-        const count = actual.filter(
-          (c) => c.city === 'seoul' && '서울/' + c.area === area && c.capabilities.includes(tag),
-        ).length;
-        assert(count > 0);
-        assert.match(await tab.locator('#result-count').innerText(), new RegExp(' ' + count + '곳$'));
-        await tab.locator('#area-row [data-key="서울/서촌"]').click();
-        assert((await rows(tab).count()) > 0);
+      async 'controls appear only when they help'(tab) {
+        const seen = () =>
+          tab.evaluate(() => {
+            const shown = (s) => !!document.querySelector(s).getClientRects().length;
+            return { unvisited: shown('[data-tab=unvisited]'), legend: shown('#legend'), go: shown('#result-go'), badge: shown('#map-zoom-badge') };
+          });
+        const open = async (query) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await tab.waitForSelector('#shell:not([inert])');
+          await settle(tab);
+        };
+        const read = async () => {
+          const cdp = await tab.context().newCDPSession(tab);
+          const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+          return nodes.filter((n) => !n.ignored).map((n) => n.name?.value || '').join('\n');
+        };
+        const empty = { unvisited: false, legend: false, go: false, badge: false };
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          await open({});
+          await tab.evaluate(() => localStorage.clear());
+          await open({});
+          assert.deepEqual(await seen(), empty);
+          assert.doesNotMatch(await read(), /미방문|추천 검색|\dx|운영자|자료 정리/);
+          const columns = () => tab.locator('#tabs').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+          assert.equal(await columns(), 3);
+          // 확대해도 배율을 적지 않고, 누른 구의 이름만 적는다.
+          await tab.click('#map-zoom-in');
+          assert.equal((await seen()).badge, false);
+          // 볼 카페가 없으면 「보기」도 없다.
+          await open({ q: '없는카페이름' });
+          assert.deepEqual([await tab.locator('#result-count').innerText(), (await seen()).go], ['카페 0곳', false]);
+
+          // 저장하면 범례가, 도장을 찍으면 「미방문」이 나온다.
+          await open({ cafe: actual[0].id });
+          await tab.click('#d-save');
+          await tab.waitForSelector('#d-save[aria-pressed=true]');
+          await tab.click('#d-close');
+          await settle(tab);
+          assert.deepEqual(await seen(), { ...empty, legend: true });
+          await open({ cafe: actual[0].id });
+          await tab.click('#d-visit');
+          await tab.waitForSelector('#d-visit[aria-pressed=true]');
+          await tab.click('#d-close');
+          await settle(tab);
+          assert.deepEqual([await seen(), await columns()], [{ ...empty, legend: true, unvisited: true }, 4]);
+
+          // 미방문을 보다가 마지막 도장을 지워도 탭이 남아 나갈 수 있다. 나가면 숨고, 뒤로 가면 다시 나온다.
+          await open({ tab: 'unvisited', cafe: actual[0].id });
+          await tab.waitForTimeout(800);
+          await tab.click('#d-visit');
+          await tab.waitForSelector('#d-visit[aria-pressed=false]');
+          await tab.click('#d-close');
+          await settle(tab);
+          const stuck = async () => [(await seen()).unvisited, await tab.locator('[data-tab=unvisited]').getAttribute('aria-pressed'), await rows(tab).count()];
+          assert.deepEqual(await stuck(), [true, 'true', 40]);
+          await tab.click('[data-tab=all]');
+          assert.deepEqual([(await seen()).unvisited, await tab.locator('[data-tab=all]').getAttribute('aria-pressed'), await rows(tab).count()], [false, 'true', 40]);
+          // 기록 없이 주소로 바로 열어도 같다. 조건 단추로도 나갈 수 있다.
+          await open({ tab: 'unvisited' });
+          assert.deepEqual(await stuck(), [true, 'true', 40]);
+          await tab.click('#home-link');
+          await settle(tab);
+          assert.equal((await seen()).unvisited, false);
+          await tab.goBack();
+          await settle(tab);
+          assert.deepEqual(await stuck(), [true, 'true', 40]);
+          await tab.click('.cond');
+          assert.deepEqual([(await seen()).unvisited, param(tab, 'tab'), await rows(tab).count()], [false, null, 40]);
+        }
       },
       async 'area row follows the city'(tab) {
         const row = tab.locator('.filter-line:has(> #area-row)');
@@ -2448,7 +2536,7 @@ try {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
         await tab.locator('.dist-cluster').filter({ hasText: /^1$/ }).first().dispatchEvent('click');
         const small = await tab.evaluate(() =>
-          [...document.querySelectorAll('#quick-chips button, #quick-open, #map button')]
+          [...document.querySelectorAll('#quick-open, #map button')]
             .filter((e) => e.getClientRects().length)
             .map((e) => [e.id || e.textContent, e.offsetWidth, e.offsetHeight])
             .filter(([, w, h]) => w < 44 || h < 44),
@@ -2548,7 +2636,7 @@ try {
             for (const [type, point] of [['pointerdown', { clientX: 0, clientY: 0 }], ['pointermove', at], ['pointerup', at]])
               svg.dispatchEvent(new PointerEvent(type, { pointerId: 1, bubbles: true, ...point }));
           }, cafe);
-        const dot = (cafe) => tab.locator('.dist-dot-layer circle[aria-label^=' + JSON.stringify(cafe.name + ',') + ']');
+        const dot = (cafe) => tab.locator('.dist-dot-layer circle[aria-label^=' + JSON.stringify(shortName(cafe.name) + ',') + ']');
         const look = async (cafe) => [await dot(cafe).getAttribute('class'), await dot(cafe).getAttribute('tabindex')];
         // shown: 필터에 맞는 카페. 화면 안에 있으면 모두 점이 있고 Tab 으로 갈 수 있어야 한다.
         const matchesData = async (shown) => {
@@ -2570,10 +2658,10 @@ try {
           const inside = ({ x, y }) => x >= seen.view[0] && x <= seen.view[2] && y >= seen.view[1] && y <= seen.view[3];
           const expected = cafes.filter(inside);
           assert(expected.length > 0);
-          const names = (list) => list.map((c) => c.name).sort();
+          const names = (list) => list.map((c) => shortName(c.name)).sort();
           assert.deepEqual(names(seen.dots.filter(inside)), names(expected));
           assert.deepEqual(names(seen.dots.filter((d) => d.focusable)), names(expected.filter(shown)));
-          for (const d of seen.dots) assert(cafes.some((c) => c.name === d.name && distance(c, d) < 0.0001), d.name);
+          for (const d of seen.dots) assert(cafes.some((c) => shortName(c.name) === d.name && distance(c, d) < 0.0001), d.name);
           assert(seen.dots.length < cafes.length / 4, 'only nearby dots are made: ' + seen.dots.length);
         };
 
@@ -2585,7 +2673,7 @@ try {
         await dot(a).focus();
         const focusedName = () => tab.evaluate(() => document.activeElement.getAttribute('aria-label'));
         const name = await focusedName();
-        assert.equal(name, a.name + ', 저장, 미리보기');
+        assert.equal(name, shortName(a.name) + ', 저장, 미리보기');
         await moveTo(far);
         assert.equal(await focusedName(), name);
         await moveTo(a);
@@ -2622,7 +2710,7 @@ try {
         await tab.waitForSelector('#d-visit[aria-pressed=true]');
         await tab.click('#d-close');
         assert.equal((await look(far))[0], 'dot-visit dot-selected');
-        assert.equal(await dot(far).getAttribute('aria-label'), far.name + ', 방문, 저장, 미리보기');
+        assert.equal(await dot(far).getAttribute('aria-label'), shortName(far.name) + ', 방문, 저장, 미리보기');
       },
       async 'near dots open with the mouse'(tab) {
         await openNearDots(tab, (x, y) => tab.mouse.click(x, y));
@@ -2735,6 +2823,41 @@ try {
         assert.equal(place([{ x: 100, y: 100, r: 10 }]).length, 1, 'name sits beside a cafe on the station');
         assert.equal(place([{ x: 100, y: 100, r: 60 }]).length, 0);
         assert.equal(place([{ left: 90, right: 110, top: 90, bottom: 110 }]).length, 0, 'station behind a button');
+      },
+      async 'main roads stay thinner than cafe numbers'(tab) {
+        await tab.route('https://**/*', (r) => {
+          const headers = { 'access-control-allow-origin': '*' };
+          if (r.request().url().endsWith('.pbf')) return r.fulfill({ headers, body: roadTile() });
+          return r.fulfill({ headers, json: { tiles: ['https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf'] } });
+        });
+        const zoomIn = tab.locator('#map-zoom-in');
+        for (const [width, large] of [[390, false], [390, true], [1440, true]]) {
+          await tab.setViewportSize({ width, height: 844 });
+          await tab.goto(base + '/?' + new URLSearchParams({ city: '부산', area: '전포' }));
+          await rows(tab).first().waitFor();
+          if (large) await tab.click('#map-expand-btn');
+          let number = 0;
+          let zoom = '';
+          for (let step = 0; step < 20; step++) {
+            await tab.waitForSelector('.street-loaded .street-main', { state: 'attached' });
+            const now = await tab.evaluate(() => {
+              const road = document.querySelector('.street-main');
+              const one = [...document.querySelectorAll('.dist-cluster')].find((e) => e.textContent === '1');
+              return {
+                zoom: document.querySelector('#dist-svg').getAttribute('viewBox'),
+                road: parseFloat(getComputedStyle(road).strokeWidth) * road.getScreenCTM().a,
+                number: one?.querySelector('.dist-cluster-bg').getBoundingClientRect().width,
+              };
+            });
+            if (now.zoom === zoom) break;
+            zoom = now.zoom;
+            // 끝까지 확대하면 숫자 대신 점이 나온다. 그때도 앞서 본 「1」보다 가늘어야 한다.
+            number = now.number || number;
+            assert(number && now.road < number, [width, large, step, now.road, number].join(' '));
+            await zoomIn.evaluate((e) => e.click());
+          }
+          assert.equal(await tab.locator('.dist-cluster-layer').evaluate((e) => e.style.opacity), '0', 'zoomed to the end');
+        }
       },
       async 'map numbers have enough contrast'(tab) {
         await tab.goto(base);
@@ -3136,7 +3259,7 @@ try {
         const onScreen = (answers) => answers.map(([name, note]) => (note ? name + '\n' + note : name));
         assert.deepEqual(
           [await text('step'), await text('title'), await text('hint'), await tab.locator('#quick-options button').allInnerTexts()],
-          ['1 / 5', '어떤 커피를 마시고 싶나요?', '등록된 메뉴 기준', onScreen(coffees)],
+          ['1 / 5', '어떤 커피를 마시고 싶나요?', '', onScreen(coffees)],
         );
         assert.deepEqual(await spoken(), coffees);
         // 답의 이름은 필터에서 쓰는 이름과 같다.
@@ -3176,9 +3299,9 @@ try {
         for (const [i, id] of five.entries()) {
           const cafe = matched.find((c) => c.id === id);
           const card = tab.locator('.quick-cafe').nth(i);
-          assert.equal(await card.locator('b').innerText(), cafe.name);
-          assert.equal(await card.locator('.quick-cafe-place').textContent(), cafe.area + ' · ' + cafe.address);
-          assert.equal(await card.locator('.quick-cafe-fit').innerText(), '일치: 디카페인 · 로스터리');
+          assert.equal(await card.locator('b').innerText(), shortName(cafe.name));
+          assert.equal(await card.locator('.quick-cafe-place').textContent(), cafe.area + ' · ' + shortAddress(cafe.address));
+          assert.equal(await card.locator('.quick-cafe-fit').count(), 0);
         }
 
         // 카페를 눌러 상세를 보고 나오면 어떻게 닫아도, 새로고침한 뒤에도 같은 결과의 그 카페로 돌아온다.
@@ -3231,7 +3354,7 @@ try {
         assert.equal(await tab.evaluate(() => document.activeElement.className), 'dist-title');
         assert(Math.abs(await tab.evaluate(() => document.querySelector('#map').getBoundingClientRect().top)) < 20);
         assert.equal(await tab.locator('#pick-title').innerText(), '조건에 맞는 ' + matched.length + '곳 중 5곳');
-        assert.match(await tab.locator('#pick-how').innerText(), /순위가 아니에요/);
+        assert.match(await tab.locator('#pick-how').innerText(), /^순위가 아니에요\. 답에 맞는 카페 중에서 골랐어요\./);
         assert.deepEqual(await ids(), five);
         assert.equal(await tab.locator('.dist-cluster.is-pick').count(), 5);
 
@@ -3282,7 +3405,6 @@ try {
         await settle(tab);
         assert.deepEqual([param(tab, 'area'), param(tab, 'tab'), param(tab, 'pick'), await ids()], [area, null, '1', inArea]);
 
-        // 모두 상관없음이면 맞는 조건을 적지 않는다.
         await tab.goto(base);
         await rows(tab).first().waitFor();
         await startQuick(tab);
@@ -3309,7 +3431,7 @@ try {
         assert.equal(five.length, 5);
         assert(five.every((id) => matched.some((c) => c.id === id)));
         assert.equal(await tab.locator('#quick-hint').innerText(), '서울 전체 · 플랫화이트 · 로스터리 · 조건에 모두 맞는 ' + matched.length + '곳 중 5곳');
-        assert.deepEqual([...new Set(await tab.locator('.quick-cafe-fit').allInnerTexts())], ['일치: 플랫화이트 · 로스터리']);
+        assert.equal(await tab.locator('.quick-cafe-fit').count(), 0);
         await tab.goBack();
         await settle(tab);
         assert.equal(await tab.locator('#quick-step').innerText(), '4 / 5');
@@ -4035,6 +4157,8 @@ try {
         ]) {
           await start();
           assert.equal(await see('부산'), '부산');
+          // 창을 닫은 자리에 지역 버튼이 온다. 사람처럼 잠깐 쉬었다 누른다.
+          await pause(tab);
           await choose();
           assert.equal(await see('서울'), '부산', String(choose));
         }
@@ -4091,7 +4215,7 @@ try {
           await settle(tab);
           assert.equal(await tab.locator('.dist-cluster.is-pick').count(), list.length);
           // 일반 필터로 돌아가면 예전처럼 비어 있다.
-          await tab.click('[data-tab=unvisited]');
+          await tab.click('#tag-row [data-key=decaf_bean]');
           assert.equal(await tab.locator('#empty').isVisible(), true);
           assert.equal(await tab.locator('.row-fit').count(), 0);
         }
@@ -4397,6 +4521,74 @@ try {
               assert(gap >= 0 && gap < 40, at + ' ' + gap);
             }
       },
+      async 'list text stays short and tells cafes apart'(tab) {
+        const seen = new Map();
+        for (const c of catalog) {
+          const [name, address] = [shortName(c.name), shortAddress(c.address)];
+          assert(name && c.name.startsWith(name.slice(0, 1)), c.name);
+          assert.match(address, /^[가-힣A-Za-z0-9·.]+[로길]( 지하)? \d+(-\d+)?$/, c.address);
+          const rest = c.address.slice(c.address.indexOf(address) + address.length);
+          assert(c.address.includes(address) && !/^[-\d]/.test(rest), c.address);
+          const key = [name, c.area, address].join(' · ');
+          assert(!seen.has(key), key + ' ' + seen.get(key) + ' ' + c.id);
+          seen.set(key, c.id);
+          const menu = shortMenuOf(c);
+          assert(menu.length, c.id);
+          assert.equal(menu.includes('espresso_machine'), c.capabilities.length === 1 && c.capabilities[0] === 'espresso_machine', c.id);
+        }
+        for (const [full, short] of [
+          ['노아브루어스 (Noah Brewers)', '노아브루어스'],
+          ['산(SAAN) 을지로점', '산 을지로점'],
+          ['테라로사 수영점 (F1963)', '테라로사 수영점 (F1963)'],
+          ['라운지 (Lounge, 연산동)', '라운지 (Lounge, 연산동)'],
+          ['아게 (구 스릴온더머그)', '아게 (구 스릴온더머그)'],
+        ])
+          assert.equal(shortName(full), short);
+        for (const [full, plain] of [
+          ['부산광역시 동구 중앙대로 399, 1층 (수정동 1-62)', '부산 동구 중앙대로 399, 1층'],
+          ['부산 영도구 절영로 234 (영선동4가 1102)', '부산 영도구 절영로 234'],
+          ['부산 수영구 수영로 566 (광안동 507-8, 지하 1층~3층)', '부산 수영구 수영로 566 (지하 1층~3층)'],
+          ['서울 영등포구 당산로36길 12 201동(상가) 104호', '서울 영등포구 당산로36길 12 201동(상가) 104호'],
+          ['서울 서대문구 연희로11나길 7-5 (연희동, 1층(반지층))', '서울 서대문구 연희로11나길 7-5 (1층(반지층))'],
+        ])
+          assert.equal(plainAddress(full), plain);
+
+        await tab.setViewportSize({ width: 390, height: 844 });
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        const row = rows(tab).first();
+        const first = actual.find((c) => c.name === '그랜드하브');
+        const text = (part) => tab.locator('#list [data-id="' + first.id + '"] ' + part).textContent();
+        assert.equal(await text('.row-where'), '부산 ' + first.area + ' · ' + shortAddress(first.address));
+        await tab.goto(base + '/?' + new URLSearchParams({ city: '부산', q: first.name }));
+        await row.waitFor();
+        assert.equal(await text('.row-where'), first.area + ' · ' + shortAddress(first.address));
+
+        // 메뉴가 가장 많은 카페도 상세를 열면 메뉴와 지도, 외부 지도 버튼이 이 순서로 한 화면에 들어온다.
+        const most = Math.max(...actual.map((c) => c.capabilities.length));
+        await tab.goto(base + '/?cafe=' + actual.find((c) => c.capabilities.length === most).id);
+        await tab.waitForSelector('#detail:not([hidden])');
+        const ends = await tab.evaluate(() => ['#d-address', '#d-how', '#d-tags', '#d-map', '#d-map-links'].map((s) => document.querySelector(s).getBoundingClientRect().bottom));
+        assert.deepEqual(ends, [...ends].sort((a, b) => a - b));
+        assert(ends.at(-1) <= 844, 'map links end at ' + ends.at(-1));
+
+        // 줄인 이름과 주소는 상세에 남고, 줄인 글자로도 찾을 수 있다.
+        const noah = actual.find((c) => c.name === '노아브루어스 (Noah Brewers)');
+        const labels = new Map(TAGS);
+        for (const q of ['Noah Brewers', '광안동 153-32']) {
+          await tab.goto(base + '/?' + new URLSearchParams({ q }));
+          await tab.locator('#list [data-id="' + noah.id + '"]').click();
+          assert.equal(await tab.locator('#d-name').innerText(), noah.name);
+          assert.equal(await tab.locator('#d-sub').innerText(), noah.area);
+          assert.equal(await tab.locator('#d-address').innerText(), plainAddress(noah.address));
+          assert.deepEqual((await tab.locator('#d-tags .tag-pill').allInnerTexts()).sort(), noah.capabilities.map((t) => labels.get(t)).sort());
+        }
+        assert.equal(await tab.locator('#tag-row [data-key=espresso_machine]').count(), 0);
+        await tab.goto(base + '/?coffee=espresso_machine');
+        await row.waitFor();
+        assert.deepEqual(await tab.locator('.cond-label').allInnerTexts(), ['에스프레소']);
+        assert.match(await row.locator('.row-tags').innerText(), /^에스프레소/);
+      },
       async 'chosen menus show on every row'(tab) {
         const wanted = ['espresso_machine', 'decaf'];
         const many = actual.filter((c) => c.capabilities.length > 5 && wanted.every((t) => c.capabilities.includes(t)));
@@ -4407,7 +4599,7 @@ try {
         assert(shown.length);
         for (const tags of shown) assert.deepEqual([...tags].sort(), ['디카페인', '에스프레소']);
         await tab.click('#tag-row [data-key=decaf]');
-        await tab.click('#tag-row [data-key=espresso_machine]');
+        await tab.click('.cond[aria-label^=에스프레소]');
         assert.equal(await tab.locator('.row-tags b').count(), 0);
       },
       async 'arrows move the chip rows with the mouse'(tab) {
@@ -4506,6 +4698,8 @@ try {
         await rows(tab).first().click();
         await tab.click('#d-save');
         await tab.waitForSelector('#d-save[aria-pressed=true]');
+        await tab.click('#d-visit');
+        await tab.waitForSelector('#d-visit[aria-pressed=true]');
         await tab.click('#d-close');
         await settle(tab);
         await tab.click('[data-tab=unvisited]');
@@ -4650,12 +4844,12 @@ try {
               await settle(tab);
             }
             assert.equal(await look(), null, at);
-            await mark(one.name).dispatchEvent('click');
+            await mark(shortName(one.name)).dispatchEvent('click');
             const first = await look();
-            assert.deepEqual([first.label, first.lines <= 2, first.inside, first.clear, first.big], [one.name + ' 상세 보기', true, true, true, true], at);
-            const dot = await mark(one.name).boundingBox();
+            assert.deepEqual([first.label, first.lines <= 2, first.inside, first.clear, first.big], [shortName(one.name) + ' 상세 보기', true, true, true, true], at);
+            const dot = await mark(shortName(one.name)).boundingBox();
             assert(first.bottom <= dot.y + dot.height / 2 && dot.y - first.bottom < 16, at + ' 점 바로 위');
-            assert.equal(await mark(one.name).getAttribute('aria-pressed'), 'true');
+            assert.equal(await mark(shortName(one.name)).getAttribute('aria-pressed'), 'true');
             // 다른 카페를 누르면 옮겨 간다. 긴 이름은 두 줄까지만 쓰고, 읽어 주는 이름은 줄이지 않는다.
             await mark(long).dispatchEvent('click');
             const second = await look();
@@ -4701,11 +4895,11 @@ try {
             await settle(tab);
             assert.deepEqual([await look(), await tab.locator('#dist-preview').isVisible()], [null, false], at);
             // 손가락이 점을 조금 빗나가도 골라진다.
-            await mark(one.name).scrollIntoViewIfNeeded();
-            const near = await mark(one.name).boundingBox();
+            await mark(shortName(one.name)).scrollIntoViewIfNeeded();
+            const near = await mark(shortName(one.name)).boundingBox();
             await tab.mouse.click(near.x + near.width / 2 - 18, near.y + near.height / 2);
             await settle(tab);
-            assert.equal((await look())?.label, one.name + ' 상세 보기', at);
+            assert.equal((await look())?.label, shortName(one.name) + ' 상세 보기', at);
           }
       },
       // 추천 지도의 이름표는 벌려 놓은 다른 컵과, 선이 가리키는 실제 자리를 덮지 않는다.
@@ -5211,7 +5405,7 @@ try {
         const retry = tab.locator('#load-state a');
         await retry.waitFor();
         assert((await retry.boundingBox()).height >= 44);
-        for (const s of ['#map', '.filters', '.tabs', '.search-line', '#quick-chips', '#quick-open'])
+        for (const s of ['#map', '.filters', '.tabs', '.search-line', '#quick-open'])
           assert.equal(await tab.locator(s).isVisible(), false, s);
         await tab.unroute(/\/(api\/cafes|data\/.*)$/);
         await retry.click();
@@ -5243,7 +5437,7 @@ try {
         assert.notEqual(await color(), ok);
       },
     };
-    const touch = ['near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'quick search uses filters', 'page scrolls over the small map'];
+    const touch = ['near dots open with a finger', 'area row follows the city', 'large map keeps focus and controls', 'touch targets are 44px', 'back closes detail only', 'page scrolls over the small map'];
     const failed = [];
     const again = new Set();
     // 모두 한꺼번에 열면 페이지를 여는 데만 4초 넘게 걸려 시간 제한을 넘길 수 있다. 4개씩 돌린다.

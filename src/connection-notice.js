@@ -22,15 +22,18 @@ export function watchConnection(state, list, isLatest, keepWork) {
           base: '기본 목록을 보고 있어요. 최신 정보와 다를 수 있습니다.',
           outdated: '카페 정보가 바뀌었어요.',
         }[list];
+    const label = list === 'outdated' && !offline ? '새로 보기' : '';
     for (const place of places) {
       place.hidden = !text;
+      // 같은 안내를 다시 그리면 누르던 버튼이 사라져 누름과 초점을 잃고, 화면 낭독기가 또 읽는다.
+      if (place.textContent === text + label) continue;
       place.textContent = text;
-      if (list !== 'outdated' || offline) continue;
+      if (!label) continue;
       // 보던 자리가 사라지므로 저절로 바꾸지 않는다.
       const reload = document.createElement('button');
       reload.type = 'button';
       reload.className = 'chip';
-      reload.textContent = '새로 보기';
+      reload.textContent = label;
       reload.onclick = async () => {
         if (await keepWork()) return location.reload();
         for (const { firstChild } of places) firstChild.data = '메모를 저장하지 못해 새로 보지 않았어요.';
