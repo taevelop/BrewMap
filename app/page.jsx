@@ -281,14 +281,14 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <button id="report-this">정보 수정 요청</button>
 </div>
 </section>
+<section class="d-block" id="d-nearby" aria-labelledby="d-nearby-title" hidden>
+<h3 class="block-label" id="d-nearby-title">근처 카페 · 직선거리</h3>
+<ul class="nearby-list" id="d-nearby-list"></ul>
+</section>
 <section class="d-block" id="d-report" aria-labelledby="d-report-title"${surveyOnly}>
 <h3 class="block-label" id="d-report-title">틀린 정보가 있나요?</h3>
 <a class="link-btn report-link" id="d-report-link" target="_blank" rel="noopener noreferrer">폐업·메뉴 수정 제보</a>
 <p class="report-note">Google 설문이 새 탭에서 열려요. 카페 이름과 주소를 미리 채워 드려요.</p>
-</section>
-<section class="d-block" id="d-nearby" aria-labelledby="d-nearby-title" hidden>
-<h3 class="block-label" id="d-nearby-title">근처 카페 · 직선거리</h3>
-<ul class="nearby-list" id="d-nearby-list"></ul>
 </section>
 </div>
 </aside>

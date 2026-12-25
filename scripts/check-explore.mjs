@@ -1281,6 +1281,14 @@ try {
         await open({ cafe: alone.id });
         assert.equal(await tab.locator('#d-name').innerText(), alone.name);
         assert.equal(await tab.locator('#d-nearby').isVisible(), false);
+        // 근처 카페가 없으면 제보 안내가 메모 바로 아래에 다른 칸과 같은 간격으로 온다.
+        if (!accounts) {
+          const gaps = await tab.locator('.detail-body').evaluate((e) => {
+            const shown = [...e.children].filter((o) => o.getClientRects().length).map((o) => o.getBoundingClientRect());
+            return [Math.round(shown.at(-1).top - shown.at(-2).bottom), parseFloat(getComputedStyle(e).rowGap)];
+          });
+          assert.equal(gaps[0], gaps[1]);
+        }
       },
       async 'share sends only the cafe'(tab) {
         await tab.addInitScript(() => {
@@ -2464,7 +2472,7 @@ try {
           }
           assert.deepEqual(
             await tab.locator('.detail-body > section').evaluateAll((all) => all.slice(-2).map((e) => e.id)),
-            ['d-report', 'd-nearby'],
+            ['d-nearby', 'd-report'],
           );
           assert.match(await tab.locator('#d-report').innerText(), /틀린 정보가 있나요\?[^]*Google 설문이 새 탭/);
           const [popup] = await Promise.all([tab.waitForEvent('popup'), link.click()]);
@@ -2472,20 +2480,21 @@ try {
           assert.equal(await popup.evaluate(() => window.opener), null);
           assert.deepEqual(opened, ['GET ' + (await link.getAttribute('href'))]);
           await popup.close();
+          const gap = await tab.locator('.detail-body').evaluate((e) => parseFloat(getComputedStyle(e).rowGap));
           for (const width of [320, 390, 900, 1440]) {
             await tab.setViewportSize({ width, height: 860 });
             await link.scrollIntoViewIfNeeded();
             const box = await tab.locator('#d-report').evaluate((e) => {
               const a = e.querySelector('a');
               const b = e.getBoundingClientRect();
-              const after = document.querySelector('#d-nearby').getBoundingClientRect();
-              const before = e.previousElementSibling.getBoundingClientRect();
+              // 근처 카페가 없으면 그 칸은 높이가 없다. 그때는 바로 위에 보이는 칸과 견준다.
+              const before = [...document.querySelectorAll('.detail-body > *')].filter((o) => o !== e && o.getClientRects().length).pop().getBoundingClientRect();
               return {
                 overflow: document.documentElement.scrollWidth > innerWidth || a.scrollWidth > a.clientWidth,
-                overlap: before.bottom > b.top || (after.height > 0 && b.bottom > after.top),
+                gap: Math.round(b.top - before.bottom),
               };
             });
-            assert.deepEqual(box, { overflow: false, overlap: false }, String(width));
+            assert.deepEqual(box, { overflow: false, gap }, String(width));
           }
           await tab.setViewportSize({ width: 1280, height: 860 });
         }
