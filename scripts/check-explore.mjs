@@ -1566,21 +1566,19 @@ try {
       async 'detail explains how it was checked'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
         await rows(tab).first().waitFor();
-        assert.match(await rows(tab).first().innerText(), /자료 정리 \d{4}-\d\d-\d\d/);
         await rows(tab).first().click();
         const how = tab.locator('#d-how');
         const opened = () => how.evaluate((e) => e.open);
-        assert.match(await tab.locator('#d-facts').innerText(), /^메뉴 확인 · 운영자 확인 · 자료 정리 \d{4}-\d\d-\d\d$/);
         assert.equal(await opened(), false);
         const summary = how.locator('summary');
         assert.equal(await summary.innerText(), '어떻게 확인했나요?');
         await summary.press('Enter');
+        const id = new URL(tab.url()).searchParams.get('cafe');
+        const [year, month, day] = actual.find((c) => c.id === id).verifiedAt.split('-').map(Number);
         assert.deepEqual(await how.locator('li').allInnerTexts(), [
-          '브루맵 운영자가 모은 자료로 상호, 주소, 커피 정보를 정리했어요.',
-          '「메뉴 확인」은 화면에 나온 커피 정보가 브루맵 자료에 있다는 뜻이에요. 매장의 전체 메뉴는 아니에요.',
-          '「운영자 확인」은 카페 사장님이 아니라 브루맵이 확인했다는 뜻이에요.',
-          '날짜는 자료를 정리한 날이고, 매장을 방문한 날이 아니에요.',
-          '정보가 틀리거나 바뀌었을 수 있으니, 가기 전에 지도나 매장에서 영업 여부와 메뉴를 확인해 주세요.',
+          '브루맵이 모은 자료로 정리했어요. 매장의 전체 메뉴는 아니에요.',
+          `${year}년 ${month}월 ${day}일에 정리했어요. 매장을 방문한 날은 아니에요.`,
+          '바뀌었을 수 있으니, 가기 전에 지도나 매장에서 확인해 주세요.',
         ]);
         // 저장해도 펼친 채로 있고, 근처 카페나 목록에서 다른 카페로 옮기거나 다시 열면 접힌다.
         await tab.click('#d-save');
@@ -1600,6 +1598,28 @@ try {
         }
         assert.doesNotMatch(await tab.locator('body').innerText(), /최근 확인/);
         assert.doesNotMatch(await tab.locator('meta[name=description]').getAttribute('content'), /최근 확인/);
+      },
+      async 'only an unchecked menu is marked'(tab) {
+        const [plain, unchecked] = actual.filter((c) => c.city === 'seoul' && c.capabilities.length > 1);
+        const cafes = [plain, { ...unchecked, capabilities: [], confidence: 'X', verifiedAt: '' }];
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        await tab.setViewportSize({ width: 390, height: 844 });
+        const marks = async (selector) => (await tab.locator(selector).innerText()).match(/메뉴 미확인|메뉴 확인|운영자|자료 정리|검증/g) || [];
+        for (const [cafe, expected] of [[plain, []], [unchecked, ['메뉴 미확인']]]) {
+          await tab.goto(base + '/?' + new URLSearchParams({ q: cafe.name }));
+          await rows(tab).first().waitFor();
+          assert.deepEqual(await marks('#list'), expected, 'list ' + cafe.name);
+          await tab.click('#map-expand-btn');
+          const label = cafe.name + ',';
+          for (let i = 0; i < 20 && !(await tab.locator('#dist-svg [role=button][aria-label^="' + label + '"]').count()); i++)
+            await tab.click('#map-zoom-in');
+          await tab.locator('#dist-svg [role=button][aria-label^="' + label + '"]').first().press('Enter');
+          assert.deepEqual(await marks('#dist-preview'), expected, 'preview ' + cafe.name);
+          await tab.click('#dp-open');
+          assert.deepEqual(await marks('#detail'), expected, 'detail ' + cafe.name);
+          await tab.click('#d-how summary');
+          assert.equal(await tab.locator('#d-how li').filter({ visible: true }).count(), cafe === plain ? 3 : 2);
+        }
       },
       async 'nearby cafes open in the same detail'(tab) {
         const at = (c) => [c.latitude, c.longitude].map((v) => (v * Math.PI) / 180);

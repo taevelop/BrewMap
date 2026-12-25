@@ -91,13 +91,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   );
   const districtNames = new Set(districts.map((d) => d.name));
   const districtOf = new Map(cafes.map((c) => [c.id, c.address.split(' ').find((w) => districtNames.has(w))]));
-  var SOURCE_LABEL = {
-    admin_verified: '운영자 확인',
-    owner_verified: '사장님 확인',
-    user_report: '사용자 제보',
-    menu_photo: '메뉴판 확인',
-    unverified: '검증 대기',
-  };
   var AREA_LABEL = {};
   var TAG_LABEL = {};
   var byId = new Map();
@@ -180,10 +173,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       return '대략적인 위치예요(오차 ' + about(userError) + '). 거리는 표시하지 않고, 순서도 실제와 다를 수 있어요. 지역을 고르면 더 정확해요.';
     return '';
   }
-  // 좁은 화면에서 날짜 중간에 줄이 바뀌지 않게 한 덩어리로 둔다.
-  function dateLabel(c) {
-    return el('span', 'date-label-text', c.verified_at ? '자료 정리 ' + c.verified_at : '');
-  }
+  const menuPills = (c, tags) =>
+    [...(c.confidence === 'X' ? ['메뉴 미확인'] : []), ...tags.map((t) => TAG_LABEL[t] || tagLabel(t))].map((label) =>
+      el('span', 'tag-pill', label),
+    );
   var TAG_SYNONYM = {
     espresso_machine: '에스프레소 아메리카노 라떼 카페라떼 카푸치노 espresso americano latte',
     filter_coffee: '핸드드립 드립 필터 브루잉 푸어오버 filter drip handdrip pour over brewing',
@@ -322,7 +315,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var dName = document.getElementById('d-name');
   var dSub = document.getElementById('d-sub');
   var dAddress = document.getElementById('d-address');
-  var dFacts = document.getElementById('d-facts');
   const dMap = document.getElementById('d-map');
   const previewMap = createDetailMap(dMap);
   var dMapLinks = document.getElementById('d-map-links');
@@ -468,7 +460,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       tags: [...chosen, ...tags.filter((t) => !view.tags.has(t))].map((t) => TAG_LABEL[t] || tagLabel(t)),
       chosen: chosen.length,
       confidence: c.confidence,
-      verifiedAt: c.verified_at,
       saved: saved.has(c.id),
       visited: visits.has(c.id),
       distance: distLabel(c),
@@ -1978,7 +1969,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var dpTitle = document.getElementById('dp-title');
   var dpMeta = document.getElementById('dp-meta');
   var dpTags = document.getElementById('dp-tags');
-  var dpStatus = document.getElementById('dp-status');
   var dpClose = document.getElementById('dp-close');
   var dpOpen = document.getElementById('dp-open');
   function showMapPreview(id) {
@@ -1987,20 +1977,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     previewId = id;
     dpTitle.textContent = c.name;
     dpMeta.textContent = [AREA_LABEL[c.area] || c.area, c.address, distLabel(c)].filter(Boolean).join(' · ');
-    dpTags.textContent = '';
-    var tags = orderedTags(c);
-    if (tags.length === 0) {
-      dpTags.appendChild(el('span', 'tag-pill', '메뉴 미확인'));
-    } else {
-      tags.slice(0, 4).forEach(function (t) {
-        dpTags.appendChild(el('span', 'tag-pill', TAG_LABEL[t] || tagLabel(t)));
-      });
-      if (tags.length > 4) dpTags.appendChild(el('span', 'tag-pill', '+' + (tags.length - 4)));
-    }
-    dpStatus.replaceChildren(
-      (c.confidence !== 'X' ? '메뉴 확인' : '메뉴 미확인') + (c.verified_at ? ' · ' : ''),
-      dateLabel(c),
-    );
+    const tags = orderedTags(c);
+    dpTags.replaceChildren(...menuPills(c, tags.slice(0, 4)));
+    if (tags.length > 4) dpTags.appendChild(el('span', 'tag-pill', '+' + (tags.length - 4)));
     dpEl.hidden = false;
     markPreview();
     // 큰 지도에서는 미리보기가 지도 아래쪽을 덮는다. 고른 카페가 그 밑이나 지도 밖에 있으면 보이는 곳까지 지도를 민다.
@@ -2384,26 +2363,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     dName.textContent = c.name;
     dSub.textContent = c.city + ' · ' + c.areaName;
     dAddress.textContent = c.address;
-    dFacts.textContent = '';
     $('d-how').open = false;
-    if (c.confidence === 'X') {
-      var gp = el('span', 'grade-pill grade-x', '확인 대기');
-      gp.setAttribute('aria-label', '메뉴 확인 대기');
-      dFacts.appendChild(gp);
-      dFacts.appendChild(document.createTextNode(' · 커피 메뉴를 확인하고 있습니다.'));
-    } else {
-      var gp = el('span', 'grade-pill grade-ok', '메뉴 확인');
-      gp.setAttribute('aria-label', '메뉴 확인됨');
-      dFacts.appendChild(gp);
-      dFacts.append(
-        document.createTextNode(
-          ' · ' +
-            (SOURCE_LABEL[c.verification_source] || c.verification_source) +
-            (c.verified_at ? ' · ' : ''),
-        ),
-        dateLabel(c),
-      );
-    }
+    const [year, month, day] = (c.verified_at || '').split('-').map(Number);
+    $('d-checked').hidden = !day;
+    $('d-checked').textContent = day
+      ? year + '년 ' + month + '월 ' + day + '일에 정리했어요. 매장을 방문한 날은 아니에요.'
+      : '';
     for (const [i, key] of ['naver', 'kakao', 'google'].entries()) {
       const link = dMapLinks.querySelectorAll('a')[i];
       link.href = c.links[key];
@@ -2417,15 +2382,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         ? '이 기기에만 기록됩니다. 로그인 후 계정으로 옮길 수 있어요.'
         : '이 기기에만 기록됩니다. 브라우저 데이터를 지우면 기록도 사라져요.';
 
-    dTags.textContent = '';
-    var dt = orderedTags(c);
-    if (dt.length === 0) {
-      dTags.appendChild(el('span', 'tag-pill', '메뉴 미확인'));
-    } else {
-      dt.forEach(function (t) {
-        dTags.appendChild(el('span', 'tag-pill', TAG_LABEL[t] || tagLabel(t)));
-      });
-    }
+    dTags.replaceChildren(...menuPills(c, orderedTags(c)));
     dMemo.value = drafts.get(c.id) ?? memos.get(c.id) ?? '';
     dMemoStatus.textContent = drafts.has(c.id) ? '아직 저장하지 못한 메모예요. 다시 저장해 주세요.' : '';
     dMemoStatus.classList.toggle('is-error', drafts.has(c.id));

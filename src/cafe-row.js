@@ -31,19 +31,17 @@ const esc = (text) => String(text).replace(/[&<>"']/g, (char) => escapes[char]);
 const glyph = (name) => `<svg class="glyph" aria-hidden="true"><use href="#glyph-${name}"></use></svg>`;
 
 // tags 의 앞쪽 chosen 개는 사용자가 필터로 고른 메뉴다. 「+4」에 가리지 않게 모두 보여 준다.
-export function cafeRowHtml({ id, name, area, address, tags, chosen = 0, confidence, verifiedAt, saved, visited, distance, memo, active, fit }) {
+export function cafeRowHtml({ id, name, area, address, tags, chosen = 0, confidence, saved, visited, distance, memo, active, fit }) {
   const marks =
     (saved ? `<span class="tag tag-saved">${glyph('bookmark')}저장</span>` : '') +
     (visited ? `<span class="tag tag-visit">${glyph('check')}방문</span>` : '');
   const shown = Math.max(4, chosen);
   const more = tags.length > shown ? ` <span class="row-more">+${tags.length - shown}</span>` : '';
-  const menu = tags.length
-    ? tags.slice(0, shown).map((tag, i) => (i < chosen ? `<b>${esc(tag)}</b>` : esc(tag))).join(' · ') + more
-    : '<span class="row-more">메뉴 미확인</span>';
-  const pill =
-    confidence === 'X'
-      ? '<span class="grade-pill grade-x" aria-label="메뉴 확인 대기">메뉴 미확인</span>'
-      : '<span class="grade-pill grade-ok" aria-label="메뉴 확인됨">메뉴 확인</span>';
+  const menu =
+    [
+      ...(confidence === 'X' ? ['<span class="row-more">메뉴 미확인</span>'] : []),
+      ...tags.slice(0, shown).map((tag, i) => (i < chosen ? `<b>${esc(tag)}</b>` : esc(tag))),
+    ].join(' · ') + more;
   return (
     `<button class="row${active ? ' is-active' : ''}" type="button" data-id="${esc(id)}"${active ? ' aria-current="true"' : ''}>` +
     `<span class="row-top"><span class="row-name">${esc(name)}</span><span class="row-marks">${marks}</span></span>` +
@@ -53,7 +51,6 @@ export function cafeRowHtml({ id, name, area, address, tags, chosen = 0, confide
     (fit
       ? `<span class="row-fit"><span class="fit-has">맞는 조건 <b>${esc(fit.has.join(', '))}</b></span> <span class="fit-lack">빠진 조건 <b>${esc(fit.lack)}</b></span></span>`
       : '') +
-    `<span class="row-foot">${pill}<span class="row-date">${verifiedAt ? '자료 정리 ' + esc(verifiedAt) : '검증 전'}</span></span>` +
     (memo
       ? `<span class="memo-preview">${glyph('pencil')}<span class="memo-preview-text">${esc(memo.replace(/\s+/g, ' '))}</span></span>`
       : '') +
