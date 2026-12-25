@@ -198,6 +198,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     flat_white: '플랫화이트 flat white',
     specialty_coffee: '스페셜티 specialty',
   };
+  // 이름을 달리 적어 찾는 카페. 검색에만 쓰고 화면에는 나오지 않는다.
+  const CAFE_ALIAS = {
+    'myeongdong-coffee-hanyakbang': '까페한약방', // 커피한약방
+  };
   const indexes = new Map();
   function passQuery(c, q) {
     if (!q) return true;
@@ -206,7 +210,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       const tagText = c.capabilities
         .map((t) => (TAG_LABEL[t] || tagLabel(t)) + ' ' + (TAG_SYNONYM[t] || ''))
         .join(' ');
-      indexed = [c.city, c.name, c.address, AREA_LABEL[c.area] || c.area, c.area, tagText].join(' ').toLowerCase();
+      indexed = [c.city, c.name, CAFE_ALIAS[c.id], c.address, AREA_LABEL[c.area] || c.area, c.area, tagText].join(' ').toLowerCase();
       indexes.set(c.id, indexed);
     }
     // 구 이름은 낱말 전체로 찾는다. 「서구」가 「강서구」와 맞으면 안 된다.

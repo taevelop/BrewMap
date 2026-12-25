@@ -1237,6 +1237,14 @@ try {
           assert.deepEqual([await conds(), await tab.locator('#empty-report-wrap').isVisible()], [['“' + q + '”'], true]);
         }
       },
+      async 'a cafe is found by its other spelling'(tab) {
+        await tab.goto(base + '/?q=' + encodeURIComponent('까페한약방'));
+        await tab.waitForSelector('#shell:not([inert])');
+        assert.deepEqual(await rows(tab).evaluateAll((l) => l.map((e) => e.dataset.id)), ['myeongdong-coffee-hanyakbang']);
+        // 화면에는 등록된 이름이 나온다.
+        assert.match(await rows(tab).first().innerText(), /커피한약방/);
+        assert.doesNotMatch(await tab.locator('#list').innerText(), /까페한약방/);
+      },
       // 버튼에 카페 수를 적지 않는다. 대신 누르면 0곳이 되는 버튼은 점선으로 구별된다.
       async 'buttons carry no counts and show dead ends'(tab) {
         const looks = () =>
