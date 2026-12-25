@@ -2068,8 +2068,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         return button;
       }),
     );
-    // 조건이 하나면 × 로 푼다. 저장·방문 탭과 가까운 순은 이 버튼이 풀지 않는다.
-    resetBtn.hidden = conds.length < 2 || (city === 'all' && !view.q && !view.tags.size);
+    // 조건이 하나면 × 로 푼다.
+    resetBtn.hidden = conds.length < 2;
     syncResultGo();
   }
   // 브라우저는 조금 보이는 조건에 초점이 가면 줄을 끝까지 밀어 주지 않는다. 누를 때는 손 밑에서 움직이지 않게 둔다.
@@ -2884,9 +2884,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     clearFromBar(() => {
       if (city !== 'all') chooseCity('all');
       clearSearch();
+      view.tab = 'all';
       view.area = 'all';
       fitAreaBounds('all');
       view.tags.clear();
+      leaveNear();
     });
   function leaveNear() {
     nearOn = false;

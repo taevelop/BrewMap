@@ -3227,7 +3227,7 @@ try {
           const { x, y, width, height } = e.getBoundingClientRect();
           return e.contains(document.elementFromPoint(x + width / 2, y + height / 2));
         });
-        // 하나일 때는 × 로 충분하다. 저장 탭과 가까운 순은 전처럼 남으므로 그것만 걸렸을 때도 없다.
+        // 하나일 때는 × 로 충분하다.
         for (const query of [{ city: '서울' }, { coffee: 'decaf' }, { tab: 'unvisited' }]) {
           await open(query);
           assert.deepEqual([await tab.locator('.cond').count(), await reset.isVisible()], [1, false]);
@@ -3239,8 +3239,8 @@ try {
         await tab.evaluate(() => scrollTo(0, 1500));
         await reset.click();
         await settle(tab);
-        assert.deepEqual(await tab.locator('.cond').allInnerTexts(), ['미방문']);
-        assert.deepEqual([param(tab, 'city'), param(tab, 'coffee'), param(tab, 'q'), await onTop()], [null, null, null, true]);
+        assert.deepEqual([await tab.locator('.cond').count(), new URL(tab.url()).search, await onTop()], [0, '', true]);
+        assert.equal(await focused(tab), await rows(tab).first().getAttribute('data-id'));
         // 조건 줄이 사라지면 보고 있던 목록에서 이어 간다.
         await open({ city: '서울', coffee: 'decaf' });
         await tab.evaluate(() => scrollTo(0, 1500));
@@ -3254,6 +3254,98 @@ try {
         await reset.click();
         await rows(tab).first().waitFor();
         assert.equal(await tab.locator('.cond').count(), 0);
+      },
+      async 'clear all turns off the record tabs and nearby but keeps the records'(tab) {
+        const here = actual.find((c) => c.city === 'seoul' && c.capabilities.includes('decaf'));
+        // 위치를 몇 번 물었는지 센다. 대략적인 위치로 답해 안내 문구도 나오게 한다.
+        await tab.addInitScript(({ latitude, longitude }) => {
+          window.asked = 0;
+          window.answer = null;
+          const getCurrentPosition = (ok) => {
+            window.asked++;
+            window.answer = () => ok({ coords: { latitude, longitude, accuracy: 1500 } });
+          };
+          Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+        }, here);
+        await tab.goto(base);
+        await rows(tab).first().waitFor();
+        await tab.evaluate(
+          (id) => localStorage.setItem('brewmap.guest.v2', JSON.stringify([[id, { saved: true, visit: '2026-12-01', memo: '산미가 좋았다' }]])),
+          here.id,
+        );
+        const records = () => tab.evaluate(() => localStorage.getItem('brewmap.guest.v2'));
+        const written = await records();
+        const reset = tab.locator('#reset-btn');
+        const ask = async () => {
+          await tab.click('#near-btn');
+          await tab.waitForFunction(() => window.answer);
+        };
+        const open = async (query, near) => {
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams(query));
+          await rows(tab).first().waitFor();
+          if (!near) return;
+          await ask();
+          await tab.evaluate(() => window.answer());
+          await tab.locator('.user-loc-area').waitFor();
+        };
+        const look = () =>
+          tab.evaluate(() => ({
+            conds: [...document.querySelectorAll('.cond')].map((e) => e.textContent),
+            bar: !document.querySelector('#result-bar').hidden,
+            tab: document.querySelector('#tabs .is-on').dataset.tab,
+            near: ['#near-btn', '#map-locate-btn'].map((s) => document.querySelector(s).classList.contains('is-on')),
+            busy: document.querySelectorAll('[aria-busy]').length,
+            notes: ['#loc-note', '#loc-area', '#map-note'].map((s) => !document.querySelector(s).hidden),
+            me: document.querySelectorAll('.user-loc-area, .user-loc-dot').length,
+            search: location.search,
+            input: document.querySelector('#search').value,
+            total: document.querySelector('#count-line').textContent,
+            list: [...document.querySelectorAll('#list .row')].map((e) => e.dataset.id),
+            asked: window.asked,
+          }));
+        // 「가까운 순」 하나만 걸고 × 로 끈 모습을 기준으로 삼는다.
+        await open({}, true);
+        assert.deepEqual((await look()).notes, [true, true, true]);
+        await tab.locator('.cond').click();
+        await settle(tab);
+        const plain = await look();
+        assert.deepEqual(
+          [plain.conds, plain.bar, plain.tab, plain.near, plain.notes, plain.me, plain.search, plain.asked],
+          [[], false, 'all', [false, false], [false, false, false], 0, '', 1],
+        );
+        assert.match(plain.total, /저장 1 · 방문 1/);
+        for (const width of [390, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          for (const [query, near, labels] of [
+            [{ tab: 'saved' }, true, ['저장', '가까운 순']],
+            [{ tab: 'visit' }, true, ['방문', '가까운 순']],
+            [{ tab: 'unvisited' }, true, ['미방문', '가까운 순']],
+            [{ tab: 'saved', coffee: 'decaf' }, false, ['저장', '디카페인']],
+            [{ tab: 'saved', city: '서울', area: '서울/' + here.area, coffee: 'decaf', q: here.name }, true, ['저장', here.areaName || here.area, '디카페인', '“' + here.name + '”', '가까운 순']],
+          ]) {
+            const at = width + ' ' + JSON.stringify(query);
+            await open(query, near);
+            const before = await look();
+            assert.equal(before.conds.length, labels.length, at + ' ' + before.conds);
+            for (const label of [labels[0], labels.at(-1)]) assert(before.conds.includes(label), at + ' ' + before.conds);
+            await reset.click();
+            await settle(tab);
+            assert.deepEqual(await look(), { ...plain, asked: near ? 1 : 0 }, at);
+            assert.equal(await records(), written, at);
+            // 새로고침해도 풀린 채로 있고 위치를 다시 묻지 않는다.
+            await tab.reload();
+            await rows(tab).first().waitFor();
+            assert.deepEqual(await look(), { ...plain, asked: 0 }, at);
+          }
+        }
+        // 위치를 확인하는 도중에 지우면 늦게 온 위치가 「가까운 순」을 다시 켜지 않는다.
+        await open({ city: '서울', coffee: 'decaf' });
+        await ask();
+        await reset.click();
+        await tab.evaluate(() => window.answer());
+        await settle(tab);
+        assert.deepEqual(await look(), plain);
       },
       async 'clearing on the way to the list still lands on it'(tab) {
         const area = actual.find((c) => c.city === 'seoul' && c.capabilities.includes('decaf')).area;
