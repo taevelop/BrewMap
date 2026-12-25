@@ -283,6 +283,20 @@ const checks = {
     assert.equal(await note(tab).isVisible(), false);
     await late.close();
 
+    // 프로그램이 늦게 시작되고 목록도 오지 않으면, 파일을 못 받았다는 안내 없이 저장해 둔 목록으로 연다.
+    const slow = await newContext({ serviceWorkers: 'block' });
+    const waiting = await slow.newPage();
+    await waiting.addInitScript(() => {
+      window.notes = new Set();
+      setInterval(() => window.notes.add(document.getElementById('load-state')?.textContent), 50);
+    });
+    server.set((url) => (url === '/api/cafes' ? 'hang' : url.startsWith('/_next/') && url.includes('.js') ? { delay: 3000 } : 'ok'));
+    await waiting.goto(base, { waitUntil: 'commit' });
+    await opened(waiting, 40000);
+    await note(waiting).filter({ hasText: '저장해 둔 목록' }).waitFor();
+    assert.doesNotMatch(await waiting.evaluate(() => [...window.notes].join()), /받지 못했어요/);
+    await slow.close();
+
     // 디자인 파일이 오지 않으면 브라우저가 화면을 그리지 않는다. 그래도 15초 뒤에는 다시 시도가 나온다.
     const unstyled = await newContext({ serviceWorkers: 'block' });
     const blank = await unstyled.newPage();

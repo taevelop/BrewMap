@@ -11,6 +11,8 @@ const CAFES_TIMEOUT = 12000;
 // 저장해 둔 목록이 있으면 화면을 연 지 5초까지만 최신 목록을 기다린다. 서비스 워커가 화면을 3초 기다린 뒤에도 2초가 남는다.
 const SAVED_LIST_WAIT = 5000;
 const SAVED_LIST_MIN_WAIT = 1000;
+// 프로그램이 시작된 뒤 화면을 열 때까지 기다리는 시간. 목록을 기다리는 12초와 저장해 둔 목록을 받는 8초를 더했다.
+const START_WAIT = 20000;
 
 const capabilityCatalog = [
   { key: 'filter_coffee', label: '필터커피', group: '커피 종류', isMvpFilter: true },
@@ -2939,6 +2941,11 @@ async function startBrewMap() {
   registerServiceWorker();
   const exploreRoot = document.querySelector('#shell');
   const exploreModules = exploreRoot && loadExploreModules();
+  if (window.startTimer) {
+    // 프로그램은 받았으니 이제 목록을 기다린다. 파일을 못 받았다는 안내가 저장해 둔 목록보다 먼저 나오지 않게 한다.
+    clearTimeout(window.startTimer);
+    window.startTimer = setTimeout(window.startFailed, START_WAIT);
+  }
   await loadCafes();
   try {
     restoreSaved(localStorage);
