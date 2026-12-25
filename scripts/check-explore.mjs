@@ -7,7 +7,9 @@ import { busanAreas } from '../src/busan-areas.js';
 import { BUSAN_AREAS, BUSAN_AREA_CODES } from './busan-areas.mjs';
 import { mergeStations, placeStations } from '../src/station-labels.js';
 import Pbf from 'pbf';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -564,6 +566,11 @@ try {
       });
     // 켜고 끄는 버튼은 0.5초 안에 다시 누르면 받지 않는다. 다시 누르기 전에 기다린다.
     const pause = (tab) => tab.waitForTimeout(500);
+    // 창을 열고 질문을 읽은 뒤 답한다. 0.5초 안에 같은 자리를 누르면 빠르게 두 번 누른 것으로 본다. 답이 그 자리에 오는지는 글꼴마다 다르다.
+    const startQuick = async (tab, button = '#quick-open') => {
+      await tab.click(button);
+      await pause(tab);
+    };
     // 창을 닫으면 방문 기록이 창을 열기 전으로 옮겨진다. 컴퓨터가 바쁘면 settle 보다 늦다.
     const closed = async (tab) => {
       await tab.waitForFunction(() => !history.state?.brewmapOverlay);
@@ -836,7 +843,7 @@ try {
       for (const gap of [150, 300]) {
         const at = width + ' ' + gap;
         // 넓은 화면에서도 줄이 넘치도록 조건을 더 건다.
-        const coffee = width < 1000 ? tags : tags + ',single_origin,flat_white,cold_brew';
+        const coffee = width < 500 ? tags : tags + ',single_origin,flat_white,cold_brew';
         await tab.setViewportSize({ width, height: 844 });
         await tab.goto('about:blank');
         await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', coffee, tab: 'unvisited' }));
@@ -846,14 +853,15 @@ try {
         const conds = tab.locator('#result-conds');
         const left = () => conds.evaluate((e) => [e.scrollLeft, e.scrollWidth - e.clientWidth - e.scrollLeft].map(Math.round));
         const arrows = tab.locator('#result-bar .row-arrow').filter({ visible: true });
-        assert((await left())[1] > 0, at);
+        assert((await left())[1] > 0, at + ' 조건 줄이 넘치지 않음 ' + (await left()));
         // 화살표는 조건 줄 밖에 있고, 끝에 닿아도 그 자리에 남는다.
         const places = () => arrows.evaluateAll((l) => l.map((e) => [e.getBoundingClientRect().x, e.getBoundingClientRect().y].map(Math.round).join()));
         const before = await places();
         const [prev, next] = [await middle(arrows.first()), await middle(arrows.last())];
         const line = await conds.boundingBox();
-        assert(prev.y - 22 >= line.y + line.height || next.x + 22 <= line.x, at);
-        assert((await tab.locator('#result-bar').boundingBox()).height <= 100, at);
+        assert(prev.y - 22 >= line.y + line.height || next.x + 22 <= line.x, at + ' 화살표 자리 ' + JSON.stringify([prev, next, line]));
+        const bar = await tab.locator('#result-bar').boundingBox();
+        assert(bar.height <= 100, at + ' 결과 줄 높이 ' + bar.height);
         const [, room] = await left();
         await pressAgain(tab, false, next, 1, 0);
         await tab.waitForTimeout(500);
@@ -1009,11 +1017,15 @@ try {
             now.click();
             return found;
           });
+        // 사용자처럼 디스크의 파일을 고른다. 내용을 검사 도구로 넘기면 20MB 를 옮기다 느린 컴퓨터에서 시간이 넘는다.
         const load = async (value, message) => {
-          const buffer = Buffer.from(typeof value === 'string' ? value : JSON.stringify(value));
+          const folder = await mkdtemp(join(tmpdir(), 'brewmap-check-'));
+          const path = join(folder, 'records.json');
+          await writeFile(path, typeof value === 'string' ? value : JSON.stringify(value));
           const [chooser] = await Promise.all([tab.waitForEvent('filechooser'), tab.click('#records-import')]);
-          await chooser.setFiles({ name: 'records.json', mimeType: 'application/json', buffer });
+          await chooser.setFiles(path);
           await tab.waitForFunction((m) => document.querySelector('#records-file-status').textContent.includes(m), message);
+          await rm(folder, { recursive: true });
         };
         const file = (records) => ({ app: 'brewmap', version: 1, created: '2026-12-23', records });
         await tab.goto(base);
@@ -2443,7 +2455,7 @@ try {
         );
         assert.deepEqual(small, []);
         // 가장 좁은 화면에서 질문과 결과의 버튼은 44px 이상이고 옆으로 넘치지 않는다.
-        await tab.click('#quick-open');
+        await startQuick(tab);
         for (const key of ['decaf', 'bean_sales', ...placeKeys('서울/선릉·대치'), null]) {
           const { tight, wide } = await tab.evaluate(() => ({
             tight: [...document.querySelectorAll('#quick button')]
@@ -3255,7 +3267,7 @@ try {
         const path = placeKeys(area);
         await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', area, tab: 'unvisited' }));
         await rows(tab).first().click();
-        await tab.click('#quick-open');
+        await startQuick(tab);
         await settle(tab);
         assert.deepEqual([await tab.locator('#detail').isVisible(), param(tab, 'cafe')], [false, null]);
         await option('').click();
@@ -3273,7 +3285,7 @@ try {
         // 모두 상관없음이면 맞는 조건을 적지 않는다.
         await tab.goto(base);
         await rows(tab).first().waitFor();
-        await tab.click('#quick-open');
+        await startQuick(tab);
         for (const key of ['', '', '부산', 'all']) await option(key).click();
         assert.equal(await text('hint'), '부산 전체 · 조건에 모두 맞는 ' + placed.filter((c) => c.city === '부산').length + '곳 중 5곳');
         assert.deepEqual([(await cards()).length, await tab.locator('.quick-cafe-fit').count()], [5, 0]);
@@ -3289,7 +3301,7 @@ try {
         // 필터에서 고른 플랫화이트는 질문에서도 눌려 있다.
         await tab.goto(base + '/?coffee=flat_white');
         await rows(tab).first().waitFor();
-        await tab.click('#quick-open');
+        await startQuick(tab);
         assert.equal(await option('flat_white').getAttribute('aria-pressed'), 'true');
         for (const key of ['flat_white', 'roastery', '서울', 'all']) await option(key).click();
         const matched = placed.filter((c) => c.city === '서울' && has(c, 'flat_white', 'roastery'));
@@ -3322,7 +3334,7 @@ try {
           await tab.goto('about:blank');
           await tab.goto(base);
           await rows(tab).first().waitFor();
-          await tab.click('#quick-open');
+          await startQuick(tab);
           const places = () =>
             tab.evaluate(() => {
               const box = (id) => {
@@ -3379,7 +3391,7 @@ try {
         await rows(tab).first().waitFor();
         await tab.click('#near-btn');
         await tab.waitForSelector('#near-btn[aria-pressed=true]');
-        await tab.click('#quick-open');
+        await startQuick(tab);
         await tab.click('#quick-options [data-key=decaf]');
         await tab.click('#quick-options [data-key=""]');
         await tab.click('#quick-options [data-key=서울]');
@@ -3465,7 +3477,7 @@ try {
             // 질문 결과가 아니면 가까운 순을 켜도 지도가 그대로다.
             await near(true);
             assert.equal(await cam(), usual, at);
-            await tab.click('#quick-open');
+            await startQuick(tab);
             await tab.click('#quick-options [data-key=decaf]');
             await tab.click('#quick-options [data-key=""]');
             await tab.click('#quick-options [data-key=서울]');
@@ -3535,7 +3547,7 @@ try {
         await tab.goto('about:blank');
         await tab.goto(base);
         await rows(tab).first().waitFor();
-        await tab.click('#quick-open');
+        await startQuick(tab);
         await option('decaf').click();
         await option('roastery').click();
         assert.deepEqual(await look(), city);
@@ -3588,7 +3600,7 @@ try {
         if (placed.some((c) => c.area === '부산/송정·오시리아')) {
           await tab.goto(base);
           await rows(tab).first().waitFor();
-          await tab.click('#quick-open');
+          await startQuick(tab);
           for (const key of ['', '', '부산']) await option(key).click();
           assert.equal(await tab.locator('#quick-title').innerText(), '어느 구·군으로 갈까요?');
           await option('부산/해운대구').click();
@@ -3664,7 +3676,7 @@ try {
             const place = path.at(-1);
             await tab.goto(base);
             await rows(tab).first().waitFor();
-            await tab.click('#quick-open');
+            await startQuick(tab);
             for (const key of ['decaf', '', ...path]) await tab.click('#quick-options [data-key="' + key + '"]');
             const ids = await tab.locator('.quick-cafe').evaluateAll((all) => all.map((card) => card.dataset.id));
             assert.equal(new Set(ids).size, ids.length, at);
@@ -3774,7 +3786,7 @@ try {
           return look();
         };
         const see = async (path, close = () => tab.click('#quick-close')) => {
-          await tab.click('#quick-open');
+          await startQuick(tab);
           for (const key of ['decaf', '', ...path]) await tab.click('#quick-options [data-key="' + key + '"]');
           await close();
           await closed(tab);
@@ -3803,7 +3815,7 @@ try {
           }
         // 결과까지 가지 않고 닫으면 아무것도 바뀌지 않는다.
         const home = await at({});
-        await tab.click('#quick-open');
+        await startQuick(tab);
         for (const key of ['decaf', '', '서울']) await tab.click('#quick-options [data-key="' + key + '"]');
         await tab.click('#quick-close');
         await closed(tab);
@@ -3820,7 +3832,7 @@ try {
           await tab.goto('about:blank');
           await tab.goto(base);
           await rows(tab).first().waitFor();
-          await tab.click('#quick-open');
+          await startQuick(tab);
           await pick('decaf', '', ...placeKeys('서울/망원'));
           await tab.locator('.quick-cafe').first().click();
           await tab.waitForSelector('#detail:not([hidden])');
@@ -3919,7 +3931,7 @@ try {
           await tab.goto('about:blank');
           await tab.goto(base);
           await rows(tab).first().waitFor();
-          await tab.click('#quick-open');
+          await startQuick(tab);
           for (const key of ['decaf', '', ...placeKeys('서울/망원')]) await tab.click('#quick-options [data-key="' + key + '"]');
           await tab.locator('.quick-cafe').first().click();
           await tab.waitForSelector('#detail:not([hidden])');
@@ -3995,7 +4007,7 @@ try {
       // 앞 추천에서 따라간 도시는 사용자가 건 조건이 아니다. 다음 추천이 다른 도시면 그 도시를 보여 준다.
       async 'the page follows the city of the last result'(tab) {
         const see = async (city, button = '#quick-close') => {
-          await tab.click('#quick-open');
+          await startQuick(tab);
           for (const key of ['decaf', '', city, 'all']) await tab.click('#quick-options [data-key="' + key + '"]');
           await tab.click(button);
           await closed(tab);
@@ -4049,7 +4061,7 @@ try {
         for (const query of Object.values(found)) {
           await tab.goto(base);
           await rows(tab).first().waitFor();
-          await tab.click('#quick-open');
+          await startQuick(tab);
           for (const key of [...query.coffee.split(','), ...placeKeys(query.area)]) await tab.click('#quick-options [data-key="' + key + '"]');
           assert.equal(await tab.locator('#quick-title').innerText(), '모두 맞는 곳이 없어요');
           const cards = await tab.locator('.quick-cafe').evaluateAll((all) =>
@@ -4119,7 +4131,7 @@ try {
         await tab.keyboard.press('Escape');
         await settle(tab);
         assert.deepEqual([await focused(tab), await tab.locator('.is-expanded').count()], ['map-locate-btn', 0]);
-        await tab.click('#loc-area');
+        await startQuick(tab, '#loc-area');
         await tab.click('#quick-options [data-key=서울]');
         await tab.click('#quick-options [data-key=all]');
         await settle(tab);
@@ -4532,7 +4544,7 @@ try {
         await settle(tab);
         assert.deepEqual(await look(), from);
         await tab.evaluate(() => scrollTo(0, 0));
-        await tab.click('#quick-open');
+        await startQuick(tab);
         await tab.click('#quick-options [data-key=filter_coffee]');
         const title = await tab.getByRole('heading', { level: 1 }).getByRole('link', { name: '브루맵 커피 지도, 처음 화면으로', exact: true }).boundingBox();
         assert(title.height >= 44);
@@ -4788,10 +4800,12 @@ try {
           // 지도를 끌어도 점에 대한 이름표의 자리는 그대로다.
           await mark('center').dispatchEvent('click');
           const before = await place();
+          // 버튼에 닿으면 옮겨 간다. 글꼴에 따라 이름표가 넓어도 오른쪽 버튼에 닿지 않게, 오른쪽에 놓였으면 왼쪽으로 끈다.
+          const way = open === 'east' ? -1 : 1;
           await tab.mouse.move(60, 300);
           await tab.mouse.down();
           for (let i = 1; i <= 6; i++) {
-            await tab.mouse.move(60 + i * 4, 300 + i * 3);
+            await tab.mouse.move(60 + i * 4 * way, 300 + i * 3);
             assert.deepEqual(await place(), before, open);
           }
           await tab.mouse.up();
@@ -5003,7 +5017,7 @@ try {
           await tab.goto('about:blank');
           await tab.goto(base);
           await rows(tab).first().waitFor();
-          await tab.click('#quick-open');
+          await startQuick(tab);
           for (const key of ['decaf', '', ...placeKeys('서울/망원'), null]) {
             const at = [width, key].join(' ');
             await tab.waitForSelector('.quick:not(.is-turning)');
@@ -5046,7 +5060,7 @@ try {
             await tab.goto('about:blank');
             await tab.goto(base);
             await rows(tab).first().waitFor();
-            await tab.click('#quick-open');
+            await startQuick(tab);
             for (const key of ['filter_coffee', '', '서울', 'all', null]) {
               const at = [reducedMotion, width, key].join(' ');
               await tab.waitForSelector('.quick:not(.is-turning)');
@@ -5061,8 +5075,9 @@ try {
                 await tab.evaluate(() => (document.getElementById('quick').scrollTop = 0));
                 await tab.waitForSelector('#quick-down');
                 // 화살표가 사라진 직후까지 이어서 누른다. 컴퓨터가 바빠도 간격이 벌어지지 않게 화면 안에서 누른다.
-                await tab.evaluate(async ({ x, y }) => {
-                  const tap = () => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+                const widest = await tab.evaluate(async ({ x, y }) => {
+                  const times = [];
+                  const tap = () => times.push(performance.now()) && document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
                   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
                   for (let i = 0; i < 30 && !document.getElementById('quick-more').hidden; i++) {
                     tap();
@@ -5071,7 +5086,9 @@ try {
                   tap();
                   await wait(100);
                   tap();
+                  return Math.max(...times.slice(1).map((at, i) => at - times[i]));
                 }, { x, y });
+                if (widest > 450) slowPresses.add(tab);
                 // 잠시 뒤에는 그 자리의 답도 고를 수 있다.
                 await tab.waitForTimeout(600);
                 const after = await quick();
@@ -5107,6 +5124,43 @@ try {
         assert.equal(await tab.evaluate(() => document.activeElement === [...document.querySelectorAll('#quick-options button')].pop()), true);
         assert.equal(await tab.locator('#quick-step').innerText(), '1 / 5');
       },
+      // 화살표를 눌러 본 뒤 직접 끝까지 내렸으면 이어 누른 것이 아니다. 드러난 답을 바로 고를 수 있다.
+      async 'an answer reached by scrolling counts at once'(tab) {
+        await tab.setViewportSize({ width: 667, height: 375 });
+        for (const reducedMotion of ['no-preference', 'reduce']) {
+          await tab.emulateMedia({ reducedMotion });
+          await tab.goto('about:blank');
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+          await startQuick(tab);
+          const { x, y } = await middle(tab.locator('#quick-down'));
+          await tab.mouse.click(x, y);
+          await tab.waitForTimeout(1000);
+          assert((await tab.locator('#quick').evaluate((e) => e.scrollTop)) > 0);
+          // 사람은 사라진 화살표의 자리를 바로 누를 수 있다. 화살표가 사라지는 순간에 누른다.
+          const pressed = tab.evaluate(
+            ({ x, y }) =>
+              new Promise((done) => {
+                const more = document.getElementById('quick-more');
+                new MutationObserver((_, watch) => {
+                  if (!more.hidden) return;
+                  watch.disconnect();
+                  setTimeout(() => {
+                    const answer = document.elementFromPoint(x, y).closest('.quick-option');
+                    answer?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+                    done(!!answer);
+                  }, 100);
+                }).observe(more, { attributes: true, attributeFilter: ['hidden'] });
+              }),
+            { x, y },
+          );
+          await tab.mouse.wheel(0, -1000);
+          await tab.waitForFunction(() => document.getElementById('quick').scrollTop === 0);
+          await tab.mouse.wheel(0, 2000);
+          assert.equal(await pressed, true);
+          await tab.locator('#quick-step').filter({ hasText: '2 / 5' }).waitFor();
+        }
+      },
       // 창 바깥을 눌러 닫은 뒤에는 뒤 화면을 바로 누를 수 있다.
       async 'closing from outside leaves the page ready'(tab) {
         await tab.setViewportSize({ width: 390, height: 844 });
@@ -5131,7 +5185,7 @@ try {
             await tab.goto('about:blank');
             await tab.goto(base);
             await rows(tab).first().waitFor();
-            await tab.click('#quick-open');
+            await startQuick(tab);
             for (const key of ['decaf', '', '서울', 'all']) await tab.click('#quick-options [data-key="' + key + '"]');
             await tab.waitForSelector('.quick:not(.is-turning)');
             const { x, y, width: w, height: h } = await tab.locator('#' + id).boundingBox();

@@ -2987,10 +2987,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   });
   // 창 아래에 답이 더 있으면 화살표로 알린다. 가로로 든 휴대폰에서는 답 사이에서 딱 잘려 더 있는지 알 수 없다.
   const quickDown = $('quick-down');
+  // 화살표로 내려가는 중이다. 멈추거나 직접 밀면 끝난다. 직접 내려서 본 답은 바로 고를 수 있다.
+  let gliding = false;
+  for (const type of ['scrollend', 'wheel', 'touchmove']) quickEl.addEventListener(type, () => (gliding = false), { passive: true });
   function syncMore() {
     const end = quickEl.scrollTop + quickEl.clientHeight > quickEl.scrollHeight - 8;
-    // 잇따라 누르던 손가락이 드러난 답을 누르지 않게, 화살표가 사라진 때부터 다시 잰다.
-    if (end && !$('quick-more').hidden) holdTap(quickDown);
+    // 잇따라 누르던 손가락이 드러난 답을 누르지 않게, 화살표를 눌러 끝까지 내려갔으면 사라진 때부터 다시 잰다.
+    if (end && gliding && !$('quick-more').hidden) holdTap(quickDown);
     // 키보드로 끝까지 내리면 화살표가 사라진다. 초점은 막 드러난 마지막 답으로 옮긴다.
     if (end && document.activeElement === quickDown)
       [...$('quick-options').querySelectorAll('button')].pop().focus({ preventScroll: true });
@@ -2998,6 +3001,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   }
   // 제목 줄과 화살표 사이에 보이던 만큼 내린다. 화살표에 가려 있던 답이 맨 위로 온다.
   quickDown.onclick = () => {
+    gliding = true;
     const top = quickEl.querySelector('.quick-head').getBoundingClientRect().bottom;
     quickEl.scrollBy({ top: Math.max(60, quickDown.getBoundingClientRect().top - top), behavior: glide() });
   };
