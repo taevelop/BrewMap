@@ -162,7 +162,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <div class="result-bar" id="result-bar" hidden>
 <div class="result-picked">
 <div class="result-scroll"><div class="result-conds" id="result-conds" role="group" aria-label="걸린 조건"></div></div>
-<button class="result-reset" id="reset-btn" type="button" aria-label="고른 조건 모두 지우기" hidden>모두 지우기</button>
+<button class="result-reset" id="reset-btn" type="button" aria-label="고른 조건 지우기" hidden>조건 지우기</button>
 </div>
 <div class="result-arrows" id="result-arrows"></div>
 <div class="result-side">
@@ -177,7 +177,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <div class="pick-actions">
 <button class="chip" id="pick-all" type="button"></button>
 <button class="chip" id="pick-again" type="button" aria-haspopup="dialog">다시 고르기</button>
-<button class="result-reset" id="pick-clear" type="button" aria-label="고른 조건 모두 지우기">모두 지우기</button>
+<button class="result-reset" id="pick-clear" type="button" aria-label="고른 조건 지우기">조건 지우기</button>
 </div>
 </section>
 <section class="card list-card" id="cafes" aria-label="카페 목록">

@@ -2646,7 +2646,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     true,
   );
 
-  // 질문 창. 'quick' 은 질문 3개와 결과, 'area' 는 위치를 쓸 수 없을 때 지역만 고른다.
+  // 질문 창. 'quick' 은 질문과 결과, 'area' 는 위치를 쓸 수 없을 때 지역만 고른다.
   // quick 은 답(coffee, extra, city, district, area)과 보고 있는 곳(step, level)이다. level 은 동네 질문에서
   // 도시(0), 구(1), 동네(2) 중 무엇을 고르는지이고, depth 는 창을 연 뒤 방문 기록에 쌓은 칸 수다.
   const quickModes = ['quick', 'area'];

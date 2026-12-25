@@ -707,7 +707,7 @@ try {
             await pressAgain(tab, touch, at, times, gap);
             await tab.waitForTimeout(350);
             results.push(await look());
-            const name = [width, JSON.stringify(query), button === last ? '×' : '모두 지우기', scroll, times, gap].join(' ');
+            const name = [width, JSON.stringify(query), button === last ? '×' : '조건 지우기', scroll, times, gap].join(' ');
             assert.equal(results[0].conds.length, left, name);
             assert.deepEqual(results.at(-1), results[0], name);
           }
@@ -3882,7 +3882,7 @@ try {
             await tab.goto('about:blank');
             await tab.goto(base + '/?' + new URLSearchParams(query));
             await tab.waitForSelector('#shell:not([inert]) #pick:not([hidden])');
-            const button = tab.locator('#pick').getByRole('button', { name: '고른 조건 모두 지우기' });
+            const button = tab.locator('#pick').getByRole('button', { name: '고른 조건 지우기' });
             await button.scrollIntoViewIfNeeded();
             assert((await button.boundingBox()).height >= 44);
             await pressAgain(tab, false, await middle(button), 3, 150);
@@ -3924,7 +3924,7 @@ try {
           await choose();
           assert.equal(await see('서울'), '부산', String(choose));
         }
-        // 「모두 지우기」 뒤에는 처음과 같다.
+        // 「조건 지우기」 뒤에는 처음과 같다.
         await start();
         await see('서울');
         await tab.click('#tag-row [data-key=decaf]');
@@ -4136,7 +4136,7 @@ try {
           assert.deepEqual([await tab.locator('.cond').count(), await reset.isVisible()], [1, false]);
         }
         await open({ city: '서울', coffee: 'decaf', q: '커피', tab: 'unvisited' });
-        assert.deepEqual([await reset.innerText(), await reset.getAttribute('aria-label')], ['모두 지우기', '고른 조건 모두 지우기']);
+        assert.deepEqual([await reset.innerText(), await reset.getAttribute('aria-label')], ['조건 지우기', '고른 조건 지우기']);
         const [last, box] = [await tab.locator('.cond').last().boundingBox(), await reset.boundingBox()];
         assert(box.x >= last.x + last.width && box.x - last.x - last.width < 24 && Math.abs(box.y - last.y) < 2);
         await tab.evaluate(() => scrollTo(0, 1500));
@@ -4253,7 +4253,7 @@ try {
       async 'clearing on the way to the list still lands on it'(tab) {
         const area = actual.find((c) => c.city === 'seoul' && c.capabilities.includes('decaf')).area;
         for (const width of [390, 1440])
-          for (const name of ['디카페인', area, '모두 지우기'])
+          for (const name of ['디카페인', area, '조건 지우기'])
             for (const part of [0.05, 0.4, 0.8]) {
               const at = [width, name, part].join(' ');
               await tab.setViewportSize({ width, height: 664 });
