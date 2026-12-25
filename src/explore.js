@@ -5,6 +5,7 @@ import seoul from './seoul.json';
 import busan from './busan.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
+import { TAIL, lineY, nameLines, nameSize, placeName } from './map-name.js';
 import { busanAreas } from './busan-areas.js';
 import { replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
@@ -459,6 +460,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   var dotLayerEl = null;
   var clusterLayerEl = null;
   let clusterSpots = [];
+  let nameLayerEl = null;
   let stationLayerEl = null;
   let stationEls = new Map();
   var userDotLayerEl = null;
@@ -760,14 +762,16 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     node.setAttribute('tabindex', on ? '0' : '-1');
     node.setAttribute('aria-hidden', String(!on));
   }
-  function sizeDot(dot) {
-    dot.setAttribute('r', (4.2 / mapCam.z).toFixed(3));
-    dot.style.strokeWidth = (1.1 / mapCam.z).toFixed(3);
+  const dotRadius = (id) => (id === previewId ? 5.8 : 4.2);
+  function sizeDot(dot, id) {
+    dot.setAttribute('r', (dotRadius(id) / mapCam.z).toFixed(4));
+    dot.style.strokeWidth = ((id === previewId ? 1.8 : 1.1) / mapCam.z).toFixed(4);
   }
   function paintDot(dot, id) {
     const kind = !shownIds.has(id) ? 'base' : visits.has(id) ? 'visit' : saved.has(id) ? 'saved' : 'on';
     dot.setAttribute('class', 'dot-' + kind + (id === previewId ? ' dot-selected' : ''));
     dot.setAttribute('aria-label', cafeMapLabel(byId.get(id)));
+    dot.setAttribute('aria-pressed', String(id === previewId));
   }
   function makeDot(c) {
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
@@ -777,7 +781,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     makeMapButton(dot, '', () => {
       if (shownIds.has(c.id)) showMapPreview(c.id);
     });
-    sizeDot(dot);
+    sizeDot(dot, c.id);
     paintDot(dot, c.id);
     return dot;
   }
@@ -816,27 +820,111 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       }));
     return { width: box.width, height: box.height, scale, buttons };
   }
-  // 역이 없으면 화면을 재지 않는다. 한 번 끄는 동안은 버튼이 그대로여서 처음 잰 값을 쓴다.
+  // 놓을 이름이 없으면 화면을 재지 않는다. 한 번 끄는 동안은 버튼이 그대로여서 처음 잰 값을 쓴다.
   let dragRoom = null;
-  function stationRoom() {
-    if (!streetView || !tileMap.stations().length) return null;
+  function labelRoom() {
+    if (!streetView || !(previewId || tileMap.stations().length)) return null;
     if (!distSvg.classList.contains('is-panning')) return measureMap();
     if (dragRoom?.z !== mapCam.z) dragRoom = { ...measureMap(), z: mapCam.z };
     return dragRoom;
   }
-  function renderStations(room = stationRoom()) {
+  const pxIn = ({ width, height, scale }) => ([x, y]) => [
+    (x - mapCam.x - mapCam.w / 2) * scale + width / 2,
+    (y - mapCam.y - mapCam.h / 2) * scale + height / 2,
+  ];
+  // 고른 카페의 이름표. 축소해서 여러 곳이 한 숫자가 되면 그 숫자 위에 놓는다. 도시 지도에는 놓지 않는다.
+  // 지도 안에 그려서 이름표 위에서 시작한 끌기와 휠도 지도가 받는다.
+  let nameEl = null;
+  let nameBox = null;
+  // 고른 카페를 가리키는 점이나 숫자의 자리와 크기.
+  const chosenSpot = () =>
+    mapCam.z < mapMaxZoom
+      ? clusterSpots.find(([, , , cafes]) => cafes.some((c) => c.id === previewId))
+      : [...cafeCoords[previewId], dotRadius(previewId) + 1];
+  function renderName(room) {
+    if (!nameLayerEl) return;
+    nameBox = null;
+    const spot = room?.scale && previewId && chosenSpot();
+    const [x, y] = spot ? pxIn(room)(spot) : [];
+    if (!spot || x < 0 || y < 0 || x > room.width || y > room.height) {
+      nameLayerEl.textContent = '';
+      nameEl = null;
+      return;
+    }
+    const { width, height, scale } = room;
+    if (nameEl?.dataset.id !== previewId || nameEl.dataset.room !== String(width)) drawName(width);
+    const size = { w: Number(nameEl.dataset.w), h: Number(nameEl.dataset.h) };
+    nameBox = placeName({ x, y, r: (spot[2] / mapCam.z) * scale }, size, room);
+    const { left, top, above } = nameBox;
+    const tail = Math.max(14, Math.min(size.w - 14, x - left));
+    const [from, to] = above ? [size.h - 0.5, size.h + TAIL] : [0.5, -TAIL];
+    const [hit, body] = nameEl.children;
+    // 넓힌 자리는 점의 반대쪽으로만 늘려 점과 그 옆을 덮지 않는다.
+    hit.setAttribute('y', above ? Math.min(0, size.h - 44) : 0);
+    body.lastChild.setAttribute('d', 'M' + (tail - 6) + ' ' + from + 'h12L' + tail + ' ' + to + 'Z');
+    const at = (px, start, span, whole) => start + span / 2 + (px - whole / 2) / scale;
+    nameEl.setAttribute(
+      'transform',
+      'translate(' + at(left, mapCam.x, mapCam.w, width) + ' ' + at(top, mapCam.y, mapCam.h, height) + ') scale(' + 1 / scale + ')',
+    );
+  }
+  const pen = document.createElement('canvas').getContext('2d');
+  function drawName(width) {
+    pen.font = '700 13px ' + getComputedStyle(distSvg).fontFamily;
+    const wide = (text) => pen.measureText(text).width;
+    const { name } = byId.get(previewId);
+    const lines = nameLines(name, wide, Math.min(170, width - 60) - wide(' ›'));
+    lines.push(lines.pop() + ' ›');
+    const { w, h } = nameSize(lines, wide);
+    const make = (tag, attrs, ...children) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      node.append(...children);
+      return node;
+    };
+    nameEl = make(
+      'g',
+      { class: 'map-name', role: 'button', tabindex: 0, 'aria-label': name + ' 상세 보기' },
+      make('rect', { class: 'map-name-hit', x: Math.min(0, (w - 44) / 2), width: Math.max(44, w), height: Math.max(44, h) }),
+      make('g', { class: 'map-name-body' }, make('rect', { width: w, height: h, rx: 12 }), make('path', {})),
+      make('rect', { class: 'map-name-ring', x: -3, y: -3, width: w + 6, height: h + 6, rx: 15 }),
+      ...lines.map((line, i) => make('text', { x: w / 2, y: lineY(i) }, line)),
+    );
+    Object.assign(nameEl.dataset, { id: previewId, room: width, w, h });
+    nameEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (mapDragged) return;
+      // 누르기 쉽게 넓힌 투명한 자리에 다른 카페가 보이면 그 카페를 고른다.
+      const under =
+        ev.target.closest('.map-name-hit') &&
+        document
+          .elementsFromPoint(ev.clientX, ev.clientY)
+          .map((node) => node.closest('[role=button]'))
+          .find((node) => node && node !== nameEl && distSvg.contains(node));
+      if (under) under.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      else openDetail(previewId);
+    });
+    nameEl.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      openDetail(previewId, true);
+    });
+    nameLayerEl.replaceChildren(nameEl);
+  }
+  function renderLabels(room = labelRoom()) {
+    renderName(room);
+    renderStations(room);
+  }
+  function renderStations(room) {
     if (!stationLayerEl) return;
     const { width, height, scale, buttons } = room || {};
     const all = scale ? tileMap.stations() : [];
-    const toPx = ([x, y]) => [
-      (x - mapCam.x - mapCam.w / 2) * scale + width / 2,
-      (y - mapCam.y - mapCam.h / 2) * scale + height / 2,
-    ];
+    const toPx = scale && pxIn(room);
     let placed = [];
     if (all.length) {
       const dots = mapCam.z >= mapMaxZoom;
       const spots = dots ? CAFES.map((c) => [...cafeCoords[c.id], 5]) : clusterSpots;
-      const obstacles = [...buttons];
+      const obstacles = [...buttons, ...(nameBox ? [nameBox] : [])];
       const block = (at, r) => {
         const [x, y] = toPx(at);
         if (x > -40 && y > -40 && x < width + 40 && y < height + 40) obstacles.push({ x, y, r });
@@ -888,11 +976,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     clearTimeout(stationTimer);
     stationTimer = setTimeout(() => {
       dragRoom = null;
-      renderStations();
+      renderLabels();
     }, 60);
   }
   function updateClusterVisibility() {
-    const room = stationRoom();
+    const room = labelRoom();
     var useClusters = mapCam.z < mapMaxZoom || !streetView;
     if (dotLayerEl) {
       dotLayerEl.style.opacity = useClusters ? '0' : '1';
@@ -907,7 +995,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       clusterLayerEl.style.visibility = useClusters ? 'visible' : 'hidden';
       if (useClusters) renderClusters(lastDistItems);
     }
-    renderStations(room);
+    renderLabels(room);
   }
   function inRing([x, y], ring) {
     let inside = false;
@@ -1091,13 +1179,15 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     groups.forEach(function (g) {
       var cx = g.x;
       var cy = g.y;
-      var baseR = numberSize(g);
-      clusterSpots.push([cx, cy, baseR + 1]);
+      const chosen = streetView && g.n === 1 && g.firstId === previewId;
+      var baseR = numberSize(g) * (chosen ? 1.2 : 1);
+      clusterSpots.push([cx, cy, baseR + (chosen ? 3.5 : 1), g.cafes]);
       var r = (baseR / zScale).toFixed(5);
       var sw = (1.3 / zScale).toFixed(5);
       var fs = ((national ? 10 : 9) / zScale).toFixed(5);
       var wrap = document.createElementNS(NS, 'g');
-      wrap.setAttribute('class', 'dist-cluster');
+      wrap.setAttribute('class', 'dist-cluster' + (chosen ? ' is-selected' : ''));
+      if (streetView && g.n === 1) wrap.setAttribute('aria-pressed', String(chosen));
       wrap.dataset.key = g.district || g.firstId;
       // 보이는 크기는 그대로 두고 누르는 영역만 44px 까지 넓힌다. 옆 숫자의 영역과는 겹치지 않는다.
       const nearest = Math.min(
@@ -1305,6 +1395,10 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       if (!pageWheel || e.timeStamp - pageWheel.at < WHEEL_PAUSE) return;
       if (Math.hypot(e.clientX - pageWheel.x, e.clientY - pageWheel.y) >= 5) pageWheel = null;
     }
+    // 카페와 숫자를 누른 것은 여기까지 오지 않는다. 지도의 빈 곳을 누르면 고른 카페를 놓는다.
+    distSvg.addEventListener('click', (e) => {
+      if (!mapDragged && !e.target.closest('.dist-land')) hideMapPreview();
+    });
     distSvg.addEventListener('pointerup', endPointer);
     distSvg.addEventListener('pointercancel', endPointer);
     distSvg.addEventListener(
@@ -1651,6 +1745,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     for (const c of CAFES) cafeCoords[c.id] = proj(c.lng, c.lat);
     var clusterLayer = document.createElementNS(NS, 'g');
     clusterLayer.setAttribute('class', 'dist-cluster-layer');
+    nameLayerEl = document.createElementNS(NS, 'g');
+    nameLayerEl.setAttribute('class', 'dist-name-layer');
+    nameEl = null;
     var userDotLayer = document.createElementNS(NS, 'g');
     userDotLayer.setAttribute('class', 'user-loc-layer');
     stationLayerEl = document.createElementNS(NS, 'g');
@@ -1664,6 +1761,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     frag.appendChild(dotLayer);
     frag.appendChild(clusterLayer);
     frag.appendChild(userDotLayer);
+    frag.appendChild(nameLayerEl);
     distSvg.textContent = '';
     distSvg.appendChild(frag);
     tileMap.attach();
@@ -1707,15 +1805,34 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       dateLabel(c),
     );
     dpEl.hidden = false;
-    highlightPreviewDot();
+    markPreview();
+    // 큰 지도에서는 미리보기가 지도 아래쪽을 덮는다. 고른 카페가 그 밑이나 지도 밖에 있으면 보이는 곳까지 지도를 민다.
+    const spot = streetView && chosenSpot();
+    if (!spot) return;
+    const room = measureMap();
+    const [x, y] = pxIn(room)(spot);
+    const r = (spot[2] / mapCam.z) * room.scale + 8;
+    const bottom = mapExpanded ? dpEl.getBoundingClientRect().top - distSvg.getBoundingClientRect().top : room.height;
+    const outside = (at, end) => (at < 0 ? at - r : at > end ? at + r - end : 0);
+    const dx = outside(x, room.width);
+    const dy = mapExpanded && y > 0 ? Math.max(0, y + r - bottom) : outside(y, bottom);
+    if (!dx && !dy) return;
+    mapCam.x += dx / room.scale;
+    mapCam.y += dy / room.scale;
+    applyMapCam();
   }
   function hideMapPreview() {
+    if (!previewId) return;
     previewId = null;
     dpEl.hidden = true;
-    highlightPreviewDot();
+    markPreview();
   }
-  function highlightPreviewDot() {
-    dotEls.forEach((dot, id) => dot.classList.toggle('dot-selected', previewId === id));
+  function markPreview() {
+    dotEls.forEach((dot, id) => {
+      paintDot(dot, id);
+      sizeDot(dot, id);
+    });
+    updateClusterVisibility();
   }
   // 큰 지도에서는 미리보기 높이만큼 지도 버튼을 위로 올린다.
   new ResizeObserver(() => {

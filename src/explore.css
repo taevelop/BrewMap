@@ -860,11 +860,32 @@ a:focus-visible {
     background: rgb(30 34 42 / 0.94);
   }
 }
-.dot-selected {
-  fill: #d97706 !important;
-  stroke: #ffffff !important;
-  stroke-width: 1.5 !important;
-  opacity: 1 !important;
+/* 고른 카페의 이름표. 글자와 상자는 지도 배율과 상관없이 같은 크기다. */
+.map-name {
+  cursor: pointer;
+  outline: none;
+}
+.map-name-hit {
+  fill: transparent;
+}
+.map-name-body {
+  fill: var(--key);
+}
+.map-name-ring {
+  fill: none;
+  pointer-events: none;
+}
+.map-name:focus-visible .map-name-ring {
+  stroke: var(--key);
+  stroke-width: 2;
+}
+.map-name text {
+  fill: var(--on-key);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
 }
 @media (prefers-color-scheme: dark) {
   .map-btn-reset {
@@ -2219,6 +2240,13 @@ body:has(.is-expanded) {
   fill: none;
   stroke: transparent;
   pointer-events: none;
+}
+.dist-cluster.is-selected .dist-cluster-ring {
+  stroke: var(--text);
+}
+.dist-dot-layer .dot-selected {
+  stroke: var(--text);
+  opacity: 1;
 }
 .dist-cluster:focus-visible .dist-cluster-ring {
   stroke: var(--key);
