@@ -1800,7 +1800,10 @@ try {
 
         list = busanLists.old;
         await open({ city: '부산' });
-        assert.deepEqual(Object.keys(await chips()).slice(0, 3), ['부산/전포', '부산/해운대', '부산/중구']);
+        const old = await chips();
+        const sizes = Object.values(old);
+        assert.deepEqual(sizes, [...sizes].sort((a, b) => b - a), 'areas with more cafes come first');
+        for (const name of ['전포', '해운대', '기장', '중구']) assert(old['부산/' + name] > 0, name);
         for (const [name, district] of [
           ['전포', '부산진구'],
           ['해운대', '해운대구'],
@@ -3285,7 +3288,7 @@ try {
         await close();
         await resume('area', { ...asked, coffee: null, extra: null });
         assert.equal((await look())[0], '지역 고르기 2 / 3');
-        assert.match(await prev(), /필터는 그대로/);
+        assert.match(await prev(), /조건은 그대로/);
         assert.equal(await tab.locator('#quick-prev').isVisible(), false);
         await close();
         // 없어진 동네가 적힌 기록은 처음 질문부터 다시 연다.
@@ -3522,6 +3525,167 @@ try {
         await closed(tab);
         await tab.goBack();
         assert.equal(tab.url(), 'about:blank');
+      },
+      // 결과에서 연 상세를 둔 채 뒤 화면을 쓰기 시작했으면, 창을 닫아도 옛 결과가 덮지 않는다.
+      async 'old results never cover a page in use'(tab) {
+        await tab.setViewportSize({ width: 1440, height: 900 });
+        const look = async () => [await tab.locator('#quick').isVisible(), await tab.locator('#detail').isVisible(), await tab.locator('.is-expanded').count(), param(tab, 'coffee')];
+        const close = async () => {
+          await tab.click('#d-close');
+          await settle(tab);
+        };
+        const reload = async () => {
+          await tab.reload();
+          await tab.waitForSelector('#shell:not([inert])');
+          await settle(tab);
+        };
+        // 큰 지도에서 한 곳짜리 표시를 골라 상세를 연다.
+        const openOnMap = async () => {
+          await tab.click('#map-expand-btn');
+          const number = tab.locator('.dist-cluster[tabindex="0"]').first();
+          for (let i = 0; i < 12 && (await tab.locator('#dist-preview').isHidden()); i++) {
+            const single = tab.locator('[aria-label$="미리보기"][tabindex="0"]').first();
+            await ((await single.count()) ? single : number).dispatchEvent('click');
+            await settle(tab);
+          }
+          await tab.click('#dp-open');
+          await settle(tab);
+        };
+        const uses = {
+          condition: async () => {
+            await tab.click('#tag-row [data-key=cold_brew]');
+            await settle(tab);
+          },
+          'another cafe': async () => {
+            await rows(tab).nth(3).click();
+            await settle(tab);
+          },
+          'nearby cafe': async () => {
+            await tab.locator('.nearby-cafe').first().click();
+            await settle(tab);
+          },
+        };
+        const start = async () => {
+          await tab.goto('about:blank');
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+          await tab.click('#quick-open');
+          for (const key of ['decaf', '', ...placeKeys('서울/망원')]) await tab.click('#quick-options [data-key="' + key + '"]');
+          await tab.locator('.quick-cafe').first().click();
+          await tab.waitForSelector('#detail:not([hidden])');
+        };
+        const gone = async (name) => {
+          assert.deepEqual((await look()).slice(0, 3), [false, false, 0], name);
+          assert.equal(param(tab, 'cafe'), null, name);
+          await tab.goBack();
+          assert.equal(tab.url(), 'about:blank', name);
+        };
+        for (const [name, use] of Object.entries(uses))
+          for (const [way, leave] of Object.entries({
+            close,
+            back: async () => {
+              await tab.goBack();
+              await settle(tab);
+            },
+            'reload and close': async () => {
+              await reload();
+              await close();
+            },
+          })) {
+            await start();
+            await use();
+            assert.equal(await tab.locator('#detail').isVisible(), true, name);
+            await leave();
+            if (name === 'condition') assert.equal(param(tab, 'coffee'), 'cold_brew', way);
+            await gone(name + ' ' + way);
+          }
+        // 큰 지도에서 다른 카페를 열었다 닫으면 큰 지도로, 지도를 접으면 보던 화면으로 간다.
+        for (const again of [false, true]) {
+          await start();
+          await openOnMap();
+          if (again) await reload();
+          await close();
+          assert.deepEqual((await look()).slice(0, 3), [false, false, 1]);
+          await tab.click('#map-expand-btn');
+          await settle(tab);
+          await gone('large map ' + again);
+        }
+        // 큰 지도를 새로고침하면 밑의 상세가 없어진다. 접어도 결과가 덮지 않는다.
+        await start();
+        await tab.click('#map-expand-btn');
+        await settle(tab);
+        await reload();
+        await tab.click('#map-expand-btn');
+        await settle(tab);
+        await gone('large map after reload');
+        // 결과에서 연 카페를 바로 닫으면, 새로고침한 뒤에도 결과로 돌아간다.
+        for (const again of [false, true]) {
+          await start();
+          if (again) await reload();
+          await close();
+          assert.deepEqual((await look()).slice(0, 2), [true, false]);
+        }
+      },
+      // 추천한 곳만 보는 동안에는 조건 줄이 없다. 몇 곳이 나왔든 그 자리에서 조건을 한 번에 지울 수 있다.
+      async 'clear all works while the picks are shown'(tab) {
+        for (const width of [320, 390, 1440])
+          for (const query of [{ city: '서울', coffee: 'decaf', pick: '1' }, { city: '부산', coffee: 'flat_white,single_origin,decaf,roastery,bean_sales', pick: '1' }]) {
+            await tab.setViewportSize({ width, height: 844 });
+            await tab.goto('about:blank');
+            await tab.goto(base + '/?' + new URLSearchParams(query));
+            await tab.waitForSelector('#shell:not([inert]) #pick:not([hidden])');
+            const button = tab.locator('#pick').getByRole('button', { name: '고른 조건 모두 지우기' });
+            await button.scrollIntoViewIfNeeded();
+            assert((await button.boundingBox()).height >= 44);
+            await pressAgain(tab, false, await middle(button), 3, 150);
+            await settle(tab);
+            assert.deepEqual([new URL(tab.url()).search, await tab.locator('#pick').isVisible(), await tab.locator('#detail').isVisible(), await tab.locator('#dist-preview').isVisible()], ['', false, false, false], width + ' ' + query.city);
+          }
+      },
+      // 앞 추천에서 따라간 도시는 사용자가 건 조건이 아니다. 다음 추천이 다른 도시면 그 도시를 보여 준다.
+      async 'the page follows the city of the last result'(tab) {
+        const see = async (city, button = '#quick-close') => {
+          await tab.click('#quick-open');
+          for (const key of ['decaf', '', city, 'all']) await tab.click('#quick-options [data-key="' + key + '"]');
+          await tab.click(button);
+          await closed(tab);
+          // 닫은 자리의 누름은 0.5초 동안 받지 않는다.
+          await tab.waitForTimeout(500);
+          return param(tab, 'city');
+        };
+        const start = async () => {
+          await tab.goto('about:blank');
+          await tab.goto(base);
+          await rows(tab).first().waitFor();
+        };
+        await start();
+        assert.deepEqual([await see('서울'), await see('부산'), await see('서울')], ['서울', '부산', '서울']);
+        // 다른 조건을 걸면 그대로 두고, 풀면 다시 따라간다.
+        await tab.click('#tag-row [data-key=decaf]');
+        assert.equal(await see('부산'), '서울');
+        await tab.click('#tag-row [data-key=decaf]');
+        assert.equal(await see('부산'), '부산');
+        // 사용자가 고른 도시와 지역은 그대로다.
+        const area = '부산/' + placed.find((c) => c.city === '부산').areaName;
+        for (const choose of [
+          () => tab.click('#city-row [data-key=부산]'),
+          () => tab.click('#area-row [data-key="' + area + '"]'),
+          () => tab.click('#area-row [data-key=all]'),
+          () => see('부산', '#quick-map'),
+        ]) {
+          await start();
+          assert.equal(await see('부산'), '부산');
+          await choose();
+          assert.equal(await see('서울'), '부산', String(choose));
+        }
+        // 「모두 지우기」 뒤에는 처음과 같다.
+        await start();
+        await see('서울');
+        await tab.click('#tag-row [data-key=decaf]');
+        await tab.click('#reset-btn');
+        await tab.waitForTimeout(600);
+        await tab.click('#city-row [data-key=서울]');
+        assert.equal(await see('부산'), '서울');
       },
       async 'quick pick marks partial matches'(tab) {
         const cafes = placed;
@@ -3946,11 +4110,12 @@ try {
             }
           }
       },
-      async 'the stamp keeps an old day from becoming today'(tab) {
+      async 'a removed stamp comes back with its old day'(tab) {
         const id = actual[0].id;
         await tab.goto(base);
         await rows(tab).first().waitFor();
         const visit = () => tab.evaluate((id) => Object.fromEntries(JSON.parse(localStorage.getItem('brewmap.guest.v2')))[id].visit ?? null, id);
+        const day = () => tab.locator('#d-date').inputValue();
         const today = await tab.evaluate(() => new Date().toLocaleDateString('sv'));
         for (const width of [320, 390, 1440])
           for (const gap of [150, 400]) {
@@ -3966,18 +4131,28 @@ try {
             const at = await middle(tab.locator('#d-visit'));
             await pressAgain(tab, false, at, 2, gap);
             await settle(tab);
-            assert.equal(await visit(), null, width + ' ' + gap);
+            assert.deepEqual([await visit(), await day()], [null, '2026-11-03'], width + ' ' + gap);
+            // 저장을 눌러도 날짜는 남는다.
+            await tab.click('#d-save');
+            await settle(tab);
+            assert.equal(await day(), '2026-11-03');
+            await tab.mouse.move(at.x, at.y);
             // 0.7초가 지나면 브라우저가 이어 누른 것으로 세어도 받는다.
             await tab.waitForTimeout(750);
             await tab.mouse.down({ clickCount: 3 });
             await tab.mouse.up({ clickCount: 3 });
             await settle(tab);
-            assert.equal(await visit(), today, width + ' ' + gap);
+            assert.equal(await visit(), '2026-11-03', width + ' ' + gap);
             await tab.waitForTimeout(750);
             await tab.mouse.down({ clickCount: 4 });
             await tab.mouse.up({ clickCount: 4 });
             await settle(tab);
             assert.equal(await visit(), null, width + ' ' + gap);
+            // 상세를 닫았다 다시 열면 오늘부터 고른다.
+            await tab.click('#d-close');
+            await settle(tab);
+            await tab.evaluate((id) => document.querySelector('.row[data-id="' + CSS.escape(id) + '"]').click(), id);
+            assert.equal(await day(), today);
           }
       },
       async 'title goes home and back restores'(tab) {
@@ -4195,6 +4370,44 @@ try {
             await settle(tab);
             assert.equal((await look())?.label, one.name + ' 상세 보기', at);
           }
+      },
+      // 추천 지도의 이름표는 벌려 놓은 다른 컵과, 선이 가리키는 실제 자리를 덮지 않는다.
+      async 'cafe name keeps off the picks'(tab) {
+        const one = actual.find((c) => c.city === 'busan');
+        // 붙은 두 곳은 벌어지고 선이 생긴다. 나머지는 그 위, 아래, 옆에 이름표 하나쯤 떨어져 있다.
+        const spots = [[0, 0], [2, 3], [-34, 6], [30, -40], [-60, 55]];
+        const cafes = spots.map(([north, east], i) => ({
+          ...one,
+          id: 'pick-' + i,
+          name: ['커피', '바이스벌사 로스터리', '히떼 로스터리', '모모스커피 마린시티점', '노스커피'][i],
+          latitude: one.latitude + north / 111320,
+          longitude: one.longitude + east / (111320 * Math.cos((one.latitude * Math.PI) / 180)),
+        }));
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        for (const width of [320, 390, 1024, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?' + new URLSearchParams({ city: '부산', area: '부산/' + one.area, pick: '1' }));
+          await rows(tab).first().waitFor();
+          const picks = tab.locator('.dist-cluster.is-pick');
+          assert.equal(await picks.count(), 5);
+          for (let i = 0; i < 5; i++) {
+            await picks.nth(i).dispatchEvent('click');
+            await tab.waitForTimeout(250);
+            const [hidden, lines] = await tab.evaluate(() => {
+              const name = document.querySelector('.map-name-body rect').getBoundingClientRect();
+              const spots = [...document.querySelectorAll('.pick-spot')];
+              const marks = [...spots, ...document.querySelectorAll('.is-pick .dist-cluster-bg')].map((e) => e.getBoundingClientRect());
+              const under = marks.filter((b) => {
+                const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+                return x > name.left && x < name.right && y > name.top && y < name.bottom;
+              });
+              return [under.length, spots.length];
+            });
+            assert.equal(hidden, 0, width + ' ' + i);
+            assert(lines > 0, width + ' ' + i);
+          }
+        }
       },
       async 'cafe name keeps off the other cafes'(tab) {
         const one = actual.find((c) => c.city === 'seoul');
@@ -4440,6 +4653,22 @@ try {
           if (reducedMotion === 'reduce') assert.deepEqual([ahead, behind], [undefined, undefined]);
           else assert(ahead > 0 && behind < 0, ahead + ' ' + behind);
           assert.equal(await tab.locator('#quick-options [data-key=roastery]').getAttribute('aria-pressed'), 'true');
+        }
+      },
+      // 질문이 다 넘어왔으면(0.24초) 같은 자리를 이어 눌러도 받는다. 브라우저가 두 번 누름으로 세는 0.5초를 기다리지 않는다.
+      async 'quick pick takes the next tap in the same place'(tab) {
+        for (const width of [320, 390, 1440]) {
+          await tab.setViewportSize({ width, height: 844 });
+          for (const [gap, step] of [[100, '2 / 5'], [400, '3 / 5']]) {
+            await tab.goto('about:blank');
+            await tab.goto(base);
+            await rows(tab).first().waitFor();
+            await tab.click('#quick-open');
+            await tab.waitForTimeout(300);
+            await pressAgain(tab, false, await middle(tab.locator('#quick-options button').nth(1)), 2, gap);
+            await settle(tab);
+            assert.equal(await tab.locator('#quick-step').innerText(), step, width + ' ' + gap);
+          }
         }
       },
       // 창 밖에 답이 더 있으면 화살표가 보이고, 끝까지 내리면 사라진다.
