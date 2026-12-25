@@ -28,7 +28,7 @@ const publicShell = earlyCafes + String.raw`<svg aria-hidden="true" style="displ
 <div class="main-col">
 <header class="top">
 <div class="title-line">
-<h1 class="app-title"><svg class="glyph" aria-hidden="true"><use href="#glyph-coffee"></use></svg>브루맵<span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></h1>
+<h1 class="app-title"><svg class="app-mark" width="26" height="26" viewBox="0 0 1024 1024" aria-hidden="true"><circle cx="512" cy="512" r="512" fill="#2D1B12"/><circle cx="512" cy="512" r="430" fill="#D96B2B"/><g transform="translate(512 384) scale(1.4) translate(-467.5 -426)"><path fill="#F8EBD2" d="M467.5 263C366 263 284 343 284 441C284 520 332 573 375 630C410 676 440 716 462.5 763Q467.5 771 472.5 763C495 716 525 676 560 630C603 573 651 520 651 441C651 343 569 263 467.5 263Z"/><circle cx="467.5" cy="426" r="71" fill="#2D1B12"/></g></svg>브루맵<span style="font-size:13px;font-weight:500;color:var(--quiet);margin-left:6px;letter-spacing:-0.01em">커피 지도</span></h1>
 <p class="count-line" id="count-line" aria-live="polite">불러오는 중</p>
 <a class="top-report" id="top-report" href="${reportFormUrl}" target="_blank" rel="noopener noreferrer" aria-label="제보 (Google 설문, 새 탭)"${surveyOnly}>+ 제보</a>
 <details class="account-menu"${accountOnly}>

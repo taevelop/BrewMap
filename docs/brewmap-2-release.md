@@ -124,10 +124,11 @@ data/public-cafes.json의 부산 지역도 상권 이름으로 바꿨다. 초기
 | 원본 | 쓰는 곳 |
 | --- | --- |
 | assets/brewmap-brand-icon.svg | /admin·/login·/retro의 로고. 홈 화면 아이콘과 assets/share/logo.png를 이 파일로 만든다 |
-| favicon.svg | 브라우저 탭. favicon.ico와 16·32px PNG를 이 파일로 만든다. 16px에서도 보이도록 핀을 키우고 컵을 뺐다 |
+| favicon.svg | 브라우저 탭과 첫 화면의 제목. favicon.ico와 16·32px PNG를 이 파일로 만든다. 16px에서도 보이도록 핀을 키우고 컵을 뺐다 |
 | assets/brewmap-detail-pin.svg | 상세 지도. 아래 가운데의 뾰족한 끝이 카페 자리다 |
 
 - 원본을 고치면 `node scripts/generate-icons.mjs`를 실행한다. 로고를 고쳤으면 첫 화면 카드도 새 이름으로 다시 만든다.
+- 첫 화면의 제목에는 favicon.svg의 도형을 app/page.jsx에 그대로 적었다. 파일을 따로 받지 않으므로 화면과 함께 나오고, 배포 직후에도 옛 그림이 섞이지 않는다. favicon.svg를 고치면 함께 고친다. lint가 두 곳이 같은지 검사한다.
 - iPhone용(apple-touch-icon.png)은 모서리까지 칠하고, Android용(android-chrome-maskable-512x512.png)은 둥글게 잘려도 손잡이가 남도록 95%로 줄인다.
 - /retro와 예전 화면의 지도 핀(brewmap-cafe-marker*.svg)은 그림의 가운데를 기준으로 놓으므로 상세 지도 핀으로 바꾸지 않는다.
 - 이미 홈 화면에 추가한 iPhone에는 예전 아이콘과 이름이 남는다. 지우고 다시 추가해야 바뀐다.

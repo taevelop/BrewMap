@@ -189,9 +189,8 @@ a:focus-visible {
   flex: none;
   margin-right: auto;
 }
-.app-title .glyph {
-  width: 22px;
-  height: 22px;
+.app-mark {
+  flex: none;
 }
 .count-line {
   font-size: 13px;
@@ -1721,6 +1720,10 @@ body:has(.is-expanded) {
   }
   .app-title {
     font-size: 21px;
+  }
+  .app-mark {
+    width: 24px;
+    height: 24px;
   }
 }
 
