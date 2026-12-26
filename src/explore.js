@@ -3,6 +3,7 @@ import surroundings from './surroundings.json';
 import korea from './korea.json';
 import seoul from './seoul.json';
 import busan from './busan.json';
+import rivers from './rivers.json';
 import { createTileMap, createDetailMap } from './tile-map.js';
 import { placeStations } from './station-labels.js';
 import { lineY, nameLines, nameShape, nameSize, PICKS, placeName } from './map-name.js';
@@ -787,7 +788,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     $('map-credit').hidden = !streetView;
     $('geo-credit').hidden = (city !== 'all' && !surroundings[city]) || streetView;
     $('district-credit').hidden = city === 'all';
-    var rPaths = distSvg.querySelectorAll('.dist-river-layer path');
+    var rPaths = distSvg.querySelectorAll('.dist-river-layer path[data-w]');
     for (var rp = 0; rp < rPaths.length; rp++) {
       var bw = parseFloat(rPaths[rp].getAttribute('data-w') || '2.2');
       rPaths[rp].setAttribute('stroke-width', (bw / Math.pow(Math.max(1, mapCam.z), 0.72)).toFixed(3));
@@ -1939,90 +1940,35 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       var riverLayer = document.createElementNS(NS, 'g');
       riverLayer.setAttribute('class', 'dist-river-layer');
       riverLayer.setAttribute('pointer-events', 'none');
-      var B_RIVERS = [
-        {
-          w: 6.8,
-          pts: [
-            [128.995, 35.335],
-            [128.987, 35.28],
-            [128.977, 35.225],
-            [128.97, 35.195],
-            [128.966, 35.15],
-            [128.958, 35.11],
-            [128.948, 35.072],
-          ],
-        },
-        {
-          w: 4.0,
-          pts: [
-            [128.96, 35.215],
-            [128.942, 35.182],
-            [128.926, 35.145],
-            [128.918, 35.11],
-            [128.914, 35.078],
-          ],
-        },
-        {
-          w: 3.4,
-          pts: [
-            [129.109, 35.295],
-            [129.118, 35.252],
-            [129.122, 35.214],
-            [129.12, 35.185],
-            [129.12, 35.174],
-            [129.123, 35.156],
-            [129.124, 35.14],
-          ],
-        },
-        {
-          w: 1.9,
-          pts: [
-            [129.092, 35.275],
-            [129.095, 35.245],
-            [129.095, 35.216],
-            [129.093, 35.194],
-            [129.104, 35.187],
-            [129.12, 35.185],
-          ],
-        },
-      ];
-      const han = {
-        w: 5,
-        pts: [
-          [126.795, 37.595],
-          [126.84, 37.575],
-          [126.89, 37.543],
-          [126.93, 37.528],
-          [126.96, 37.511],
-          [126.99, 37.503],
-          [127.023, 37.52],
-          [127.06, 37.53],
-          [127.085, 37.522],
-          [127.108, 37.525],
-          [127.124, 37.55],
-          [127.16, 37.578],
-        ],
-      };
-      const rivers = city === '부산' ? B_RIVERS : city === '서울' ? [han] : [];
-      rivers.forEach(function (rv) {
-        var d = rv.pts
-          .map(function (pt, idx) {
-            var xy = proj(pt[0], pt[1]);
-            return (idx === 0 ? 'M' : 'L') + xy[0].toFixed(5) + ' ' + xy[1].toFixed(5);
-          })
-          .join(' ');
-        var p = document.createElementNS(NS, 'path');
-        p.setAttribute('d', d);
-        p.setAttribute('data-w', rv.w);
-        p.setAttribute('fill', 'none');
-        p.setAttribute('stroke', '#8EC5E8');
-        p.setAttribute('stroke-width', rv.w);
-        p.setAttribute('stroke-linecap', 'round');
-        p.setAttribute('stroke-linejoin', 'round');
-        p.setAttribute('stroke-opacity', '0.72');
-        riverLayer.appendChild(p);
-      });
-      if (rivers.length) {
+      const river = rivers[city];
+      if (river) {
+        // 부산은 하구에서 바다색으로 옅어진다. 수영강과 낙동강 하구를 이은 선에 직각으로 옅어진다.
+        if (city === '부산') {
+          const [ax, ay] = proj(129.137, 35.157);
+          const [bx, by] = proj(128.95, 35.109);
+          const [ux, uy] = [ay - by, bx - ax].map((v) => v / Math.hypot(ax - bx, ay - by));
+          const fade = document.createElementNS(NS, 'linearGradient');
+          fade.id = 'river-fade';
+          fade.setAttribute('gradientUnits', 'userSpaceOnUse');
+          for (const [name, value] of Object.entries({ x1: ax + ux * 32, y1: ay + uy * 32, x2: ax, y2: ay }))
+            fade.setAttribute(name, value.toFixed(2));
+          fade.append(...['river', 'sea'].map((name, i) => {
+            const stop = document.createElementNS(NS, 'stop');
+            stop.setAttribute('class', 'water-' + name);
+            stop.setAttribute('offset', i);
+            return stop;
+          }));
+          defs.append(fade);
+          riverLayer.style.setProperty('--river', 'url(#river-fade)');
+        }
+        const add = (d, w) => {
+          const path = document.createElementNS(NS, 'path');
+          path.setAttribute('d', d);
+          if (w) path.setAttribute('data-w', w);
+          riverLayer.append(path);
+        };
+        add(river.area.map(ringPath).join(''));
+        for (const { w, pts } of river.lines) add(ringPath(pts).slice(0, -1), w);
         const clip = document.createElementNS(NS, 'clipPath');
         clip.id = 'river-clip';
         for (const path of distPaths) {
@@ -2829,10 +2775,11 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function drawQuick() {
     const { mode, step } = quick;
     const areaOnly = mode === 'area';
-    // 도시, 구, 동네도 한 화면씩이라 저마다 한 단계로 센다.
-    const at = (areaOnly ? 0 : step) + (step === 2 ? quick.level - firstLevel : 0) + 1;
-    const count = at + ' / ' + ((areaOnly ? 0 : 2) + 3 - firstLevel);
-    $('quick-step').textContent = areaOnly ? '지역 고르기 ' + count : step === 3 ? '결과' : count;
+    const district = quick.city === '부산' ? '구·군' : '구';
+    const place = ['도시', district, '동네'][quick.level];
+    $('quick-step').textContent = areaOnly
+      ? '지역 고르기 ' + (quick.level - firstLevel + 1) + ' / ' + (3 - firstLevel)
+      : ['커피', '카페', place, '결과'][step];
     $('quick-title').textContent =
       step === 2
         ? '어느 ' + ['도시로', quick.city === '부산' ? '구·군으로' : '구로', '동네로'][quick.level] + ' 갈까요?'

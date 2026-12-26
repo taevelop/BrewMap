@@ -443,7 +443,7 @@ const checks = {
         assert.deepEqual(await pressable(page, view), calm, at);
         if (view === '#quick') {
           await page.locator('#quick-options button').nth(1).click();
-          await page.waitForFunction(() => document.querySelector('#quick-step').textContent.startsWith('2'));
+          await page.waitForFunction(() => document.querySelector('#quick-step').textContent === '카페');
           await page.waitForSelector('#quick:not(.is-turning)');
         } else await page.click('#map-zoom-in');
         const before = await pressable(page, view);
@@ -460,9 +460,9 @@ const checks = {
         await renewed(page);
         // 보던 자리와 고르던 답이 그대로다.
         if (view === '#quick') {
-          assert.match(await page.locator('#quick-step').innerText(), /^2/, at);
+          assert.match(await page.locator('#quick-step').innerText(), /^카페$/, at);
           await page.click('#quick-prev');
-          await page.waitForFunction(() => document.querySelector('#quick-step').textContent.startsWith('1'));
+          await page.waitForFunction(() => document.querySelector('#quick-step').textContent === '커피');
           assert.equal(await page.locator('#quick-options button').nth(1).getAttribute('aria-pressed'), 'true', at);
         } else {
           assert.equal(await page.locator('#dist-map-wrap').evaluate((e) => e.classList.contains('is-expanded')), true, at);
