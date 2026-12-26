@@ -1,5 +1,6 @@
 import BrewMapRuntime from './components/BrewMapRuntime';
 import '../src/explore.css';
+import '../src/stamp-board.css';
 import { accountsEnabled } from '../src/features.js';
 import { cityNames } from '../src/share-card.js';
 import { newCafeReportUrl, reportFormUrl } from '../src/report-form.js';
@@ -66,6 +67,7 @@ const publicShell = startNotice + earlyCafes + String.raw`<svg aria-hidden="true
 <button class="tab" type="button" data-tab="visit" aria-pressed="false">방문</button>
 <button class="tab" type="button" data-tab="unvisited" aria-pressed="false" hidden>미방문</button>
 </nav>
+<div class="stamp-boards" id="stamp-boards" hidden></div>
 <details class="records-file" id="records-file" hidden>
 <summary>기록을 파일로 보관하고 옮기기</summary>
 <div class="records-file-body">
@@ -122,7 +124,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <span class="credit" id="map-credit" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>
 <span class="map-zoom-badge" id="map-zoom-badge" hidden></span>
 <div class="map-ctrl" role="group" aria-label="지도 확대 축소">
-<button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도 초기화" hidden>초기화</button>
+<button class="map-btn map-btn-reset" id="map-zoom-reset" type="button" aria-label="지도를 처음 위치로" hidden>원위치</button>
 <button class="map-icon-btn" id="map-locate-btn" type="button" aria-label="내 위치로 이동">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <circle cx="12" cy="12" r="3"></circle>
@@ -264,6 +266,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 </div>
 </div>
+<button class="board-link" id="d-board" type="button" hidden></button>
 </section>
 <section class="d-block">
 <label class="block-label" for="d-memo">나만의 메모</label>
@@ -281,6 +284,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 <h3 class="block-label" id="d-nearby-title">근처 카페 · 직선거리</h3>
 <ul class="nearby-list" id="d-nearby-list"></ul>
 </section>
+<div class="d-block" id="d-next" hidden><button class="link-btn next-btn" id="d-unvisited" type="button"></button></div>
 <section class="d-block" id="d-report" aria-labelledby="d-report-title"${surveyOnly}>
 <h3 class="block-label" id="d-report-title">틀린 정보가 있나요?</h3>
 <a class="link-btn report-link" id="d-report-link" target="_blank" rel="noopener noreferrer">폐업·메뉴 수정 제보</a>

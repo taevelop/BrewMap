@@ -1,4 +1,4 @@
-공유 카드 그림(`src/share-image.js`)에 쓰는 글꼴이다. 모두 SIL Open Font License 1.1(`OFL.txt`)에 따라 배포하며, 필요한 글자만 추리고 글자의 위아래 기준을 서로 맞춘 수정본이다. 세 글꼴 모두 예약된 글꼴 이름(Reserved Font Name)은 없다.
+공유 카드 그림(`src/share-image.js`)과 도장판 제목에 쓰는 글꼴이다. 모두 SIL Open Font License 1.1(`OFL.txt`)에 따라 배포하며, 필요한 글자만 추리고 글자의 위아래 기준을 서로 맞춘 수정본이다. 세 글꼴 모두 예약된 글꼴 이름(Reserved Font Name)은 없다.
 
 | 파일 | 쓰는 글자 | 저작권 |
 | --- | --- | --- |
@@ -79,4 +79,20 @@ for char in '브루맵':
     glyph.draw(pen)
     pen.x += glyph.width - 10  # 자간 -0.01em
 print(f'<svg viewBox="0 0 {(pen.x + 10) // 2} 500"><path d="{pen.path}"/></svg>')
+```
+
+## 도장판 제목
+
+방문 탭의 도장판 제목(`src/stamp-board.css`)은 `Jua-stamp-title.woff`로 쓴다. 제목에 나오는 글자만 담아 6KB 안쪽이다. 가운뎃점은 Jua 에 없어 평소 글꼴로 나온다. `src/stamp-board.js`의 표에 동네를 더하면 그 동네 이름을 `text`에 넣고 이 폴더에서 다시 만든다. `npm run test:records`가 제목 글자가 파일에 모두 있는지 검사한다.
+
+```python
+from fontTools import subset
+
+text = '서면전포카페곳도장판0123456789 '
+options = subset.Options(hinting=False, name_IDs=['*'], flavor='woff', layout_features=['kern'])
+font = subset.load_font('Jua-Regular-subset.ttf', options)
+subsetter = subset.Subsetter(options)
+subsetter.populate(text=text)
+subsetter.subset(font)
+subset.save_font(font, 'Jua-stamp-title.woff', options)
 ```

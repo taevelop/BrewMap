@@ -10,7 +10,7 @@
 - geoBoundaries 자료는 simplified GeoJSON에서 작은 도형을 생략하고 경계를 단순화했다. 모든 경계의 좌표는 소수점 네 자리로 반올림하고 지명은 한글로 표기했다. 행정 경계와 강은 탐색용 약도다.
 - `src/busan.json`은 기존 브루맵 부산 지도를 유지한다.
 - 동네 화면은 [OpenFreeMap](https://openfreemap.org/quick_start/)의 [OpenMapTiles](https://openmaptiles.org/) 벡터 타일에서 도로, 건물, 녹지와 물을 그린다. 상세 화면은 기존 래스터 지도를 쓴다. 지도 데이터 © [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright).
-- 큰 도로는 카페 숫자의 갈색과 헷갈리지 않게 회색으로 그린다. 타일이 14단계까지만 있어 더 확대하면 도로도 함께 커지므로, 늘어난 배율의 제곱근만큼만 굵게 한다. 끝까지 확대해도 「1」 숫자 원보다 가늘고, npm run test:explore가 검사한다.
+- 큰 도로는 카페 숫자의 갈색과 헷갈리지 않게 회색으로 그린다. 타일이 14단계까지만 있어 더 확대하면 도로도 함께 커지므로, 늘어난 배율의 제곱근만큼만 굵게 한다. 큰 화면에서 지도를 크게 펴 숫자 원을 줄일 때는 도로도 같은 만큼 가늘게 한다. 끝까지 확대해도 「1」 숫자 원보다 가늘고, npm run test:explore가 검사한다.
 - 동네 화면의 역은 도로와 같은 OpenFreeMap 벡터 타일의 장소(`poi`) 자료에서 읽는다. 따로 받는 파일은 없고 출처 표시도 같다.
   - `class=railway` 가운데 `subclass` 가 `subway` 와 `station` 인 것을 쓴다. 자료에서 도시철도역과 기차역이 뒤섞여 있어(서울숲역과 용산역이 모두 `station`) 구분하지 않는다.
   - 부산 해변열차 정류장은 `tram_stop` 이라 빠진다. 다릿돌전망대만 `station` 으로도 들어 있어 이름으로 뺀다. 간이역(`halt`)도 쓰지 않는다.

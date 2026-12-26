@@ -7,12 +7,13 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { sortCafes } from '../src/cafe-order.js';
 import { flakyServer } from './flaky-server.mjs';
+import { freePort } from './free-port.mjs';
 
 const require = createRequire(import.meta.url);
 const accounts = process.env.NEXT_PUBLIC_ENABLE_ACCOUNTS === 'true';
-const appPort = 37184;
+const appPort = await freePort();
 // 검사마다 신호와 배포 상태가 달라, 동시에 도는 검사는 저마다 중계 서버를 쓴다. 주소가 다르면 서비스 워커와 저장소도 나뉜다.
-const lanePorts = [37185, 37186, 37187, 37188];
+const laneCount = 4;
 // 광고 차단 프로그램이 서비스 워커를 바꾸는 PC 에서는 key.pem 과 cert.pem 이 든 폴더를 준다(docs/brewmap-2-release.md).
 const tlsFolder = process.env.BREWMAP_TEST_TLS;
 const tls = tlsFolder && {
@@ -56,9 +57,9 @@ const readStores = async () => (await caches.keys()).filter((key) => key.startsW
 // 화면과 파일이 저장될 때까지 기다린다.
 const saved = (page, build = '1') => until(page, readSavedBuild, build);
 
-async function openLane(port) {
-  const base = `${tls ? 'https' : 'http'}://127.0.0.1:${port}`;
-  const server = await flakyServer(port, appPort, tls);
+async function openLane() {
+  const server = await flakyServer(appPort, tls);
+  const base = `${tls ? 'https' : 'http'}://127.0.0.1:${server.port}`;
   const contexts = new Set();
   const lane = {
     base,
@@ -626,7 +627,7 @@ try {
     headless: true,
     args: tls ? ['--ignore-certificate-errors'] : [],
   });
-  for (const port of lanePorts) lanes.push(await openLane(port));
+  for (let i = 0; i < laneCount; i++) lanes.push(await openLane());
   const waiting = Object.entries(checks);
   const failed = [];
   await Promise.all(lanes.map(async (lane) => {
