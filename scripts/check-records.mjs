@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import { PGlite } from '@electric-sql/pglite';
 import {
   makeRecordsFile,
@@ -12,6 +13,7 @@ import {
   restoreSaved,
   writeGuest,
 } from '../src/records.js';
+import { boardCells, stampBoards } from '../src/stamp-board.js';
 {
   // 기록한 카페의 이름은 목록에서 빠져도 남고, 기록을 지우면 함께 빠진다.
   const data = new Map();
@@ -45,6 +47,70 @@ import {
   assert.equal(inAppName(ua('Safari Line/14.0.0')), '라인');
   assert.equal(inAppName(ua('Version/18.0 Safari/604.1')), '');
   assert.equal(inAppName('Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36'), '');
+}
+
+{
+  // 도장판: 문을 닫은 카페는 다녀왔으면 도장을 남기고, 못 가 봤으면 칸을 뺀다.
+  const board = { area: '부산/서면·전포', cafes: [['a', '가'], ['b', '나'], ['c', '다']] };
+  // 목록에 있는 카페는 목록의 이름(이름이 바뀌었으면 바뀐 이름)을 쓴다.
+  const listed = new Map([['a', '가 커피']]);
+  const visits = new Map([['a', '2026-12-06'], ['b', '2026-12-13']]);
+  const state = (partial) => boardCells(board, { nameOf: (id) => listed.get(id), visitOf: (id) => visits.get(id), partial });
+  assert.deepEqual(state(), {
+    cells: [
+      { id: 'a', name: '가 커피', visit: '2026-12-06', state: 'open' },
+      { id: 'b', name: '나', visit: '2026-12-13', state: 'closed' },
+    ],
+    dropped: ['다'],
+    stamped: 2,
+  });
+  // 목록을 다 받지 못했으면 빠진 카페를 문 닫았다고 보지 않고 「지금 목록에 없음」으로 둔다.
+  assert.deepEqual(state(true).dropped, []);
+  assert.deepEqual(state(true).cells.map((c) => c.state), ['open', 'missing', 'missing']);
+
+  // 표의 카페는 지금 목록에서 그 동네에 있다. 문을 닫아 목록에서 빠진 카페는 검사하지 않는다.
+  const catalog = new Map(JSON.parse(await readFile('data/public-cafes.json', 'utf8')).map((c) => [c.id, c]));
+  const cities = { busan: '부산', seoul: '서울' };
+  for (const { area, cafes } of stampBoards) {
+    assert.equal(new Set(cafes.map(([id]) => id)).size, cafes.length, area);
+    for (const [id] of cafes) {
+      const c = catalog.get(id);
+      if (c) assert.equal(cities[c.city] + '/' + c.area, area, id);
+    }
+    assert(cafes.some(([id]) => catalog.has(id)), area);
+  }
+
+  // 제목 글자가 Jua 글꼴 파일에 모두 있다. 가운뎃점은 Jua 에 없어 평소 글꼴로 나온다.
+  const woff = await readFile('assets/fonts/Jua-stamp-title.woff');
+  const table = (tag) => {
+    for (let i = 0; i < woff.readUInt16BE(12); i++) {
+      const at = 44 + i * 20;
+      if (woff.toString('latin1', at, at + 4) !== tag) continue;
+      const [offset, size, full] = [4, 8, 12].map((n) => woff.readUInt32BE(at + n));
+      const data = woff.subarray(offset, offset + size);
+      return size < full ? inflateSync(data) : data;
+    }
+  };
+  const cmap = table('cmap');
+  const sub = [...Array(cmap.readUInt16BE(2)).keys()]
+    .map((i) => cmap.readUInt32BE(4 + i * 8 + 4))
+    .find((at) => cmap.readUInt16BE(at) === 4);
+  const segs = cmap.readUInt16BE(sub + 6) / 2;
+  const glyph = (code) => {
+    for (let i = 0; i < segs; i++) {
+      const word = (n) => sub + 14 + n * segs * 2 + (n ? 2 : 0) + i * 2;
+      const [end, start, delta, range] = [0, 1, 2, 3].map((n) => cmap.readUInt16BE(word(n)));
+      if (code > end || code < start) continue;
+      if (!range) return (code + delta) & 0xffff;
+      const g = cmap.readUInt16BE(word(3) + range + (code - start) * 2);
+      return g && (g + delta) & 0xffff;
+    }
+    return 0;
+  };
+  for (const { area } of stampBoards)
+    for (const char of area.split('/')[1] + ' 카페 0123456789곳 도장판')
+      if (char !== '·') assert(glyph(char.charCodeAt(0)), 'Jua-stamp-title.woff 에 없는 글자: ' + char);
+  assert.equal(glyph('·'.charCodeAt(0)), 0);
 }
 
 const store = new Map();

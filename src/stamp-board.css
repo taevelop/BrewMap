@@ -1,0 +1,188 @@
+/* 도장판 제목만 Jua 로 쓴다. 제목에 나오는 글자만 담은 작은 파일이다(assets/fonts/README.md). 가운뎃점은 없어 평소 글꼴로 나온다. */
+@font-face {
+  font-family: 'Stamp Title';
+  src: url('../assets/fonts/Jua-stamp-title.woff') format('woff');
+  font-display: swap;
+}
+.stamp-boards {
+  display: grid;
+  gap: 12px;
+}
+.stamp-board {
+  display: grid;
+  gap: 2px;
+  padding: 16px 14px 14px;
+}
+.stamp-title {
+  margin: 0;
+  font-family: 'Stamp Title', Pretendard, system-ui, -apple-system, sans-serif;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.stamp-title:focus {
+  outline: none;
+}
+.stamp-count {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.stamp-hint,
+.stamp-note {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* 다섯 칸이면 세 칸과 두 칸, 네 칸이면 두 칸씩. 마지막 줄은 가운데에 둔다. */
+.stamp-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.stamp-grid > li {
+  display: flex;
+  flex: 0 0 calc((100% - 16px) / 3);
+  min-width: 0;
+}
+.stamp-grid:is([data-n='2'], [data-n='4']) > li {
+  flex-basis: calc((100% - 8px) / 2);
+}
+.stamp-cell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+button.stamp-cell {
+  cursor: pointer;
+}
+button.stamp-cell:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+.stamp-cell svg {
+  width: min(100%, 76px);
+  aspect-ratio: 1;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stamp-name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 「지금 목록에 없음」은 폭 320 의 칸보다 길어 줄을 바꾼다. */
+.stamp-cell .tag {
+  height: auto;
+  min-height: 20px;
+  max-width: 100%;
+  padding-block: 3px;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+
+/* 상세의 도장판 줄 */
+.board-link {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.board-link::after {
+  content: '';
+  grid-row: 1 / 3;
+  grid-column: 2;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border: solid currentColor;
+  border-width: 1.75px 1.75px 0 0;
+  transform: rotate(45deg);
+}
+.board-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+.board-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.board-dots {
+  display: flex;
+  gap: 4px;
+}
+.board-dots i {
+  width: 14px;
+  height: 14px;
+  border: 1.5px dashed var(--faint);
+  border-radius: 50%;
+}
+.board-dots i.is-on {
+  border: 0;
+  background: var(--green);
+}
+.next-btn {
+  flex: none;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 18px;
+  white-space: normal;
+  line-height: 1.4;
+}
+/* 폭 320 에서도 여섯 글자 카페 이름이 한 줄에 들어가게 한다. */
+@media (max-width: 359.98px) {
+  .stamp-board {
+    padding-inline: 10px;
+  }
+  .stamp-grid {
+    gap: 6px;
+  }
+  .stamp-grid > li {
+    flex-basis: calc((100% - 12px) / 3);
+  }
+  .stamp-grid:is([data-n='2'], [data-n='4']) > li {
+    flex-basis: calc((100% - 6px) / 2);
+  }
+  .stamp-cell {
+    padding-inline: 2px;
+  }
+  .stamp-name {
+    font-size: 13px;
+  }
+}
