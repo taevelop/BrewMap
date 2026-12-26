@@ -3927,20 +3927,20 @@ try {
         const asked = { step: 2, coffee: 'decaf', extra: '', city: '서울', area: null, first: null };
         await resume('quick', asked);
         assert.deepEqual(await look(), ['구', '서울 › 구를 골라 주세요']);
-        assert.match(await prev(), /^3 \/ 5 도시/);
-        assert.match(await prev(), /^2 \/ 5/);
-        assert.match(await prev(), /^1 \/ 5/);
+        assert.match(await prev(), /^도시 도시/);
+        assert.match(await prev(), /^카페/);
+        assert.match(await prev(), /^커피/);
         await close();
         await resume('quick', { ...asked, step: 3, area: '서울/망원', first: '서울/망원' });
         assert.match((await look()).join(' '), /^결과 서울 · 망원 · 디카페인/);
-        assert.match(await prev(), /^3 \/ 5 도시/);
+        assert.match(await prev(), /^도시 도시/);
         for (const key of placeKeys('서울/망원')) {
           assert.equal(await tab.locator('#quick-options [data-key="' + key + '"]').getAttribute('aria-pressed'), 'true', key);
           await tab.click('#quick-options [data-key="' + key + '"]');
         }
         await tab.click('#quick-again');
         await settle(tab);
-        assert.match((await look()).join(' '), /^1 \/ 5/);
+        assert.match((await look()).join(' '), /^커피/);
         await close();
         await resume('area', { ...asked, coffee: null, extra: null });
         assert.equal((await look())[0], '지역 고르기 2 / 3');
@@ -3949,7 +3949,7 @@ try {
         await close();
         // 없어진 동네가 적힌 기록은 처음 질문부터 다시 연다.
         await resume('quick', { ...asked, step: 3, area: '서울/없는동네' });
-        assert.match((await look()).join(' '), /^1 \/ 5/);
+        assert.match((await look()).join(' '), /^커피/);
         await close();
       },
       // 추천한 카페는 숫자로 묶이지 않고, 고른 곳이 보이는 지도 안에 한 곳씩 떨어져 있다.
