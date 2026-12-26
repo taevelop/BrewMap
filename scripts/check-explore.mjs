@@ -1403,6 +1403,12 @@ try {
         assert(beans.length > 0);
         assert.deepEqual(await openSorted('홍대 디카페인원두'), beans);
         assert.deepEqual(await openSorted('홍대입구역 근처 디카페인'), decaf);
+        const bangiBeans = inAreas(['방이'], (c) => c.capabilities.includes('decaf_bean')).sort();
+        assert(bangiBeans.includes('bangi-entete-coffee-roastery'));
+        assert.deepEqual(await openSorted('방이동 디카페인원두'), bangiBeans);
+        const stationFlatWhites = inAreas(['동구'], (c) => c.capabilities.includes('flat_white')).sort();
+        assert(stationFlatWhites.includes('busan-de-mer-station'));
+        assert.deepEqual(await openSorted('부산역 플랫화이트'), stationFlatWhites);
         await tab.goto(base);
         await rows(tab).first().waitFor();
         await tab.fill('#search', '홍대 디카페인');
