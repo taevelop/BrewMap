@@ -1397,7 +1397,11 @@ try {
         assert.deepEqual(await open('동대문구'), []);
         assert.match(await tab.locator('#empty').innerText(), /동대문구에는 아직 등록된 카페가 없어요/);
         // 메뉴와 함께 써도 되고, 주소로 열거나 직접 쳐도 같다.
-        const decaf = inAreas(hongdae, (c) => c.capabilities.includes('decaf')).sort();
+        // 자유 검색은 디카페인 음료와 디카페인 원두를 모두 찾는다.
+        const decaf = inAreas(hongdae, (c) => c.capabilities.some((tag) => tag === 'decaf' || tag === 'decaf_bean')).sort();
+        const beans = inAreas(hongdae, (c) => c.capabilities.includes('decaf_bean')).sort();
+        assert(beans.length > 0);
+        assert.deepEqual(await openSorted('홍대 디카페인원두'), beans);
         assert.deepEqual(await openSorted('홍대입구역 근처 디카페인'), decaf);
         await tab.goto(base);
         await rows(tab).first().waitFor();
