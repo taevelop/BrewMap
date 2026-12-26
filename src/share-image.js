@@ -16,7 +16,7 @@ const el = (type, style, children) => ({ type, key: null, props: { style, childr
 const row = (style, text) => el('div', { display: 'flex', whiteSpace: 'nowrap', ...style }, text);
 
 // 글꼴 파일에 넣은 글자(assets/fonts/README.md). 없는 글자가 있으면 next/og 가 외부에서 글꼴을 받으려 하므로 그리지 않는다.
-export const drawable = /^[\x20-\x7e\xa0-\xff‐-―‘’“”…\u3000-\u303fぁ-ゖ゛-ヿㄱ-ㆎ가-힣喫茶店]+$/;
+export const drawable = /^[\x20-\x7e\xa0-\xff‐-―‘’“”…\u3000-\u303fぁ-ゖ゛-ヿㄱ-ㆎ가-힣喫茶店雨乃日珈琲]+$/;
 
 const charWidth = (char) => (/[\u2e80-\uffff]/.test(char) ? 0.83 : /[MWmw@%&]/.test(char) ? 0.84 : /[A-Z]/.test(char) ? 0.68 : /[ijlI .,:'()]/.test(char) ? 0.32 : 0.57);
 const textWidth = (text) => [...text].reduce((sum, char) => sum + charWidth(char), 0);
