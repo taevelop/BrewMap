@@ -1315,7 +1315,8 @@ try {
         assert.equal(everyone.length, catalog.length);
         const seongsu = ['성수2가', '연무장길', '뚝섬', '서울숲'];
         const anguk = ['북촌', '삼청', '인사·안국'];
-        const hongdae = ['연남동', '상수'];
+        const hongdae = ['홍대입구', '연남동', '상수'];
+        for (const area of ['홍대입구', '신촌', '송리단', '방이', '잠실']) assert(known.has('서울/' + area), area);
         for (const [q, areas] of [
           ['남포', ['남포·광복', '중앙동']],
           ['남포동', ['남포·광복', '중앙동']],
@@ -1357,6 +1358,10 @@ try {
           ['홍대입구역', hongdae],
           ['홍대입구역 근처에서', hongdae],
           ['서교동', hongdae],
+          ['잠실역', ['잠실']],
+          ['방이동', ['방이']],
+          ['송리단', ['송리단']],
+          ['신촌역', ['신촌']],
           // 주소에 동을 적은 카페가 몇 곳뿐이어도 그 이름의 지역을 모두 찾는다.
           ['역삼동', ['역삼']],
           ['청담동', ['청담']],
@@ -1384,6 +1389,7 @@ try {
           ['부산역', ['동구']],
           ['성수동', seongsu],
           ['홍대', hongdae],
+          ['서교동', hongdae],
           ['도산공원', ['압구정']],
           ['동대문', ['광희동']],
         ])
@@ -1391,8 +1397,18 @@ try {
         assert.deepEqual(await open('동대문구'), []);
         assert.match(await tab.locator('#empty').innerText(), /동대문구에는 아직 등록된 카페가 없어요/);
         // 메뉴와 함께 써도 되고, 주소로 열거나 직접 쳐도 같다.
-        const decaf = inAreas(hongdae, (c) => c.capabilities.includes('decaf')).sort();
+        // 자유 검색은 디카페인 음료와 디카페인 원두를 모두 찾는다.
+        const decaf = inAreas(hongdae, (c) => c.capabilities.some((tag) => tag === 'decaf' || tag === 'decaf_bean')).sort();
+        const beans = inAreas(hongdae, (c) => c.capabilities.includes('decaf_bean')).sort();
+        assert(beans.length > 0);
+        assert.deepEqual(await openSorted('홍대 디카페인원두'), beans);
         assert.deepEqual(await openSorted('홍대입구역 근처 디카페인'), decaf);
+        const bangiBeans = inAreas(['방이'], (c) => c.capabilities.includes('decaf_bean')).sort();
+        assert(bangiBeans.includes('bangi-entete-coffee-roastery'));
+        assert.deepEqual(await openSorted('방이동 디카페인원두'), bangiBeans);
+        const stationFlatWhites = inAreas(['동구'], (c) => c.capabilities.includes('flat_white')).sort();
+        assert(stationFlatWhites.includes('busan-de-mer-station'));
+        assert.deepEqual(await openSorted('부산역 플랫화이트'), stationFlatWhites);
         await tab.goto(base);
         await rows(tab).first().waitFor();
         await tab.fill('#search', '홍대 디카페인');

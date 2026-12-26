@@ -144,7 +144,7 @@ try {
     byLength[0],
     byLength.find((c) => /^[\x20-\x7e]+$/.test(c.name)),
     catalog.find((c) => c.name.includes('&')),
-    catalog.find((c) => /[一-龥]/.test(c.name)),
+    ...catalog.filter((c) => /[一-龥]/.test(c.name)),
   ].filter(Boolean));
   for (const { id, name, address } of samples) {
     const path = '/cafe/' + id;

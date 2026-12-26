@@ -208,14 +208,19 @@ if (missingMvpFilters.length) warnings.push(`MVP filter coverage gap: no rows fo
 
 // 지도 검색어 규칙. 바꾸기로 한 곳만 바뀌고 나머지는 「시·구 상호」 그대로여야 한다.
 const changedSearches = {
+  'bangi-binbang': '서울 송파구 빈방 카페',
+  'bangi-shaker': '서울 송파구 셰이커 카페',
   'bukchon-012-youngee': '서울 종로구 영원이 카페',
   'haeundae-tide-coffee-roasters': '부산 해운대구 타이드 카페',
   'hyochang-cocoon': '서울 용산구 코쿤 카페',
   'hyochang-tony': '서울 용산구 토니 카페',
   'insa-geocheo': '서울 종로구 거처 카페',
+  'jamsil-blank': '서울 송파구 블랭크 카페',
   'seochon-beolsae': '서울 종로구 벌새 카페',
   'seochon-poongryu': '서울 종로구 풍류 카페',
   'seochon-reception': '서울 종로구 리셉션 카페',
+  'songridan-ease': '서울 송파구 이즈 카페',
+  'songridan-motung-i': '서울 송파구 모퉁이 카페',
   'yeongdo-visitbusan-920': '부산 영도구 에테르 카페',
   'yongsan-marine-coffee-harrington': '서울 용산구 마린커피 서빙고로',
   'yongsan-pap': '서울 용산구 PAP 카페',
