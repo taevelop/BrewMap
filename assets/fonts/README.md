@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `Fredoka-SemiBold-subset.ttf` | 영문, `&`, 작은따옴표 | Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One) |
 | `Jua-Regular-subset.ttf` | 한글, 숫자, 나머지 부호 | Copyright 2018 The BM JUA Project Authors |
-| `NotoSansKR-Bold-subset.otf` | 앞의 둘에 없는 한글, 가나, 가운뎃점, 카페 이름에 있는 한자(喫茶店) | © 2014-2021 Adobe (http://www.adobe.com/) |
+| `NotoSansKR-Bold-subset.otf` | 앞의 둘에 없는 한글, 가나, 가운뎃점, 카페 이름에 있는 한자(喫茶店雨乃日珈琲) | © 2014-2021 Adobe (http://www.adobe.com/) |
 
 원본은 [Fredoka](https://fonts.google.com/specimen/Fredoka)(SemiBold), [Jua](https://fonts.google.com/specimen/Jua), [Noto Sans KR Bold](https://github.com/notofonts/noto-cjk/tree/main/Sans/SubsetOTF/KR)다. 원본 세 개가 있는 폴더에서 아래 Python 코드를 실행하면 다시 만들어진다(`pip install fonttools`).
 
@@ -15,7 +15,7 @@ def chars(*ranges, text=''):
     return {c for a, b in ranges for c in range(a, b + 1)} | set(map(ord, text))
 
 latin = chars((0x41, 0x5a), (0x61, 0x7a), (0xc0, 0xff), text="&'’")
-rest = chars((0x20, 0x7e), (0xa0, 0xff), (0x2010, 0x2027), (0x3000, 0x30ff), (0x3131, 0x318e), (0xac00, 0xd7a3), text='喫茶店') - latin
+rest = chars((0x20, 0x7e), (0xa0, 0xff), (0x2010, 0x2027), (0x3000, 0x30ff), (0x3131, 0x318e), (0xac00, 0xd7a3), text='喫茶店雨乃日珈琲') - latin
 for source, wanted, target in [
     ('Fredoka-SemiBold.ttf', latin, 'Fredoka-SemiBold-subset.ttf'),
     ('Jua-Regular.ttf', rest, 'Jua-Regular-subset.ttf'),
