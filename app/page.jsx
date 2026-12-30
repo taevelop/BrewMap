@@ -145,6 +145,7 @@ if (/[?&]tab=(saved|visit)|#saved$/.test(location.search + location.hash)) docum
 </div>
 <p class="dist-preview-meta" id="dp-meta"></p>
 <p class="row-tags" id="dp-tags"></p>
+<div class="dist-preview-list" id="dp-list" role="group" aria-labelledby="dp-title" hidden></div>
 <button class="dist-preview-btn" id="dp-open" type="button">상세 보기</button>
 </div>
 <div class="dist-side">
