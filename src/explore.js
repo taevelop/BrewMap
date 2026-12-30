@@ -479,7 +479,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
           )
         : [];
     $('gone').hidden = !shown.length;
-    $('gone-title').textContent = (partialList ? '지금 목록에 없는 카페 ' : '문 닫은 카페 ') + shown.length + '곳';
+    $('gone-title').textContent = '지금 목록에 없는 카페 ' + shown.length + '곳';
     $('gone-note').textContent = partialList
       ? '카페 목록을 다 받지 못해 빠져 보일 수 있어요. 기록은 그대로 남아 있어요.'
       : '문을 닫았거나 목록에서 빠진 카페예요. 기록은 그대로 남아 있어요.';
@@ -488,9 +488,6 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         const row = el('li', 'row gone-row');
         const top = el('span', 'row-top');
         top.append(el('span', 'row-name', g.name ? shortName(g.name) : '이름을 알 수 없는 카페'));
-        const marks = el('span', 'row-marks');
-        if (!partialList) marks.append(el('span', 'tag tag-closed', '문 닫음'));
-        top.append(marks);
         const where = [g.area?.split('/')[1], g.visit && g.visit.replaceAll('-', '.') + ' 방문'].filter(Boolean);
         row.append(top, el('span', 'row-meta', where.join(' · ')));
         // 계정 기록은 서버에 있어 여기서 지우지 않는다.

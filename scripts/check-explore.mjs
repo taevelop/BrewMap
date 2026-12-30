@@ -5131,7 +5131,7 @@ try {
         assert.equal(await visit(), '2026-11-03');
         assert.equal(await tab.locator('#record-status button').count(), 0);
       },
-      async 'closed cafes keep their records and count'(tab) {
+      async 'cafes off the list keep their records and count'(tab) {
         const busan = actual.filter((c) => c.city === 'busan');
         const area = busan.find((c) => busan.filter((x) => x.area === c.area).length >= 3).area;
         const [shut, moved, open] = busan.filter((c) => c.area === area);
@@ -5141,7 +5141,7 @@ try {
         ];
         await tab.goto(base);
         await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(r)), records);
-        // 문 닫기 전에 한 번 열어 이름을 적어 둔다.
+        // 목록에서 빠지기 전에 한 번 열어 이름을 적어 둔다.
         await tab.goto(base + '/?tab=visit');
         await rows(tab).first().waitFor();
         const rest = actual.filter((c) => ![shut.id, moved.id].includes(c.id));
@@ -5152,16 +5152,17 @@ try {
         const gone = tab.locator('#gone');
         await gone.waitFor();
         assert.equal(await tab.locator('#empty').isVisible(), false);
-        assert.equal(await tab.locator('#gone-title').innerText(), '문 닫은 카페 2곳');
+        assert.equal(await tab.locator('#gone-title').innerText(), '지금 목록에 없는 카페 2곳');
         const names = await gone.locator('.row-name').allTextContents();
         assert.deepEqual(names.sort(), [shortName(shut.name), '이름을 알 수 없는 카페'].sort());
         const row = gone.locator('.gone-row').filter({ hasText: shortName(shut.name) });
-        assert.match(await row.innerText(), /문 닫음/);
+        // 숨긴 카페는 폐업이 확인된 것이 아니어서 줄마다 문을 닫았다고 적지 않는다.
+        assert.doesNotMatch(await gone.locator('#gone-list').innerText(), /문 닫/);
         assert.match(await row.innerText(), new RegExp(area + ' · 2026.11.03 방문'));
         assert.equal(await row.locator('.memo-preview-text').innerText(), '창가 자리');
         await tab.click('[data-tab=saved]');
         assert.deepEqual((await gone.locator('.row-name').allTextContents()).sort(), [shortName(moved.name), shortName(shut.name)].sort());
-        // 문 닫은 카페의 기록은 확인한 뒤 지우고, 바로 되살릴 수 있다.
+        // 목록에 없는 카페의 기록은 확인한 뒤 지우고, 바로 되살릴 수 있다.
         const stored = () => tab.evaluate(() => localStorage.getItem('brewmap.guest.v2'));
         const kept = await stored();
         tab.once('dialog', (d) => d.dismiss());
