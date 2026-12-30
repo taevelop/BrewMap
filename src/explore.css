@@ -418,6 +418,10 @@ a:focus-visible {
   .chip-row {
     scroll-padding-inline: 52px;
   }
+  /* 끝에서도 남는 화살표가 첫 버튼과 마지막 버튼을 가리지 않게 자리를 둔다. */
+  .chip-row.is-over {
+    padding-inline: 44px;
+  }
   .row-arrow {
     position: absolute;
     top: 0;
@@ -437,8 +441,11 @@ a:focus-visible {
   .row-arrow.is-next .glyph {
     transform: scaleX(-1);
   }
-  .chip-row ~ .row-arrow.is-end {
+  .chip-row:not(.is-over) ~ .row-arrow {
     display: none;
+  }
+  .row-arrow.is-end {
+    cursor: default;
   }
   .row-arrow .glyph {
     width: 32px;
@@ -447,6 +454,10 @@ a:focus-visible {
     border-radius: 50%;
     background: var(--card);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+  }
+  .row-arrow.is-end .glyph {
+    opacity: 0.35;
+    box-shadow: none;
   }
 }
 .filter-line {
@@ -782,6 +793,12 @@ a:focus-visible {
 .dist-preview-meta {
   font-size: 12px;
   color: var(--quiet);
+}
+/* 한 자리의 카페가 많아도 큰 지도의 닫기 단추가 화면 밖으로 밀리지 않는다. */
+.dist-preview-list {
+  max-height: 50vh;
+  margin: 0 -10px;
+  overflow-y: auto;
 }
 .dist-preview-btn {
   flex: none;
@@ -1138,13 +1155,6 @@ a:focus-visible {
   .result-arrows .row-arrow {
     position: static;
     background: none;
-  }
-  .result-arrows .is-end {
-    cursor: default;
-  }
-  .result-arrows .is-end .glyph {
-    opacity: 0.35;
-    box-shadow: none;
   }
 }
 /* 보이는 높이는 32px, 누르는 영역은 44px 이다. */
@@ -2503,6 +2513,9 @@ body:has(.is-expanded) {
   }
   .dist-map-wrap.is-expanded + .dist-preview {
     right: calc(130px + env(safe-area-inset-right));
+  }
+  .dist-map-wrap.is-expanded + .dist-preview .row-tags {
+    display: none;
   }
 }
 /* 카페를 전혀 불러오지 못했을 때만 「다시 시도」 링크가 생긴다. */
