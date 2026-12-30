@@ -4270,14 +4270,17 @@ try {
           }
         }
         assert.equal(new Set(shared).size, shared.length ? 1 : 0);
-        // 지도 아래 안내는 눌러야 할 것을 말한다. 모두 보기로 나가면 다시 숫자 안내다.
+        // 지도 아래 안내는 눌러야 할 것을 말한다. 모두 보기로 나가면 동네 지도는 숫자와 점을, 점이 없는 도시 지도는 숫자만 말한다.
         const caption = () => tab.locator('#map-caption').innerText();
-        for (const place of ['서울/마포구', null]) {
+        for (const [place, usual] of [
+          ['서울/마포구', '숫자를 누르면 확대되고, 점을 누르면 카페 정보가 나와요.'],
+          [null, '구나 숫자를 눌러 확대해 보세요.'],
+        ]) {
           await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', ...(place && { area: place }), coffee: 'decaf', pick: 1 }));
           await rows(tab).first().waitFor();
           assert.equal(await caption(), '컵을 누르면 카페 정보가 나와요.');
           await tab.click('#pick-all');
-          assert.match(await caption(), /숫자를 눌러 확대/);
+          assert.equal(await caption(), usual);
         }
         // 벌려 놓은 표시도 지도 버튼에 조금도 가리지 않는다.
         for (const width of [320, 390]) {

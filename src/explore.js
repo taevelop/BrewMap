@@ -832,7 +832,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
         : name + '에는 「' + AREA_LABEL[view.area] + '」 카페가 없어요. 모두 보려면 지역에서 「전체」를 누르세요.';
     }
     if (currentPick() && lastDistItems.length) return '컵을 누르면 카페 정보가 나와요.';
-    if (streetView) return '숫자를 눌러 확대하고 카페 한 곳을 선택하면 정보를 볼 수 있어요.';
+    if (streetView) return '숫자를 누르면 확대되고, 점을 누르면 카페 정보가 나와요.';
     if (city === 'all') return '도시 이름이나 숫자를 눌러 카페를 둘러보세요.';
     return (city === '부산' ? '구·군이나' : '구나') + ' 숫자를 눌러 확대해 보세요.';
   }
