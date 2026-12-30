@@ -315,6 +315,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 양 끝의 흐린 부분(32px)을 뺀 만큼 옮겨, 흐려서 못 읽은 조건이 다음에 또렷하게 나온다.
     [$('result-conds'), $('result-arrows'), 64],
   ].map(([row, place, overlap]) => {
+    // 화살표로 옮기는 중이다. 멈추거나 직접 밀면 끝난다.
+    let gliding = false;
+    for (const type of ['scrollend', 'wheel']) row.addEventListener(type, () => (gliding = false), { passive: true });
     const [prev, next] = [-1, 1].map((side) => {
       const arrow = el('button', 'row-arrow ' + (side < 0 ? 'is-prev' : 'is-next'));
       arrow.type = 'button';
@@ -322,13 +325,20 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       arrow.setAttribute('aria-hidden', 'true');
       arrow.innerHTML = '<svg class="glyph"><use href="#glyph-left"></use></svg>';
       arrow.addEventListener('mousedown', (e) => e.preventDefault());
-      arrow.addEventListener('click', () => row.scrollBy({ left: side * (row.clientWidth - overlap), behavior: glide() }));
+      arrow.addEventListener('click', () => {
+        gliding = true;
+        row.scrollBy({ left: side * (row.clientWidth - overlap), behavior: glide() });
+      });
       place.append(arrow);
       return arrow;
     });
     const sync = () => {
-      prev.classList.toggle('is-end', row.scrollLeft < 2);
-      next.classList.toggle('is-end', row.scrollLeft > row.scrollWidth - row.clientWidth - 2);
+      const ends = [row.scrollLeft < 2, row.scrollLeft > row.scrollWidth - row.clientWidth - 2];
+      [prev, next].forEach((arrow, i) => {
+        // 이어 누르던 손이 드러난 버튼을 누르지 않게, 사라진 때부터 다시 잰다.
+        if (ends[i] && gliding && !arrow.classList.contains('is-end')) holdTap(arrow);
+        arrow.classList.toggle('is-end', ends[i]);
+      });
     };
     row.addEventListener('scroll', sync, { passive: true });
     new ResizeObserver(sync).observe(row);

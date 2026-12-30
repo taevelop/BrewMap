@@ -682,8 +682,15 @@ try {
     });
     // 같은 자리를 이어 누른다. 마우스는 브라우저처럼 몇 번째 누름인지도 센다.
     // 화면이 바뀌기를 기다렸다 누르면 간격이 늘어나므로, 앞의 누름이 끝나지 않아도 정한 때에 누른다.
-    // 컴퓨터가 바빠 누름이 0.5초 가까이 벌어지면 이어 누른 것이 아니다. 실제 간격을 재어 두고, 실패하면 그 검사만 다시 돌린다.
+    // 컴퓨터가 바빠 손가락 누름이 0.5초 가까이 벌어지면 이어 누른 것이 아니다. 실제 간격을 재어 두고, 실패하면 그 검사만 다시 돌린다.
     const slowPresses = new Set();
+    const mice = new WeakMap();
+    // 마우스는 누른 시각을 함께 보낸다. 실제 마우스처럼, 컴퓨터가 바빠 늦게 전해져도 화면은 정한 간격으로 받는다.
+    const pressAt = async (tab, { x, y }, when, clickCount = 1) => {
+      if (!mice.has(tab)) mice.set(tab, await tab.context().newCDPSession(tab));
+      const send = (type) => mice.get(tab).send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount, timestamp: when / 1000 });
+      await Promise.all([send('mousePressed'), send('mouseReleased')]);
+    };
     const pressAgain = async (tab, touch, { x, y }, times, gap) => {
       if (!touch) await tab.mouse.move(x, y);
       await tab.evaluate(() => {
@@ -695,7 +702,7 @@ try {
       for (let i = 1; i <= times; i++) {
         await new Promise((done) => setTimeout(done, start + (i - 1) * gap - Date.now()));
         if (touch) sent.push(tab.touchscreen.tap(x, y));
-        else sent.push(tab.mouse.down({ clickCount: i }), tab.mouse.up({ clickCount: i }));
+        else sent.push(pressAt(tab, { x, y }, start + (i - 1) * gap, i));
       }
       await Promise.all(sent);
       const widest = await tab.evaluate(() => Math.max(0, ...window.pressedAt.slice(1).map((at, i) => at - window.pressedAt[i])));
@@ -911,6 +918,34 @@ try {
           await tab.waitForTimeout(500);
           assert.deepEqual([await on(), new URL(tab.url()).search], [chosen, search], at + ' ' + row);
         }
+      }
+      // 0.5초보다 천천히 이어 눌러도, 화살표가 막 사라진 자리의 버튼은 눌리지 않는다. 잠시 뒤에는 눌린다.
+      for (const row of ['#area-row', '#tag-row']) {
+        await tab.goto('about:blank');
+        await tab.goto(base + '/?' + new URLSearchParams({ city: '서울' }));
+        await rows(tab).first().waitFor();
+        const chosen = await on();
+        const arrow = tab.locator(row + ' ~ .row-arrow.is-next');
+        if (!(await arrow.isVisible())) continue;
+        const place = await middle(arrow);
+        // 한 번만 더 누르면 끝에 닿는 곳까지 밀어 둔다.
+        await tab.locator(row).evaluate((e) => (e.scrollLeft = e.scrollWidth - e.clientWidth - 80));
+        await settle(tab);
+        await arrow.evaluate((e) => {
+          addEventListener('click', (e) => (window.clickedAt = e.timeStamp), true);
+          new MutationObserver(() => e.matches('.is-end') && (window.goneAt ??= performance.now())).observe(e, { attributeFilter: ['class'] });
+        });
+        await tab.mouse.click(place.x, place.y);
+        await arrow.waitFor({ state: 'hidden' });
+        const [clicked, gone] = await tab.evaluate(() => [window.clickedAt, window.goneAt].map((at) => at + performance.timeOrigin));
+        const soon = Math.max(gone + 100, clicked + 520);
+        assert(soon < gone + 480, width + ' ' + row + ' 화살표가 너무 빨리 사라짐 ' + (gone - clicked));
+        await pressAt(tab, place, soon);
+        await settle(tab);
+        assert.deepEqual(await on(), chosen, width + ' ' + row + ' 막 사라진 자리');
+        await pressAt(tab, place, soon + 700);
+        await settle(tab);
+        assert.notDeepEqual(await on(), chosen, width + ' ' + row + ' 잠시 뒤');
       }
     };
     // 동네를 고르기까지 누르는 답. 동네가 하나뿐인 구는 구에서 끝난다.
