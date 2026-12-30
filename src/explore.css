@@ -1024,12 +1024,6 @@ a:focus-visible {
     opacity: 0;
   }
 }
-.dist-dot-layer {
-  transition: opacity 160ms ease-out;
-}
-.dist-cluster-layer {
-  transition: opacity 160ms ease-out;
-}
 .dist-cluster {
   cursor: pointer;
 }
@@ -2484,14 +2478,15 @@ body:has(.is-expanded) {
 .dist-cluster.is-selected .dist-cluster-ring {
   stroke: var(--text);
 }
-.dist-dot-layer .dot-selected {
+.dot-selected {
   stroke: var(--text);
   opacity: 1;
 }
 .dist-cluster:focus-visible .dist-cluster-ring {
   stroke: var(--key);
 }
-.dist-dot-layer circle:focus-visible {
+.dist-dot-layer circle:focus-visible,
+.dist-cluster:focus-visible > [class^='dot-'] {
   outline: 2px solid var(--key);
   outline-offset: 2px;
 }
