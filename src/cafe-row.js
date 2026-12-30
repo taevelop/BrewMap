@@ -56,6 +56,11 @@ export function shortAddress(address) {
   const local = plainAddress(address).replace(/^\S+ \S+[구군] (\S+[읍면] )?/, '');
   return local.match(/^.*?[로길](?: 지하)? ?\d+(?:-\d+)?(?=[\s,(]|$)/)?.[0] ?? local;
 }
+// 짧은 주소에 빠진 건물 이름, 층, 호수.
+export function addressRest(address) {
+  const [full, short] = [plainAddress(address), shortAddress(address)];
+  return full.slice(full.indexOf(short) + short.length).replace(/^[\s,]+/, '');
+}
 
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (text) => String(text).replace(/[&<>"']/g, (char) => escapes[char]);

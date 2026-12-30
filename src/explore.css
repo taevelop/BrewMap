@@ -2514,7 +2514,7 @@ body:has(.is-expanded) {
   .dist-map-wrap.is-expanded + .dist-preview {
     right: calc(130px + env(safe-area-inset-right));
   }
-  .dist-map-wrap.is-expanded + .dist-preview .row-meta {
+  .dist-map-wrap.is-expanded + .dist-preview .row-tags {
     display: none;
   }
 }

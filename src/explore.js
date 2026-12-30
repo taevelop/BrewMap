@@ -10,7 +10,7 @@ import { lineY, nameLines, nameShape, nameSize, PICKS, placeName } from './map-n
 import { busanAreas } from './busan-areas.js';
 import { inAppName, replacedCafes } from './records.js';
 import { cafeReportUrl } from './report-form.js';
-import { cafeRowHtml, menuHtml, menuOf, plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from './cafe-row.js';
+import { addressRest, cafeRowHtml, menuHtml, menuOf, plainAddress, shortAddress, shortMenuOf, shortName, TAGS } from './cafe-row.js';
 import { createSearch } from './search.js';
 import { COFFEES, EXTRAS, inPlace, pickCafes, placesIn } from './quick-pick.js';
 import { mountStamps } from './stamp-board.js';
@@ -397,7 +397,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       lack: answers(answer).filter(([key]) => key === lack).map(label)[0],
     };
   }
-  const rowHtml = (c) => {
+  const rowHtml = (c, extra) => {
     const { tags, ...more } = search.reasons(c, view.q);
     return cafeRowHtml({
       id: c.id,
@@ -405,6 +405,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       area: placeOf(c),
       address: c.address,
       ...more,
+      ...extra,
       ...menuLine(c, tags),
       saved: saved.has(c.id),
       visited: visits.has(c.id),
@@ -420,7 +421,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function renderList(items) {
     const visible = items.slice(0, limit);
     $('more').hidden = items.length <= limit;
-    listEl.innerHTML = visible.map(rowHtml).join('');
+    listEl.innerHTML = visible.map((c) => rowHtml(c)).join('');
     listCard.hidden = items.length === 0;
     const closed = renderGone();
     emptyEl.hidden = items.length > 0 || !!currentPick() || closed > 0;
@@ -922,10 +923,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     node.setAttribute('aria-hidden', String(!on));
   }
   // 카페 한 곳의 점. 동네 지도의 한 곳짜리 묶음과 끝까지 확대한 지도가 같은 점을 쓴다.
-  const dotRadius = (id) => (id === previewId ? 7.4 : shownIds.has(id) ? 6.2 : 4.2) / markScale;
+  const DOT = 6.2;
+  const DOT_LINE = 1.6;
+  const dotRadius = (id) => (id === previewId ? 7.4 : shownIds.has(id) ? DOT : 4.2) / markScale;
   function sizeDot(dot, id) {
     dot.setAttribute('r', (dotRadius(id) / mapCam.z).toFixed(4));
-    dot.style.strokeWidth = ((id === previewId ? 1.8 : 1.6) / mapCam.z / markScale).toFixed(4);
+    dot.style.strokeWidth = ((id === previewId ? 1.8 : DOT_LINE) / mapCam.z / markScale).toFixed(4);
   }
   function colorDot(dot, id) {
     const kind = !shownIds.has(id) ? 'base' : visits.has(id) ? 'visit' : saved.has(id) ? 'saved' : 'on';
@@ -1261,6 +1264,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       });
     }
     renderLabels(room);
+    // 고르는 줄은 그 카페들이 숫자 하나로 모여 있는 동안만 둔다. 배율, 지도 크기, 조건이 바뀌어 숫자가 사라지거나 구성이 달라지면 닫는다.
+    const same = ([, , , cafes]) => cafes.length === choices.length && cafes.every((c) => choices.includes(c));
+    if (choices && !clusterSpots.some(same)) hideMapPreview();
   }
   function inRing([x, y], ring) {
     let inside = false;
@@ -1400,12 +1406,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     const byDistrict = !national && !streetView && districtMarks.size > 0;
     const keyOf = pinned ? (c) => c.id : national ? (c) => c.city : byDistrict ? (c) => districtOf.get(c.id) : undefined;
     var zScale = mapCam.z * markScale;
-    // 끝까지 확대하면 점 사이가 24px 보다 좁은 곳만 묶는다. 그보다 가까우면 점의 가운데를 겨눠도 12px 만 빗나가면 옆 카페가 눌린다.
-    const tight = deepest ? (24 * markScale) / pxPerUnit : undefined;
+    // 끝까지 확대하면 점끼리 겹치는 곳만 묶는다. 덜 확대했을 때 묶는 거리보다 짧아, 풀린 숫자가 끝에서 다시 묶이지 않는다.
+    const tight = deepest ? 2 * DOT + DOT_LINE : undefined;
     // 지도를 끄는 동안에는 묶음이 그대로다. 카페가 많아 다시 묶으면 끌 때마다 느려진다.
-    const sameStacks = deepest && stacks?.items === items && stacks.z === zScale && stacks.tight === tight;
+    const sameStacks = deepest && stacks?.items === items && stacks.z === zScale;
     const groups = sameStacks ? stacks.groups : groupCafes(items, zScale, tight ?? (streetView ? 23 : 28), keyOf, tight);
-    if (deepest) stacks = { items, z: zScale, tight, groups };
+    if (deepest) stacks = { items, z: zScale, groups };
     for (const g of groups) {
       g.city = g.cafes[0].city;
       g.district = byDistrict && !pinned ? g.key : null;
@@ -1518,7 +1524,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       var cx = g.x;
       var cy = g.y;
       const single = (streetView || pinned) && g.n === 1;
-      const chosen = (single || deepest) && g.cafes.some((c) => c.id === previewId || choices?.includes(c));
+      const chosen = g.cafes.some((c) => choices?.includes(c) || ((single || deepest) && c.id === previewId));
       // 숫자는 여러 곳이 모인 자리에만 쓴다. 한 곳이면 끝까지 확대했을 때와 같은 점을 그린다.
       const dot = single && !pinned;
       var baseR = dot ? dotRadius(g.firstId) * markScale : numberSize(g) * (chosen ? 1.2 : 1);
@@ -2093,7 +2099,9 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     choices = cafes;
     for (const node of [dpMeta, dpTags, dpOpen]) node.hidden = !!cafes;
     dpList.hidden = !cafes;
-    if (cafes) dpList.innerHTML = cafes.map(rowHtml).join('');
+    if (!cafes) return;
+    // 한 건물의 카페는 짧은 주소가 같다. 층과 호수까지 적는다.
+    dpList.innerHTML = cafes.map((c) => rowHtml(c, { after: [addressRest(c.address)].filter(Boolean) })).join('');
   }
   function showChoices(cafes) {
     previewId = null;
@@ -2101,7 +2109,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     dpTitle.textContent = '카페 ' + cafes.length + '곳 중에서 고르세요';
     dpEl.hidden = false;
     markPreview();
-    uncoverSpot(chosenSpot(cafes[0].id));
+    const spot = chosenSpot(cafes[0].id);
+    uncoverSpot(spot);
+    if (!mapExpanded) revealChoices(spot);
+  }
+  // 작은 지도에서는 고르는 줄이 지도 밑에 나온다. 화면 아래에 붙은 막대에 가린 만큼만 페이지를 굴리고, 누른 숫자는 화면에 남긴다.
+  function revealChoices(spot) {
+    const room = measureMap();
+    const number = distSvg.getBoundingClientRect().top + pxIn(room)(spot)[1] - (spot[2] / mapCam.z) * room.scale;
+    const end = resultBar.hidden ? innerHeight : Math.min(innerHeight, resultBar.getBoundingClientRect().top);
+    const top = Math.min(dpEl.getBoundingClientRect().bottom + 8 - end, number - 8);
+    if (top > 0) scrollBy({ top, behavior: glide() });
   }
   const dpButton = () => (choices ? dpList.firstElementChild : dpOpen);
   // 큰 지도에서는 미리보기가 지도 아래쪽을 덮는다. 고른 표시가 그 밑이나 지도 밖에 있으면 보이는 곳까지 지도를 민다.
@@ -2382,8 +2400,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     var items = getVisible();
     syncTabs();
     if (previewId && !items.some((c) => c.id === previewId)) hideMapPreview();
-    // 조건을 바꿔 그 자리의 카페가 달라지면 닫고, 그대로면 저장과 방문 표시만 새로 적는다.
-    if (choices) choices.every((c) => items.includes(c)) ? setChoices(choices) : hideMapPreview();
+    // 저장과 방문 표시를 새로 적는다. 그 자리의 카페가 달라졌으면 지도를 그릴 때 닫힌다.
+    if (choices) setChoices(choices);
     syncNearBtn();
     syncChips(currentPick() ? getMatched() : items);
     renderPick();
@@ -3161,8 +3179,8 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     // 조건을 지우면 줄이 줄거나 사라져 화면 전체가 움직인다. 어디를 눌러도 받지 않는다.
     if (button.matches(CLEARS)) return true;
     if (Math.hypot(e.clientX - clientX, e.clientY - clientY) >= 30) return false;
-    // 큰 지도의 아래쪽 숫자를 누르면 그 위로 고르는 줄이 올라온다.
-    if (button.matches('.dist-cluster')) return dpList.contains(e.target);
+    // 지도의 숫자를 누르면 그 자리로 고르는 줄이 올라온다.
+    if (button === distSvg) return !!choices;
     if (button.matches(MOVES)) return true;
     // 화살표는 끝에서 사라진다. 이어 누를 수 있는 것은 그 화살표뿐이다.
     if (button === quickDown) return !button.contains(e.target);
@@ -3173,7 +3191,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     'click',
     (e) => {
       if (!e.detail) return;
-      const button = e.target.closest(['#quick button, .dist-cluster', CLEARS, MOVES, TOGGLES].join());
+      const button = e.target.closest(['#quick button, #dist-svg', CLEARS, MOVES, TOGGLES].join());
       if (isStray(e)) {
         e.preventDefault();
         e.stopPropagation();

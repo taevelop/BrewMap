@@ -3355,6 +3355,8 @@ try {
               assert.equal(cut, 0, at);
               if (large) assert((await tab.locator('#dist-preview').boundingBox()).y >= 0, at);
               assert.equal(await tab.locator('#dp-open').isVisible(), false, at);
+              // 작은 지도에서는 화면이 굴러가 누른 자리에 이름이 올 수 있다. 0.5초 안에 그 자리를 또 누르면 받지 않으므로 읽을 만큼 기다린다.
+              if (!large) await pause(tab);
               await choice.filter({ hasText: name }).click();
               assert.equal(await title(), name, at);
               assert.equal(await tab.locator('#dist-preview .row').first().isVisible(), false, at);
@@ -3414,6 +3416,7 @@ try {
         assert.equal(await title(), '카페 3곳 중에서 고르세요');
         await deepest(false);
         await press(number);
+        await pause(tab);
         await tab.locator('#dist-preview .row').last().dblclick();
         assert.equal(await title(), names[2]);
         assert.equal(await tab.locator('#detail').isVisible(), false);
@@ -3432,6 +3435,171 @@ try {
         await tab.goto(base + '/?area=' + encodeURIComponent('서울/서촌'));
         await rows(tab).filter({ hasText: '아래층 카페' }).click();
         assert.equal(await tab.locator('#d-name').innerText(), '아래층 카페');
+      },
+      // 휴대폰에서 스크롤하지 않고 숫자를 이어 눌러도, 고르는 줄이 화면 아래에 붙은 막대 위에 보인다.
+      async 'choices show above the result bar'(tab) {
+        const one = actual.find((c) => c.city === 'seoul' && c.area === '서촌');
+        const near = (id, name, unit, north) => ({ ...one, id, name, address: '서울 종로구 자하문로 1 ' + unit, latitude: one.latitude + north / 111320, capabilities: ['filter_coffee'] });
+        const cafes = [near('up', '위층 카페', '3층 301호', 0), near('down', '아래층 카페', '1층', 0), near('next', '옆집 카페', '', 20), near('away', '떨어진 카페', '', -900)];
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        // 화면에 그대로 드러나 손이 닿는지 그 자리의 가운데에서 확인한다.
+        const shown = (selector) =>
+          tab.locator(selector).evaluateAll((all) =>
+            all.map((e) => {
+              const box = e.getBoundingClientRect();
+              const top = document.elementFromPoint(box.x + Math.min(20, box.width / 2), box.y + box.height / 2);
+              return box.top >= 0 && box.bottom <= innerHeight && !!top && (e.contains(top) || top.contains(e));
+            }),
+          );
+        for (const [width, height, reducedMotion] of [[390, 664, 'no-preference'], [390, 664, 'reduce'], [375, 667, 'reduce'], [360, 740, 'reduce'], [430, 740, 'reduce'], [390, 844, 'reduce']]) {
+          const at = [width, height, reducedMotion].join(' ');
+          await tab.setViewportSize({ width, height });
+          await tab.emulateMedia({ reducedMotion });
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?area=' + encodeURIComponent('서울/서촌'));
+          await rows(tab).first().waitFor();
+          const number = tab.locator('.dist-cluster[tabindex="0"]').filter({ has: tab.locator('.dist-cluster-text') });
+          for (let i = 0; i < 8 && !(await tab.locator('#dist-preview').isVisible()); i++) {
+            assert.equal(await tab.evaluate(() => scrollY), 0, at);
+            const box = await number.first().locator('.dist-cluster-bg').boundingBox();
+            await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await settle(tab);
+          }
+          await arrive(tab);
+          assert.equal(await tab.locator('#dp-title').innerText(), '카페 2곳 중에서 고르세요', at);
+          assert.deepEqual(await shown('#dp-title, #dp-list .row-name'), [true, true, true], at);
+          assert.deepEqual(await shown('.dist-cluster.is-selected .dist-cluster-bg'), [true], at);
+          // 주소가 같은 카페는 층과 호수로 구별한다. 목록에는 짧은 주소만 적는다.
+          assert.deepEqual(await tab.locator('#dp-list .row-where').allInnerTexts(), ['서촌 · 자하문로 1 3층 301호', '서촌 · 자하문로 1 1층'], at);
+          assert.deepEqual(await rows(tab).locator('.row-where').evaluateAll((all) => [...new Set(all.map((e) => e.textContent))]), ['서촌 · 자하문로 1'], at);
+        }
+        // 화면이 굴러가는 동안 같은 자리를 또 눌러도 고르는 줄이 닫히거나 다른 것이 눌리지 않는다. 숫자를 조금 빗나가게 눌러도 같다.
+        await tab.emulateMedia({ reducedMotion: 'no-preference' });
+        await tab.setViewportSize({ width: 390, height: 664 });
+        for (const dx of [0, 18]) {
+          await pause(tab);
+          await tab.click('#dp-close');
+          await tab.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+          await arrive(tab);
+          const box = await tab.locator('.dist-cluster[aria-label$="고르기"] .dist-cluster-bg').boundingBox();
+          const [x, y] = [box.x + box.width / 2 + dx, box.y + box.height / 2];
+          await tab.mouse.click(x, y);
+          await tab.waitForTimeout(200);
+          await tab.mouse.click(x, y);
+          await arrive(tab);
+          assert.equal(await tab.locator('#dp-title').innerText(), '카페 2곳 중에서 고르세요');
+          assert.deepEqual(await shown('#dp-title, #dp-list .row-name'), [true, true, true]);
+        }
+        // 키보드로 눌러도 보이고, 초점은 첫 카페에 있다.
+        await tab.click('#dp-close');
+        await tab.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await tab.locator('.dist-cluster[aria-label$="고르기"]').evaluate((e) => e.focus({ preventScroll: true }));
+        await tab.keyboard.press('Enter');
+        await arrive(tab);
+        assert.equal(await tab.evaluate(() => document.activeElement.querySelector('.row-name')?.textContent), '위층 카페');
+        assert.deepEqual(await shown('#dp-title, #dp-list .row-name'), [true, true, true]);
+      },
+      // 점이 겹치지 않으면 묶지 않는다. 가까워도 두 점을 따로 누를 수 있다.
+      async 'dots that do not overlap stay apart'(tab) {
+        const one = actual.find((c) => c.city === 'seoul' && c.area === '서촌');
+        // 최대 배율에서 1m 는 지도 2.1단위쯤이고, 점의 지름은 테두리까지 14단위다.
+        const near = (id, name, east) => ({ ...one, id, name, longitude: one.longitude + east / 111320 / Math.cos((one.latitude * Math.PI) / 180), capabilities: ['filter_coffee'] });
+        let cafes;
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        const labels = () =>
+          tab.evaluate(() =>
+            [...document.querySelectorAll('.dist-cluster, .dist-dot-layer circle')]
+              .filter((e) => e.getAttribute('aria-hidden') === 'false' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+              .map((e) => e.getAttribute('aria-label'))
+              .sort(),
+          );
+        const apart = ['오른쪽 카페, 미리보기', '왼쪽 카페, 미리보기'];
+        for (const metres of [5.7, 7.2, 12.8])
+          for (const [width, large] of [[320, false], [390, false], [390, true], [1440, true]]) {
+            const at = [metres, width, large].join(' ');
+            // 큰 화면에서 크게 편 지도는 같은 거리가 더 벌어져 보인다.
+            const joined = metres < 6 && !(large && width > 1000);
+            cafes = [near('left', '왼쪽 카페', 0), near('right', '오른쪽 카페', metres)];
+            await tab.setViewportSize({ width, height: 844 });
+            await tab.goto('about:blank');
+            await tab.goto(base + '/?area=' + encodeURIComponent('서울/서촌'));
+            await rows(tab).first().waitFor();
+            if (large) await tab.click('#map-expand-btn');
+            const svg = tab.locator('#dist-svg');
+            await svg.scrollIntoViewIfNeeded();
+            // 조금씩 확대한다. 한 번 풀린 숫자는 끝까지 확대해도 다시 묶이지 않는다.
+            let split = false;
+            for (let last = '', still = 0; still < 2; ) {
+              const view = await svg.getAttribute('viewBox');
+              still = view === last ? still + 1 : 0;
+              last = view;
+              const now = (await labels()).length === 2;
+              assert(now || !split, at + ' joined again');
+              split = now;
+              await svg.evaluate((e) => {
+                const { x, y, width, height } = e.getBoundingClientRect();
+                const move = (type, id, dx) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: id, clientX: x + width / 2 + dx, clientY: y + height / 2 }));
+                move('pointerdown', 1, -50);
+                move('pointerdown', 2, 50);
+                move('pointermove', 1, -52);
+                move('pointermove', 2, 52);
+                move('pointerup', 1, -52);
+                move('pointerup', 2, 52);
+              });
+            }
+            await settle(tab);
+            assert.deepEqual(await labels(), joined ? ['카페 2곳, 고르기'] : apart, at);
+            if (joined) continue;
+            for (const name of ['왼쪽 카페', '오른쪽 카페', '왼쪽 카페']) {
+              const box = await tab.locator('.dist-dot-layer circle[aria-label^="' + name + '"]').boundingBox();
+              await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+              assert.equal(await tab.locator('#dp-title').innerText(), name, at);
+              await settle(tab);
+            }
+          }
+      },
+      // 고르는 줄은 그 숫자가 지도에 있는 동안만 남는다.
+      async 'choices close when their number changes'(tab) {
+        const one = actual.find((c) => c.city === 'seoul' && c.area === '서촌');
+        const near = (id, name, north, menu = 'filter_coffee') => ({ ...one, id, name, latitude: one.latitude + north / 111320, capabilities: [menu] });
+        const cafes = [near('up', '위층 카페', 0), near('yard', '마당 카페', 4), near('hall', '복도 카페', 2, 'decaf'), near('next', '옆집 카페', 40), near('away', '떨어진 카페', 900)];
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        const title = () => tab.evaluate(() => (document.querySelector('#dist-preview').hidden ? null : document.querySelector('#dp-title').textContent));
+        const selected = () => tab.locator('.dist-cluster.is-selected').count();
+        const choose = async (width) => {
+          await tab.setViewportSize({ width, height: 844 });
+          await tab.goto('about:blank');
+          await tab.goto(base + '/?area=' + encodeURIComponent('서울/서촌') + '&coffee=filter_coffee');
+          await rows(tab).first().waitFor();
+          for (let i = 0; i < 8 && !(await title()); i++) {
+            await tab.locator('.dist-cluster[tabindex="0"]').filter({ has: tab.locator('.dist-cluster-text') }).first().click();
+            await settle(tab);
+          }
+        };
+        const two = '카페 2곳 중에서 고르세요';
+        // 큰 지도에서는 두 점이 떨어져 숫자가 없어진다.
+        await choose(1440);
+        assert.equal(await title(), two);
+        await tab.click('#map-expand-btn');
+        await settle(tab);
+        assert.deepEqual([await title(), await selected()], [null, 0]);
+        assert.equal(await tab.locator('.dist-dot-layer circle[tabindex="0"]').count() >= 2, true);
+        // 휴대폰에서는 크게 펴도 같은 숫자라 그대로 고른다.
+        await choose(390);
+        await tab.click('#map-expand-btn');
+        await settle(tab);
+        assert.deepEqual([await title(), await selected()], [two, 1]);
+        // 조금 축소해도 두 곳만 묶여 있으면 남고, 다른 카페까지 묶이면 닫힌다.
+        await tab.click('#map-zoom-out');
+        assert.deepEqual([await title(), await selected()], [two, 1]);
+        for (let i = 0; i < 4; i++) await tab.click('#map-zoom-out');
+        assert.deepEqual([await title(), await selected()], [null, 0]);
+        // 조건을 풀어 한 곳이 더 묶여도 닫힌다.
+        await choose(390);
+        assert.equal(await title(), two);
+        await tab.click('#tag-row [data-key=filter_coffee]');
+        assert.equal(await title(), null);
+        assert.equal(await tab.locator('.dist-cluster[aria-label="카페 3곳, 고르기"]').count(), 1);
       },
       async 'main roads stay thinner than cafe marks'(tab) {
         await tab.route('https://**/*', (r) => {
