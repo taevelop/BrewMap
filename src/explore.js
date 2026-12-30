@@ -308,16 +308,13 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   // 줄의 버튼은 모두 Tab 으로 갈 수 있으므로 화살표는 초점을 받지 않는다.
   const withMouse = window.matchMedia('(hover: hover) and (pointer: fine)');
   const glide = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-  // 걸린 조건의 화살표는 줄 밖에 두고, 끝에 닿으면 흐리게만 한다. 사라지면 이어 누르던 손이 밑의 조건을 누른다.
+  // 끝에 닿은 화살표는 사라지지 않고 흐려지기만 한다. 사라지면 이어 누르던 손이 밑의 버튼을 누른다.
   const syncArrows = [
     [areaRow, areaRow.parentElement, 140],
     [tagRow, tagRow.parentElement, 140],
     // 양 끝의 흐린 부분(32px)을 뺀 만큼 옮겨, 흐려서 못 읽은 조건이 다음에 또렷하게 나온다.
     [$('result-conds'), $('result-arrows'), 64],
   ].map(([row, place, overlap]) => {
-    // 화살표로 옮기는 중이다. 멈추거나 직접 밀면 끝난다.
-    let gliding = false;
-    for (const type of ['scrollend', 'wheel']) row.addEventListener(type, () => (gliding = false), { passive: true });
     const [prev, next] = [-1, 1].map((side) => {
       const arrow = el('button', 'row-arrow ' + (side < 0 ? 'is-prev' : 'is-next'));
       arrow.type = 'button';
@@ -325,20 +322,17 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
       arrow.setAttribute('aria-hidden', 'true');
       arrow.innerHTML = '<svg class="glyph"><use href="#glyph-left"></use></svg>';
       arrow.addEventListener('mousedown', (e) => e.preventDefault());
-      arrow.addEventListener('click', () => {
-        gliding = true;
-        row.scrollBy({ left: side * (row.clientWidth - overlap), behavior: glide() });
-      });
+      arrow.addEventListener('click', () => row.scrollBy({ left: side * (row.clientWidth - overlap), behavior: glide() }));
       place.append(arrow);
       return arrow;
     });
     const sync = () => {
-      const ends = [row.scrollLeft < 2, row.scrollLeft > row.scrollWidth - row.clientWidth - 2];
-      [prev, next].forEach((arrow, i) => {
-        // 이어 누르던 손이 드러난 버튼을 누르지 않게, 사라진 때부터 다시 잰다.
-        if (ends[i] && gliding && !arrow.classList.contains('is-end')) holdTap(arrow);
-        arrow.classList.toggle('is-end', ends[i]);
-      });
+      // 화살표 자리(안쪽 여백)를 빼고도 넘칠 때만 화살표를 둔다.
+      const { paddingLeft, paddingRight } = getComputedStyle(row);
+      const content = row.scrollWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      row.classList.toggle('is-over', content > row.clientWidth);
+      prev.classList.toggle('is-end', row.scrollLeft < 2);
+      next.classList.toggle('is-end', row.scrollLeft > row.scrollWidth - row.clientWidth - 2);
     };
     row.addEventListener('scroll', sync, { passive: true });
     new ResizeObserver(sync).observe(row);
@@ -348,9 +342,12 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
   function showChip(row, chip) {
     const edge = withMouse.matches ? 44 : 0;
     const [line, box] = [row, chip].map((node) => node.getBoundingClientRect());
-    if (box.left < line.left + (row.scrollLeft < 2 ? 0 : edge) || box.right > line.right - edge)
+    if (box.left < line.left + edge || box.right > line.right - edge)
       row.scrollLeft += box.left - line.left - 52;
   }
+  // Tab 으로 간 버튼이 화살표 밑이나 줄 끝에 걸치면 브라우저는 옮기지 않는다. 마우스로 누를 때는 버튼이 손 밑에서 움직이지 않게 둔다.
+  for (const row of [areaRow, tagRow])
+    row.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && showChip(row, e.target));
   function setArea(code, show = true) {
     const areaCity = code.split('/')[0];
     if (code !== 'all' && city !== areaCity) chooseCity(areaCity);
@@ -3109,7 +3106,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     if (Math.hypot(e.clientX - clientX, e.clientY - clientY) >= 30) return false;
     if (button.matches(MOVES)) return true;
     // 화살표는 끝에서 사라진다. 이어 누를 수 있는 것은 그 화살표뿐이다.
-    if (button === quickDown || button.matches('.row-arrow')) return !button.contains(e.target);
+    if (button === quickDown) return !button.contains(e.target);
     // 창 안의 버튼은 창을 닫기도 한다. 창 바깥은 뒤 화면을 보면서 누르는 곳이라 막지 않는다.
     return !quickEl.contains(e.target);
   }
@@ -3117,7 +3114,7 @@ export function mountExplore({ cafes, records, startReport, tagLabel, partialLis
     'click',
     (e) => {
       if (!e.detail) return;
-      const button = e.target.closest(['#quick button, .row-arrow', CLEARS, MOVES, TOGGLES].join());
+      const button = e.target.closest(['#quick button', CLEARS, MOVES, TOGGLES].join());
       if (isStray(e)) {
         e.preventDefault();
         e.stopPropagation();

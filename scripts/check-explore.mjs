@@ -910,7 +910,7 @@ try {
         await pressAgain(tab, false, prev, 8, gap);
         await tab.waitForTimeout(500);
         assert.deepEqual([(await left())[0], await places(), new URL(tab.url()).search], [0, before, search], at);
-        // 지역과 커피 줄도 화살표가 사라진 뒤 밑의 버튼이 눌리지 않는다.
+        // 지역과 커피 줄도 처음부터 끝까지 이어 눌러 밑의 버튼이 눌리지 않는다.
         for (const row of ['#area-row', '#tag-row']) {
           const arrow = tab.locator(row + ' ~ .row-arrow.is-next');
           if (!(await arrow.isVisible())) continue;
@@ -919,34 +919,44 @@ try {
           assert.deepEqual([await on(), new URL(tab.url()).search], [chosen, search], at + ' ' + row);
         }
       }
-      // 0.5초보다 천천히 이어 눌러도, 화살표가 막 사라진 자리의 버튼은 눌리지 않는다. 잠시 뒤에는 눌린다.
-      for (const row of ['#area-row', '#tag-row']) {
-        await tab.goto('about:blank');
-        await tab.goto(base + '/?' + new URLSearchParams({ city: '서울' }));
-        await rows(tab).first().waitFor();
-        const chosen = await on();
-        const arrow = tab.locator(row + ' ~ .row-arrow.is-next');
-        if (!(await arrow.isVisible())) continue;
-        const place = await middle(arrow);
-        // 한 번만 더 누르면 끝에 닿는 곳까지 밀어 둔다.
-        await tab.locator(row).evaluate((e) => (e.scrollLeft = e.scrollWidth - e.clientWidth - 80));
-        await settle(tab);
-        await arrow.evaluate((e) => {
-          addEventListener('click', (e) => (window.clickedAt = e.timeStamp), true);
-          new MutationObserver(() => e.matches('.is-end') && (window.goneAt ??= performance.now())).observe(e, { attributeFilter: ['class'] });
-        });
-        await tab.mouse.click(place.x, place.y);
-        await arrow.waitFor({ state: 'hidden' });
-        const [clicked, gone] = await tab.evaluate(() => [window.clickedAt, window.goneAt].map((at) => at + performance.timeOrigin));
-        const soon = Math.max(gone + 100, clicked + 520);
-        assert(soon < gone + 480, width + ' ' + row + ' 화살표가 너무 빨리 사라짐 ' + (gone - clicked));
-        await pressAt(tab, place, soon);
-        await settle(tab);
-        assert.deepEqual(await on(), chosen, width + ' ' + row + ' 막 사라진 자리');
-        await pressAt(tab, place, soon + 700);
-        await settle(tab);
-        assert.notDeepEqual(await on(), chosen, width + ' ' + row + ' 잠시 뒤');
-      }
+      // 끝에 닿은 뒤 어떤 빠르기로 더 눌러도 지역과 커피는 한순간도 바뀌지 않는다. 화살표는 흐려진 채 남고 버튼을 가리지 않는다.
+      await tab.goto('about:blank');
+      await tab.goto(base + '/?' + new URLSearchParams({ city: '서울' }));
+      await rows(tab).first().waitFor();
+      await tab.evaluate(() => {
+        const on = () => [...document.querySelectorAll('#area-row .is-on, #tag-row .is-on')].map((e) => e.dataset.key).join();
+        window.picks = [on()];
+        new MutationObserver(() => window.picks.at(-1) === on() || window.picks.push(on())).observe(document.querySelector('.filters'), { subtree: true, attributeFilter: ['class'] });
+      });
+      for (const row of ['#area-row', '#tag-row'])
+        for (const side of ['next', 'prev']) {
+          const at = [width, row, side].join(' ');
+          const line = tab.locator(row);
+          const arrow = tab.locator(row + ' ~ .row-arrow.is-' + side);
+          const chip = line.locator('.chip').nth(side === 'next' ? -1 : 0);
+          // 한 번만 더 누르면 끝에 닿는 곳에서 시작해, 끝을 지나 세 번 더 누른다.
+          for (const gap of [300, 520, 600]) {
+            await line.evaluate((e, next) => (e.scrollLeft = next ? e.scrollWidth - e.clientWidth - 80 : 80), side === 'next');
+            await settle(tab);
+            await pressAgain(tab, false, await middle(arrow), 4, gap);
+            await settle(tab);
+            assert.equal((await tab.evaluate(() => window.picks)).length, 1, at + ' ' + gap);
+          }
+          assert.match(await arrow.getAttribute('class'), /is-end/, at);
+          const [a, c] = [await arrow.boundingBox(), await chip.boundingBox()];
+          assert(side === 'next' ? c.x + c.width <= a.x + 1 : c.x >= a.x + a.width - 1, at + ' 가림 ' + JSON.stringify([a, c]));
+          // 화살표를 누른 바로 뒤에도 옆 버튼은 가장자리까지 눌린다.
+          await tab.mouse.click(a.x + 22, a.y + 22);
+          await tab.mouse.click(side === 'next' ? c.x + c.width - 5 : c.x + 5, c.y + 22);
+          await settle(tab);
+          assert.equal(await chip.getAttribute('aria-pressed'), 'true', at + ' 옆 버튼');
+          if (row + side !== '#area-rowprev') {
+            await pause(tab);
+            await chip.click();
+            await settle(tab);
+          }
+          await tab.evaluate(() => (window.picks = window.picks.slice(-1)));
+        }
     };
     // 동네를 고르기까지 누르는 답. 동네가 하나뿐인 구는 구에서 끝난다.
     const placeKeys = (area) => {
@@ -2331,6 +2341,7 @@ try {
           for (const c of placed) if (c.city === name) totals[c.areaName] = (totals[c.areaName] || 0) + 1;
           const sorted = Object.keys(totals).sort((a, b) => totals[b] - totals[a] || a.localeCompare(b, 'ko'));
           assert.deepEqual(await tab.locator('#area-row button').allTextContents(), ['전체', ...sorted]);
+          assert.equal(await tab.locator('.row-arrow').filter({ visible: true }).count(), 0);
         }
         await tab.click('#city-row [data-key=all]');
         assert.equal(await row.isVisible(), false);
@@ -5072,6 +5083,41 @@ try {
         await tab.click('#tag-row [data-key=decaf]');
         await tab.click('.cond[aria-label^=에스프레소]');
         assert.equal(await tab.locator('.row-tags b').count(), 0);
+      },
+      async 'arrows show only when the chips overflow'(tab) {
+        const areas = [...new Set(actual.filter((c) => c.city === 'seoul').map((c) => c.area))].filter((area) => area.length === 2).slice(0, 5);
+        const few = actual.filter((c) => c.city !== 'seoul' || areas.includes(c.area));
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes: few } }));
+        await tab.setViewportSize({ width: 320, height: 844 });
+        await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+        await tab.waitForFunction((n) => document.querySelectorAll('#area-row .chip').length === n, areas.length + 1);
+        const seen = () =>
+          tab.locator('#area-row').evaluate((row) => [
+            [...row.parentElement.querySelectorAll('.row-arrow')].filter((e) => e.offsetWidth).length,
+            Math.round(row.firstChild.getBoundingClientRect().left - row.getBoundingClientRect().left),
+          ]);
+        // 500 에서는 버튼만 들어가고 화살표까지는 못 들어간다. 넓어지면 화살표와 그 자리가 함께 없어진다.
+        for (const width of [320, 500, 1440, 500, 320]) {
+          await tab.setViewportSize({ width, height: 844 });
+          await settle(tab);
+          assert.deepEqual(await seen(), width === 320 ? [2, 44] : [0, 0], String(width));
+        }
+        // 화살표는 초점과 낭독기에 없고, Tab 으로 간 버튼은 화살표에 가리지 않는다.
+        for (const row of ['#area-row', '#tag-row'])
+          for (const key of ['Tab', 'Shift+Tab']) {
+            const chips = tab.locator(row + ' .chip');
+            await chips.nth(key === 'Tab' ? 0 : -1).focus();
+            for (let i = (await chips.count()) - 1; i > 0; i--) {
+              await tab.keyboard.press(key);
+              const [chip, inside] = await tab.evaluate((row) => {
+                const e = document.activeElement, line = document.querySelector(row);
+                const [a, b] = [e, line].map((n) => n.getBoundingClientRect());
+                return [line.contains(e), a.left >= b.left + 43 && a.right <= b.right - 43];
+              }, row);
+              assert.deepEqual([chip, inside], [true, true], [row, key, i].join(' '));
+            }
+          }
+        assert.equal(await tab.locator('.row-arrow:not([aria-hidden=true][tabindex="-1"])').count(), 0);
       },
       async 'arrows move the chip rows with the mouse'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
