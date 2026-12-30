@@ -1547,7 +1547,7 @@ try {
               (g) => !district || window.districtOf[g.dataset.key] === district,
             );
             const at = numbers.map((g) => {
-              const b = g.querySelector('.dist-cluster-bg').getBoundingClientRect();
+              const b = g.querySelector('.dist-cluster-hit').getBoundingClientRect();
               return { name: g.getAttribute('aria-label'), x: b.left + b.width / 2, y: b.top + b.height / 2 };
             });
             const inside = (p, b) => p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
@@ -2519,7 +2519,8 @@ try {
             await tab.click('#map-zoom-in');
           }
           const total = await tab.locator('.dist-cluster-text').allTextContents();
-          assert.equal(total.reduce((sum, n) => sum + Number(n), 0), cafes.length, 'street map keeps every cafe');
+          const dots = await tab.locator('.dist-cluster > [class^="dot-"]').count();
+          assert.equal(total.reduce((sum, n) => sum + Number(n), dots), cafes.length, 'street map keeps every cafe');
           await open({ coffee: 'decaf' });
           await check(cafes.filter((c) => c.capabilities.includes('decaf')), city + ' decaf');
           const word = districts.find((d) => cafes.some((c) => districtOf(c) === d.name)).name;
@@ -2590,7 +2591,7 @@ try {
             caption: document.querySelector('#map-caption').textContent,
             badge: document.querySelector('#map-zoom-badge').textContent,
             numbers: Object.fromEntries(
-              [...document.querySelectorAll('.dist-cluster')].map((g) => [g.dataset.key, Number(g.querySelector('.dist-cluster-text').textContent)]),
+              [...document.querySelectorAll('.dist-cluster')].map((g) => [g.dataset.key, Number(g.querySelector('.dist-cluster-text')?.textContent ?? 1)]),
             ),
             active: [...document.querySelectorAll('.dist-land.is-active')].map((e) => e.dataset.district),
           }));
@@ -2709,7 +2710,7 @@ try {
       async 'large map keeps focus and controls'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
         await tab.click('#map-expand-btn');
-        await tab.locator('.dist-cluster').filter({ hasText: /^1$/ }).first().click();
+        await tab.locator('.dist-cluster[aria-label$="미리보기"]').first().click();
         await settle(tab);
         const covered = await tab.evaluate(() =>
           ['map-expand-btn', 'map-zoom-reset', 'map-locate-btn', 'map-zoom-in', 'map-zoom-out'].filter((id) => {
@@ -2735,7 +2736,7 @@ try {
       },
       async 'touch targets are 44px'(tab) {
         await tab.goto(base + '/?city=' + encodeURIComponent('서울') + '&area=' + encodeURIComponent('서울/이촌'));
-        await tab.locator('.dist-cluster').filter({ hasText: /^1$/ }).first().dispatchEvent('click');
+        await tab.locator('.dist-cluster[aria-label$="미리보기"]').first().dispatchEvent('click');
         const small = await tab.evaluate(() =>
           [...document.querySelectorAll('#quick-open, #map button')]
             .filter((e) => e.getClientRects().length)
@@ -2954,7 +2955,7 @@ try {
             const box = (e) => e.getBoundingClientRect();
             const names = [...document.querySelectorAll('.dist-station-layer text')];
             const dots = document.querySelector('.dist-cluster-layer').style.opacity === '0';
-            const cafes = [...document.querySelectorAll(dots ? '.dist-dot-layer circle' : '.dist-cluster-bg')].map(box);
+            const cafes = [...document.querySelectorAll(dots ? '.dist-dot-layer circle' : '.dist-cluster-bg, .dist-cluster > [class^="dot-"]')].map(box);
             const buttons = [...document.querySelectorAll('.map-ctrl-top, .map-ctrl > *, #map-back, #map-credit, #map-zoom-badge')]
               .map(box)
               .filter((b) => b.width);
@@ -3025,7 +3026,7 @@ try {
         assert.equal(place([{ x: 100, y: 100, r: 60 }]).length, 0);
         assert.equal(place([{ left: 90, right: 110, top: 90, bottom: 110 }]).length, 0, 'station behind a button');
       },
-      // 한 곳짜리 숫자와 끝까지 확대한 점에는 카페 이름이 붙는다. 「원위치」는 고른 지역의 처음 지도로만 돌아간다.
+      // 한 곳짜리 점에는 카페 이름이 붙는다. 「원위치」는 고른 지역의 처음 지도로만 돌아간다.
       async 'single cafes carry names and home keeps the filters'(tab) {
         const area = '서울/성수2가';
         const cam = () => tab.locator('#dist-svg').getAttribute('viewBox');
@@ -3036,7 +3037,7 @@ try {
             const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
             const texts = [...document.querySelectorAll('.dist-cafe-name-layer text')];
             const marks = [
-              ...document.querySelectorAll('.dist-cluster-layer[style*="visible"] .dist-cluster-bg, .dist-dot-layer[style*="opacity: 1"] circle[aria-hidden="false"]'),
+              ...document.querySelectorAll('.dist-cluster-layer[style*="visible"] :is(.dist-cluster-bg, .dist-cluster > [class^="dot-"]), .dist-dot-layer[style*="opacity: 1"] circle[aria-hidden="false"]'),
               ...document.querySelectorAll('#map-back, .map-ctrl button, .map-ctrl-top button, #map-zoom-reset:not([hidden])'),
             ].map(box);
             const bad = [];
@@ -3093,7 +3094,7 @@ try {
           const deep = await checkNames();
           assert(deep.names.length > 0, width);
           assert.deepEqual(deep.bad, [], width);
-          // 보여 주는 카페의 점은 「1」 원보다 아주 작아지지 않는다.
+          // 보여 주는 카페의 점은 알아보기 쉬운 크기다.
           const dot = await tab.locator('.dist-dot-layer circle[aria-hidden="false"]').first().boundingBox();
           assert(dot.width >= 11, width + ' ' + dot.width);
           await tab.click('#map-zoom-reset');
@@ -3105,9 +3106,11 @@ try {
           assert.equal(await tab.locator('#map-zoom-reset').isVisible(), false, width);
           assert.equal(await tab.locator('#map-zoom-reset').getAttribute('aria-label'), '지도를 처음 위치로');
         }
-        // 넓은 화면에서 지도를 크게 펴도 숫자 원은 커지지 않고 더 잘게 나뉜다.
+        // 넓은 화면에서 지도를 크게 펴도 숫자 원과 점은 커지지 않고 더 잘게 나뉜다.
         const numbers = () =>
-          tab.evaluate(() => [...document.querySelectorAll('.dist-cluster-bg')].map((e) => e.getBoundingClientRect().width / 2));
+          tab.evaluate(() =>
+            [...document.querySelectorAll('.dist-cluster-bg, .dist-cluster > [class^="dot-"]')].map((e) => e.getBoundingClientRect().width / 2),
+          );
         const small = await numbers();
         await tab.click('#map-expand-btn');
         await settle(tab);
@@ -3142,7 +3145,109 @@ try {
         );
         assert(districts.filter((d) => d.label).length * 2 >= districts.length, JSON.stringify(districts));
       },
-      async 'main roads stay thinner than cafe numbers'(tab) {
+      // 숫자는 여러 곳이 모인 자리에만 나온다. 한 곳은 어느 배율에서나 끝까지 확대했을 때와 같은 점이다.
+      async 'one cafe is a dot at every zoom'(tab) {
+        const one = actual.find((c) => c.city === 'seoul' && c.area === '서촌');
+        const other = actual.find((c) => c.city === 'seoul' && districtOf(c) !== districtOf(one));
+        const near = (id, name, north) => ({ ...one, id, name, latitude: one.latitude + north / 111320 });
+        const cafes = [near('left', '왼쪽 카페', 0), near('right', '오른쪽 카페', 60), near('alone', '떨어진 카페', 900), other];
+        await tab.route('**/api/cafes', (r) => r.fulfill({ json: { cafes } }));
+        await tab.goto(base);
+        await tab.evaluate(() =>
+          localStorage.setItem('brewmap.guest.v2', JSON.stringify([['left', { saved: true }], ['right', { visit: '2026-12-01' }]])),
+        );
+        // 이름 → 보이는 글자, 점의 모양과 지름, 누르는 너비와 가운데
+        const look = () =>
+          tab.evaluate(() =>
+            Object.fromEntries(
+              [...document.querySelectorAll('.dist-cluster-layer[style*="visible"] .dist-cluster, .dist-dot-layer[style*="opacity: 1"] circle')].map((e) => {
+                const dot = e.matches('circle') ? e : e.querySelector('[class^="dot-"]');
+                const { fill, stroke, opacity } = dot ? getComputedStyle(dot) : {};
+                const hit = e.querySelector('.dist-cluster-hit')?.getBoundingClientRect();
+                return [
+                  e.getAttribute('aria-label'),
+                  {
+                    text: e.textContent,
+                    dot: dot && [dot.getAttribute('class'), fill, stroke, opacity].join(' '),
+                    width: dot?.getBoundingClientRect().width,
+                    hit: hit?.width,
+                    at: hit && [hit.x + hit.width / 2, hit.y + hit.height / 2],
+                  },
+                ];
+              }),
+            ),
+          );
+        const zoomIn = () => tab.locator('#map-zoom-in').evaluate((e) => e.click());
+        const names = { left: '왼쪽 카페, 저장, 미리보기', right: '오른쪽 카페, 방문, 미리보기', alone: '떨어진 카페, 미리보기' };
+        for (const [width, height, large] of [[390, 844, false], [390, 844, true], [1440, 900, false], [1440, 900, true]])
+          for (const colorScheme of ['light', 'dark']) {
+            const at = [width, large, colorScheme].join(' ');
+            await tab.setViewportSize({ width, height });
+            await tab.emulateMedia({ colorScheme });
+            // 구의 카페 수는 한 곳이어도 숫자로 적는다.
+            await tab.goto(base + '/?city=' + encodeURIComponent('서울'));
+            await rows(tab).first().waitFor();
+            assert.equal((await look())[districtOf(other) + ', 카페 1곳, 확대'].text, '1', at);
+            await tab.goto(base + '/?area=' + encodeURIComponent('서울/서촌'));
+            await rows(tab).first().waitFor();
+            if (large) await tab.click('#map-expand-btn');
+            for (let i = 0; i < 4; i++) await tab.locator('#map-zoom-out').evaluate((e) => e.click());
+            const dots = new Map(Object.values(names).map((name) => [name, new Set()]));
+            const widths = [];
+            let grouped = 0;
+            for (let view = '', step = 0; step < 30; step++) {
+              const seen = await look();
+              for (const [name, mark] of Object.entries(seen)) {
+                const count = name.match(/^카페 (\d+)곳/)?.[1];
+                assert.equal(mark.text, count || '', at + ' ' + step + ' ' + name);
+                assert.equal(!mark.dot, !!count, at + ' ' + step + ' ' + name);
+                if (count) grouped++;
+                else {
+                  dots.get(name)?.add(mark.dot);
+                  widths.push(mark.width);
+                }
+              }
+              // 누르는 너비는 44px 이고, 옆 표시가 그보다 가까우면 서로 겹치지 않는 만큼이다.
+              const marks = Object.values(seen).filter((mark) => mark.hit);
+              for (const mark of marks) {
+                const gaps = marks.filter((o) => o !== mark).map((o) => Math.hypot(o.at[0] - mark.at[0], o.at[1] - mark.at[1]));
+                assert(mark.hit >= Math.min(44, ...gaps) - 0.1, at + ' ' + step + ' ' + mark.hit);
+              }
+              const now = await tab.locator('#dist-svg').getAttribute('viewBox');
+              if (now === view) break;
+              view = now;
+              await zoomIn();
+              // 배율을 넘어갈 때 점이 깜박이지 않는다.
+              assert.equal(await tab.locator('.dist-cluster-layer[style*="visible"], .dist-dot-layer[style*="opacity: 1"]').evaluate((e) => getComputedStyle(e).opacity), '1', at);
+            }
+            assert(grouped, at + ' has a number');
+            assert(Math.max(...widths) - Math.min(...widths) < 0.5, at + ' ' + widths);
+            for (const [name, kinds] of dots) assert.equal(kinds.size, 1, at + ' ' + name + ' ' + [...kinds].join(' / '));
+            assert.match([...dots.get(names.left)][0], /^dot-saved /);
+            assert.match([...dots.get(names.right)][0], /^dot-visit /);
+            assert.match([...dots.get(names.alone)][0], /^dot-on /);
+          }
+        // 점은 숫자 원이던 때처럼 눌러서 고르고, 키보드 초점이 점 둘레에 보인다.
+        await tab.goto(base + '/?area=' + encodeURIComponent('서울/서촌'));
+        await rows(tab).first().waitFor();
+        const alone = tab.locator('.dist-cluster[aria-label^="떨어진 카페"]');
+        const box = await alone.locator('.dist-cluster-hit').boundingBox();
+        await tab.mouse.click(box.x + box.width / 2 - 18, box.y + box.height / 2);
+        assert.equal(await tab.locator('#dp-title').innerText(), '떨어진 카페');
+        assert.equal(await tab.locator('.map-name').getAttribute('aria-label'), '떨어진 카페 상세 보기');
+        assert.equal(await alone.getAttribute('aria-pressed'), 'true');
+        assert.equal(await alone.locator('.dot-selected').count(), 1);
+        await tab.click('#dp-close');
+        assert.equal(await alone.locator('.dot-selected').count(), 0);
+        await alone.focus();
+        await tab.keyboard.press('Shift+Tab');
+        await tab.keyboard.press('Tab');
+        assert.equal(await alone.evaluate((e) => e === document.activeElement), true);
+        assert.equal(await alone.locator('[class^="dot-"]').evaluate((e) => getComputedStyle(e).outlineStyle), 'solid');
+        await tab.keyboard.press('Enter');
+        assert.equal(await focused(tab), 'dp-open');
+      },
+      async 'main roads stay thinner than cafe marks'(tab) {
         await tab.route('https://**/*', (r) => {
           const headers = { 'access-control-allow-origin': '*' };
           if (r.request().url().endsWith('.pbf')) return r.fulfill({ headers, body: roadTile() });
@@ -3154,24 +3259,23 @@ try {
           await tab.goto(base + '/?' + new URLSearchParams({ city: '부산', area: '전포' }));
           await rows(tab).first().waitFor();
           if (large) await tab.click('#map-expand-btn');
-          let number = 0;
+          let dot = 0;
           let zoom = '';
           for (let step = 0; step < 20; step++) {
             await tab.waitForSelector('.street-loaded .street-main', { state: 'attached' });
             const now = await tab.evaluate(() => {
               const road = document.querySelector('.street-main');
-              const one = [...document.querySelectorAll('.dist-cluster')].find((e) => e.textContent === '1');
               return {
                 zoom: document.querySelector('#dist-svg').getAttribute('viewBox'),
                 road: parseFloat(getComputedStyle(road).strokeWidth) * road.getScreenCTM().a,
-                number: one?.querySelector('.dist-cluster-bg').getBoundingClientRect().width,
+                dot: document.querySelector('.dist-cluster > .dot-on')?.getBoundingClientRect().width,
               };
             });
             if (now.zoom === zoom) break;
             zoom = now.zoom;
-            // 끝까지 확대하면 숫자 대신 점이 나온다. 그때도 앞서 본 「1」보다 가늘어야 한다.
-            number = now.number || number;
-            assert(number && now.road < number, [width, large, step, now.road, number].join(' '));
+            // 화면에 한 곳짜리 점이 없는 배율에서는 앞서 본 점과 비교한다.
+            dot = now.dot || dot;
+            assert(dot && now.road < dot, [width, large, step, now.road, dot].join(' '));
             await zoomIn.evaluate((e) => e.click());
           }
           assert.equal(await tab.locator('.dist-cluster-layer').evaluate((e) => e.style.opacity), '0', 'zoomed to the end');
@@ -4166,14 +4270,17 @@ try {
           }
         }
         assert.equal(new Set(shared).size, shared.length ? 1 : 0);
-        // 지도 아래 안내는 눌러야 할 것을 말한다. 모두 보기로 나가면 다시 숫자 안내다.
+        // 지도 아래 안내는 눌러야 할 것을 말한다. 모두 보기로 나가면 동네 지도는 숫자와 점을, 점이 없는 도시 지도는 숫자만 말한다.
         const caption = () => tab.locator('#map-caption').innerText();
-        for (const place of ['서울/마포구', null]) {
+        for (const [place, usual] of [
+          ['서울/마포구', '숫자를 누르면 확대되고, 점을 누르면 카페 정보가 나와요.'],
+          [null, '구나 숫자를 눌러 확대해 보세요.'],
+        ]) {
           await tab.goto(base + '/?' + new URLSearchParams({ city: '서울', ...(place && { area: place }), coffee: 'decaf', pick: 1 }));
           await rows(tab).first().waitFor();
           assert.equal(await caption(), '컵을 누르면 카페 정보가 나와요.');
           await tab.click('#pick-all');
-          assert.match(await caption(), /숫자를 눌러 확대/);
+          assert.equal(await caption(), usual);
         }
         // 벌려 놓은 표시도 지도 버튼에 조금도 가리지 않는다.
         for (const width of [320, 390]) {
@@ -5027,7 +5134,7 @@ try {
         assert.equal(await visit(), '2026-11-03');
         assert.equal(await tab.locator('#record-status button').count(), 0);
       },
-      async 'closed cafes keep their records and count'(tab) {
+      async 'cafes off the list keep their records and count'(tab) {
         const busan = actual.filter((c) => c.city === 'busan');
         const area = busan.find((c) => busan.filter((x) => x.area === c.area).length >= 3).area;
         const [shut, moved, open] = busan.filter((c) => c.area === area);
@@ -5037,7 +5144,7 @@ try {
         ];
         await tab.goto(base);
         await tab.evaluate((r) => localStorage.setItem('brewmap.guest.v2', JSON.stringify(r)), records);
-        // 문 닫기 전에 한 번 열어 이름을 적어 둔다.
+        // 목록에서 빠지기 전에 한 번 열어 이름을 적어 둔다.
         await tab.goto(base + '/?tab=visit');
         await rows(tab).first().waitFor();
         const rest = actual.filter((c) => ![shut.id, moved.id].includes(c.id));
@@ -5048,16 +5155,17 @@ try {
         const gone = tab.locator('#gone');
         await gone.waitFor();
         assert.equal(await tab.locator('#empty').isVisible(), false);
-        assert.equal(await tab.locator('#gone-title').innerText(), '문 닫은 카페 2곳');
+        assert.equal(await tab.locator('#gone-title').innerText(), '지금 목록에 없는 카페 2곳');
         const names = await gone.locator('.row-name').allTextContents();
         assert.deepEqual(names.sort(), [shortName(shut.name), '이름을 알 수 없는 카페'].sort());
         const row = gone.locator('.gone-row').filter({ hasText: shortName(shut.name) });
-        assert.match(await row.innerText(), /문 닫음/);
+        // 숨긴 카페는 폐업이 확인된 것이 아니어서 줄마다 문을 닫았다고 적지 않는다.
+        assert.doesNotMatch(await gone.locator('#gone-list').innerText(), /문 닫/);
         assert.match(await row.innerText(), new RegExp(area + ' · 2026.11.03 방문'));
         assert.equal(await row.locator('.memo-preview-text').innerText(), '창가 자리');
         await tab.click('[data-tab=saved]');
         assert.deepEqual((await gone.locator('.row-name').allTextContents()).sort(), [shortName(moved.name), shortName(shut.name)].sort());
-        // 문 닫은 카페의 기록은 확인한 뒤 지우고, 바로 되살릴 수 있다.
+        // 목록에 없는 카페의 기록은 확인한 뒤 지우고, 바로 되살릴 수 있다.
         const stored = () => tab.evaluate(() => localStorage.getItem('brewmap.guest.v2'));
         const kept = await stored();
         tab.once('dialog', (d) => d.dismiss());
